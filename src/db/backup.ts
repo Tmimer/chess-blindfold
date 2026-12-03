@@ -48,7 +48,7 @@ export async function exportBackup(database: TrainerDB = defaultDb, now = Date.n
   };
 }
 
-const DRILLS: readonly DrillType[] = ['color_parity', 'coordinate_lock', 'geometry_link', 'name_square'];
+const DRILLS: readonly DrillType[] = ['color_parity', 'coordinate_lock', 'geometry_link', 'name_square', 'ray_cast'];
 const METHODS: readonly InputMethod[] = ['keyboard', 'pointer', 'touch', 'voice'];
 const ERRORS: readonly InversionErrorType[] = ['none', 'rank_flip', 'file_mirror', 'full_180_flip', 'adjacent_slip', 'other'];
 const VISIBILITIES: readonly BlindGameRecord['visibility'][] = ['normal', 'disks', 'pawns', 'empty'];

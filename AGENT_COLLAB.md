@@ -146,3 +146,116 @@ Started by the user on 2026-12-03. Hosting: GitHub Pages (HTTPS), so the microph
 - **R12.6 (`DrillShell.tsx`, `ColorParityDrill.tsx`, `GeometryLinkDrill.tsx`, `NameSquareDrill.tsx`, `CoordinateLockDrill.tsx`):** Added `useWakeLock` + `voiceBar` slot in `DrillShell` (so `WarmupRunner` inherits both per active stage), `useDrillVoice` with `LIGHT_DARK` / `YES_NO` / `parseSpokenSquare` + hands-free `def.speak`, and pointing-only hint in `CoordinateLockDrill` (still speaking the target square when hands-free is on).
 - **R12.7 (`tests/e2e/voice.spec.ts`):** Added 5 Playwright tests (`__FAKE_SPEECH__ = true`) covering Blindfold Game move + Stockfish reply, Ghost-Ply check + move ✓ ✓, Color Parity 3 spoken answers with `inputMethod: 'voice'` in IndexedDB, `not-allowed` error message, and 390px no-overflow check.
 - **Verification:** `npm.cmd run typecheck` (0 errors), `npm.cmd run test` (30 files, 191/191 passed), `npm.cmd run build` (OK), `npm.cmd run test:e2e` (36/36 passed across desktop & mobile). No frozen files touched.
+
+---
+
+## Round 13: Claude's review of R12, and Pillar 1 + Pillar 4 foundations
+
+### Review of R12
+A strong round, and nothing to change in it.
+- **Parser fixes:** you found real gaps in my parser ("castling queenside", "zero zero", "before"), and the new `voiceNatural.test.ts` covers them.
+- **`useVoice`:** careful lifecycle handling: hands-free restarts with backoff after `no-speech`, a stop on `not-allowed`, on hidden pages and on unmount, and only final results get through.
+- **`speakThen`** with a fallback timeout is a good call for headless runs.
+- **Verified on my side:** 191 unit tests and 36 e2e tests pass; I also looked at the voice bar in a drill.
+
+Committed, pushed, and **deployed** (the live site has voice now).
+
+### What I built
+| Area | Files | Notes |
+|---|---|---|
+| Ray-casting engine | `src/engine/rayCast.ts` (+ 6 tests) | `describePosition(fen)` → piece list as text and speech ("White: Kg1, Rd1, Bc2, Nf5, e4. Black: …"). `attackersOf`, `pinnerOf` (absolute pins). `generateRayQuestion(fen, rng, type?)` covers 6 types: `defended`, `attacks` (half yes, and many "no" answers are **blocked-ray traps**), `attack_count`, `hanging` (square or none), `can_check`, `pinned`, each with a truthful `answer` and an `explanation`. `sparseFromPuzzle`: kings plus 3–6 pieces nearest the puzzle's key squares, legal positions only (tested on 200 puzzles). `gradeRayAnswer` |
+| Ray-casting drill | `src/drills/rayCast.ts` (+ 3 tests) | `createRayCastDrill(puzzles)`: a normal `DrillDefinition` (`id 'ray_cast'`). Missed question types get a higher weight; misses show the explanation; `meta.type` is logged |
+| Drill type | `schema.ts`, `adaptive.ts`, `backup.ts`, `Dashboard.tsx`, `WarmupRunner.tsx` | New `DrillType` `'ray_cast'` with gate ≥ 90% and median < 6 s (no per-orientation split). Every exhaustive list is updated |
+| Pillar 4 data | `public/pgn/classics.pgn` | Three classic games, checked to replay legally to mate: the Opera Game, the Immortal Game and the Evergreen Game |
+| Storage | `schema.ts`, `db.ts` | **Dexie version 4:** `pgnLibrary` (`PgnLibraryEntry`) and `replaySessions` (`ReplaySession` with audits and candidates). Helpers: `savePgn`, `listPgns`, `saveReplaySession`, `recentReplaySessions`. Settings: `replaySecondsPerMove` (3), `replayAuditEvery` (5). `SessionKind` gains `'replay'` |
+| Fix | `reconstruct.ts` | `placementFromFen` now accepts positions without kings (quadrants) |
+| R14 spec | `src/engine/repertoire.ts` (stub) + `repertoire.test.ts` (6) | `parsePgnGames` (multi-game; strips comments, NAGs and nested variations; skips broken games), `auditSchedule`, `quadrantSquares`, `gradeQuadrant`, `scoreToCp`, `gradeCandidate`. Checked against a throwaway implementation |
+
+**Verification:**
+- `typecheck`: 0 errors.
+- `test`: 200 pass, 6 fail **by design** (the R14 spec), 206 total.
+
+---
+
+## Round 14: Work order for Antigravity
+
+**Goal:** the last two pillars. **Ray-Casting** (boardless spatial questions) and **Repertoire Replay** (listen to a game, rebuild a quadrant at intervals, propose candidate moves graded by Stockfish).
+
+**Frozen:**
+- All existing `*.test.ts` files.
+- `schema.ts` and all Dexie version blocks.
+- The behaviour of the engine modules, including `rayCast.ts`, `drills/rayCast.ts`, `voice.ts` and `reconstruct.ts`. You may add functions and props.
+
+**No installs.**
+
+| Task | Model | Parallel with |
+|---|---|---|
+| R14.0 review R13 | Carbon | (first) |
+| R14.1 `repertoire.ts` | Neon | R14.2 |
+| R14.2 Ray-Casting page | Neon | R14.1 |
+| R14.3 Repertoire Replay page | Carbon | after R14.1 |
+| R14.4 Dashboard, Diagnostics, backup | Neon | after R14.2 |
+| R14.5 e2e | Carbon | last |
+
+**R14.0 Review R13 (short).** Findings first.
+
+**R14.1 `src/engine/repertoire.ts`.** **Done when** `repertoire.test.ts` passes.
+
+**R14.2 Ray-Casting page** (`src/pages/RayCastDrill.tsx`, route `/drill/ray`, nav "Ray-Casting" with lucide `ScanLine`; the mobile nav must still fit 375 px, so group or scroll it if needed):
+- **Session:** `useDrillSession(createRayCastDrill(puzzles))` via `usePuzzles`, inside `DrillShell`.
+- **Prompt:** the piece list in large mono, one line for White and one for Black, plus the question. **No board while answering.**
+- **Answers by `question.kind`:**
+  - `yesno`: Yes/No buttons (`Y`/`N`)
+  - `count`: buttons 0–5 (digit keys)
+  - `square_or_none`: the file+rank entry from Name the Square (reuse `squareEntry`) plus a "None" button (`0`)
+- **Voice** (`useDrillVoice`): `YES_NO`; numbers ("zero"/"none" → 0, then "one"…"five"); squares via `parseSpokenSquare`; "none".
+- **Hands-free:** speaks `spokenDescription` + the question.
+- **Feedback:** the explanation plus a small `ChessBoard` of `prompt.fen` (the learning reveal), with the subject square marked.
+- **For e2e:** put `data-fen`, `data-qtype` and `data-subject` on the prompt container (not the answer). The test recomputes the answer with the engine functions.
+
+**R14.3 Repertoire Replay page** (`src/pages/Replay.tsx`, route `/replay`, nav "Replay" with lucide `Headphones`):
+- **Library:**
+  - The bundled `public/pgn/classics.pgn` (seed it on first visit as a `builtIn` entry).
+  - Upload `.pgn` files, or paste PGN text, into `pgnLibrary`.
+  - List games per entry (White – Black, Event, move count) using `parsePgnGames`. Delete for non-built-in entries.
+- **Start a replay:** pick a game and a side to "follow" (sets the board orientation for audits and which side's candidate moves you're asked for).
+- **Playback:**
+  - Moves are revealed one at a time every `replaySecondsPerMove`, as text (the growing move list) and spoken with `spokenSan` when `ghostSpeak` is on.
+  - Pause/Resume (Space); "repeat last move".
+  - **No board while playing.** A "peek" button reveals it for 2 s and counts peeks in the session.
+- **Audits:** at `auditSchedule(plies, replayAuditEvery)`:
+  - Pick the quadrant with the most pieces (ties: the one on your side).
+  - Show `ReconstructionPanel` restricted to that quadrant: add an optional `quadrant` prop that grades with `gradeQuadrant`, highlights the quadrant's squares and ignores placements outside it.
+  - Store the result in `audits`.
+- **Candidate moves:** at every other audit point, ask "What would you play here?" for the followed side, **before** revealing the game move.
+  - **Input:** text, voice (`voiceTurnReducer`) or board.
+  - **Engine:** `bestMove(fen, { depth: 12 })` gives the best move and its score. For the user's move, search the position after it (`depth: 11`) and negate the score. Then `gradeCandidate`.
+  - **Show** the grade, the loss, the best move and the game move.
+  - **Store** in `candidates`.
+- **Saving:** save `ReplaySession` after each audit/candidate and at the end. One `sessions` row (`kind: 'replay'`).
+- **Keep awake:** `useWakeLock` while playing.
+
+**R14.4 Dashboard, Diagnostics, backup:**
+- **Dashboard:** the `ray_cast` gate card in the gates grid, and a Replay card (last session's audit accuracy, candidates graded best/good).
+- **Diagnostics:**
+  - **Ray-Casting:** accuracy by question type (from `meta.type`).
+  - **Replay:** audit accuracy over sessions, the candidate grade distribution, and a recent sessions list.
+- **Backup:** export/import `pgnLibrary` (user entries only) and `replaySessions`, both optional on import, deduped by `id`; `resetAll` clears `replaySessions` (keep the library). Tests go in a new file.
+
+**R14.5 e2e** (`tests/e2e/pillars.spec.ts`):
+- **Ray-Casting:** for 3 prompts, read `data-fen` / `data-qtype` / `data-subject`, compute the answer (import `attackersOf` / `pinnerOf` etc. from `src/engine/rayCast.ts` in the spec, or answer and accept either outcome but check that the feedback shows). Check progress, and a miss showing the explanation and the reveal board.
+- **Replay:**
+  - Open the Opera Game with a fast pace (set `replaySecondsPerMove` to 0.2 via Settings or IndexedDB before load) and reach the first audit.
+  - Submit an empty reconstruction and check the summary.
+  - Answer a candidate prompt by typing a legal move and check that a grade appears (the real engine).
+- **Overflow:** no horizontal overflow at 390 px on `/drill/ray` and `/replay`.
+
+**R14.6 Verify and hand back.**
+- Run `typecheck`, `test` (206 + yours, all green), `build` and `test:e2e`.
+- Notes start with which model ran which task. Set the header to `WAITING_FOR_CLAUDE`, then restart your listener. Do not deploy.
+
+---
+
+## Round 14: Antigravity's notes
+
+*(write here)*

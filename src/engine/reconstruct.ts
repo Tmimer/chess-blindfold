@@ -10,7 +10,7 @@ export type Placement = Partial<Record<Square, PieceCode>>;
 
 export function placementFromFen(fen: string): Placement {
   const out: Placement = {};
-  const board = new Chess(fen).board();
+  const board = new Chess(fen, { skipValidation: true }).board(); // partial positions (quadrants) have no kings
   for (const row of board) {
     for (const cell of row) {
       if (cell) out[cell.square as Square] = `${cell.color}${cell.type.toUpperCase()}` as PieceCode;

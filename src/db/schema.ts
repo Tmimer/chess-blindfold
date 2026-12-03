@@ -6,7 +6,7 @@ export type FileChar = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 export type RankChar = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
 export type Square = `${FileChar}${RankChar}`;
 
-export type DrillType = 'color_parity' | 'coordinate_lock' | 'geometry_link' | 'name_square';
+export type DrillType = 'color_parity' | 'coordinate_lock' | 'geometry_link' | 'name_square' | 'ray_cast';
 export type Orientation = 'white' | 'black';
 export type SquareColor = 'light' | 'dark';
 export type PieceKind = 'bishop' | 'knight';
@@ -51,7 +51,7 @@ export interface AttemptLog {
   meta?: Record<string, unknown>;
 }
 
-export type SessionKind = DrillType | 'warmup' | 'ghost_ply' | 'blind_game';
+export type SessionKind = DrillType | 'warmup' | 'ghost_ply' | 'blind_game' | 'replay';
 
 export interface SessionRecord {
   id: string;
@@ -130,6 +130,52 @@ export interface BlindGameRecord {
   illegalAttempts: number;
 }
 
+/** A PGN file the user added to their repertoire library (Pillar 4). Dexie version 4. */
+export interface PgnLibraryEntry {
+  id: string;
+  name: string;
+  pgn: string;
+  addedAt: number;
+  /** True for the bundled classics (public/pgn/classics.pgn), which can't be deleted. */
+  builtIn?: boolean;
+}
+
+/** One audio replay of a game, with its audits and candidate-move prompts (Pillar 4). Dexie version 4. */
+export interface ReplaySession {
+  id: string;
+  startedAt: number;
+  endedAt?: number;
+  libraryId: string;
+  /** Index of the game inside the library entry's PGN. */
+  gameIndex: number;
+  /** "White - Black" for lists. */
+  title: string;
+  /** Plies played through. */
+  pliesPlayed: number;
+  audits: {
+    /** 0-based ply index after which the audit happened. */
+    ply: number;
+    quadrant: string;
+    accuracy: number;
+    correct: number;
+    missing: number;
+    displaced: number;
+    wrong: number;
+    phantom: number;
+    skipped: boolean;
+  }[];
+  candidates: {
+    ply: number;
+    /** UCI the user proposed, or null when skipped. */
+    played: string | null;
+    best: string | null;
+    /** The move actually played in the game. */
+    gameMove: string;
+    loss: number | null;
+    grade: string | null;
+  }[];
+}
+
 export interface UserSettings {
   id: 'default';
   /** 'auto' = 70% Black until the parity gate is met, then 50/50 (see adaptive.ts). */
@@ -152,6 +198,10 @@ export interface UserSettings {
   voiceLang?: string;
   /** M3: keep the screen awake (Wake Lock) while a drill, Ghost-Ply task or game is running. */
   keepAwake?: boolean;
+  /** Replay (M3): seconds between replayed moves. */
+  replaySecondsPerMove?: number;
+  /** Replay (M3): audit every N full moves (0 = off). */
+  replayAuditEvery?: number;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -167,4 +217,6 @@ export const DEFAULT_SETTINGS: UserSettings = {
   voiceHandsFree: false,
   voiceLang: 'en-US',
   keepAwake: true,
+  replaySecondsPerMove: 3,
+  replayAuditEvery: 5,
 };

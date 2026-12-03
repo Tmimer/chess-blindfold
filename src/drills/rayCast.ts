@@ -1,0 +1,98 @@
+// Pillar 1 drill: a sparse position read as a piece list, then one spatial question.
+// Question types you miss come up more often.
+
+import type { Orientation, Square } from '../db/schema';
+import type { DrillDefinition } from '../engine/drill';
+import type { Puzzle } from '../engine/ghostPly';
+import {
+  RAY_TYPE_WEIGHTS,
+  describePosition,
+  generateRayQuestion,
+  gradeRayAnswer,
+  sparseFromPuzzle,
+  type RayAnswer,
+  type RayQuestion,
+  type RayQuestionType,
+} from '../engine/rayCast';
+import { pickOne, pickWeighted } from '../engine/rng';
+
+export interface RayPrompt {
+  key: string;
+  fen: string;
+  puzzleId: string;
+  /** "White: Kg1, Rd1 ... Black: ..." */
+  description: string;
+  spokenDescription: string;
+  question: RayQuestion;
+}
+
+/** Each miss of a type in the last 50 attempts adds this fraction to that type's weight. */
+export const MISS_BOOST = 0.5;
+
+export function rayTypeWeights(history: readonly { isCorrect: boolean; meta?: Record<string, unknown> }[]): Record<RayQuestionType, number> {
+  const w = { ...RAY_TYPE_WEIGHTS };
+  for (const a of history.slice(-50)) {
+    const t = a.meta?.type as RayQuestionType | undefined;
+    if (!a.isCorrect && t && t in w) w[t] += RAY_TYPE_WEIGHTS[t] * MISS_BOOST;
+  }
+  return w;
+}
+
+export function createRayCastDrill(puzzles: readonly Puzzle[]): DrillDefinition<RayPrompt, RayAnswer> {
+  return {
+    id: 'ray_cast',
+    version: 1,
+    title: 'Ray-Casting',
+
+    nextPrompt({ history, previous, rng }) {
+      const weights = rayTypeWeights(history);
+      const types = Object.keys(weights) as RayQuestionType[];
+      const type = pickWeighted(rng, types, types.map((t) => weights[t]));
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const p = pickOne(rng, puzzles);
+        if (p.id === previous?.puzzleId) continue;
+        const sparse = sparseFromPuzzle(p, rng);
+        if (!sparse) continue;
+        const question = generateRayQuestion(sparse.fen, rng, type);
+        const d = describePosition(sparse.fen);
+        return {
+          key: `${p.id}:${question.type}:${question.subject}`,
+          fen: sparse.fen,
+          puzzleId: p.id,
+          description: d.text,
+          spokenDescription: d.spoken,
+          question,
+        };
+      }
+      throw new Error('ray_cast: could not build a sparse position');
+    },
+
+    grade(prompt, answer) {
+      const isCorrect = gradeRayAnswer(prompt.question, answer);
+      return {
+        isCorrect,
+        expected: String(prompt.question.answer),
+        errorType: isCorrect ? 'none' : 'other',
+        ambiguous: false,
+        feedback: prompt.question.explanation,
+      };
+    },
+
+    toLog(prompt, answer) {
+      const orientation: Orientation = prompt.fen.split(' ')[1] === 'b' ? 'black' : 'white';
+      return {
+        orientation,
+        targetSquare: prompt.question.subject as Square,
+        userAnswer: String(answer),
+        meta: { type: prompt.question.type, fen: prompt.fen, puzzleId: prompt.puzzleId },
+      };
+    },
+
+    speak(prompt) {
+      return `${prompt.spokenDescription} ${prompt.question.text}`;
+    },
+
+    // Show the explanation on every answer: correct briefly, misses longer.
+    feedbackMs: { correct: 900, miss: 2600 },
+  };
+}

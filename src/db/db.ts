@@ -6,6 +6,8 @@ import {
   type DrillType,
   type GhostAttempt,
   type InputMethod,
+  type PgnLibraryEntry,
+  type ReplaySession,
   type Orientation,
   type SessionRecord,
   type UserSettings,
@@ -17,6 +19,8 @@ export class TrainerDB extends Dexie {
   settings!: Table<UserSettings, 'default'>;
   ghostAttempts!: Table<GhostAttempt, number>;
   blindGames!: Table<BlindGameRecord, string>;
+  pgnLibrary!: Table<PgnLibraryEntry, string>;
+  replaySessions!: Table<ReplaySession, string>;
 
   constructor(name = 'blindfold-trainer') {
     super(name);
@@ -34,6 +38,11 @@ export class TrainerDB extends Dexie {
     // Version 3 (M2): blindfold games with their checkpoint reconstructions.
     this.version(3).stores({
       blindGames: 'id, startedAt',
+    });
+    // Version 4 (M3): repertoire library and replay sessions.
+    this.version(4).stores({
+      pgnLibrary: 'id, addedAt',
+      replaySessions: 'id, startedAt, libraryId',
     });
   }
 }
@@ -116,5 +125,23 @@ export async function saveBlindGame(game: BlindGameRecord, database: TrainerDB =
 /** The most recent `limit` blindfold games, OLDEST FIRST. */
 export async function recentBlindGames(limit: number, database: TrainerDB = db): Promise<BlindGameRecord[]> {
   const newestFirst = await database.blindGames.orderBy('startedAt').reverse().limit(limit).toArray();
+  return newestFirst.reverse();
+}
+
+export async function savePgn(entry: PgnLibraryEntry, database: TrainerDB = db): Promise<void> {
+  await database.pgnLibrary.put(entry);
+}
+
+export async function listPgns(database: TrainerDB = db): Promise<PgnLibraryEntry[]> {
+  return database.pgnLibrary.orderBy('addedAt').toArray();
+}
+
+export async function saveReplaySession(session: ReplaySession, database: TrainerDB = db): Promise<void> {
+  await database.replaySessions.put(session);
+}
+
+/** The most recent `limit` replay sessions, OLDEST FIRST. */
+export async function recentReplaySessions(limit: number, database: TrainerDB = db): Promise<ReplaySession[]> {
+  const newestFirst = await database.replaySessions.orderBy('startedAt').reverse().limit(limit).toArray();
   return newestFirst.reverse();
 }

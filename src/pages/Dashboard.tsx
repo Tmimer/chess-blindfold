@@ -133,6 +133,7 @@ export function Dashboard() {
     coordinate_lock: useGate('coordinate_lock'),
     name_square: useGate('name_square'),
     geometry_link: useGate('geometry_link'),
+    ray_cast: useGate('ray_cast'),
   };
   const graduated = DRILLS.filter((d) => gates[d.drill]?.met).length;
   const drillLinks = NAV_ITEMS.filter((n) => n.to.startsWith('/drill/'));
