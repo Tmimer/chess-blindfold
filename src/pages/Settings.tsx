@@ -1,5 +1,172 @@
-import { Placeholder } from '../components/Placeholder';
+import { saveSettings } from '../db/db';
+import { orientationStatus } from '../engine/adaptive';
+import { HISTORY_WINDOW } from '../engine/drill';
+import { useRecentAttempts, useSettings } from '../hooks/useAttempts';
+
+const fmtPct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
+const fmtGap = (x: number | null) => (x === null ? '–' : `${x > 0 ? '+' : ''}${Math.round(x)} ms`);
 
 export function Settings() {
-  return <Placeholder title="Settings" round="Round 4 (Antigravity)" />;
+  const settings = useSettings();
+  const h = useRecentAttempts('coordinate_lock', HISTORY_WINDOW);
+  const status = h ? orientationStatus(h, settings.forceBlackRatio, settings.coordinateParityUnlocked) : null;
+
+  const isAuto = settings.forceBlackRatio === 'auto';
+  const pct =
+    typeof settings.forceBlackRatio === 'number'
+      ? Math.min(100, Math.max(0, Math.round((settings.forceBlackRatio * 100) / 5) * 5))
+      : 70;
+  const reps = Math.min(100, Math.max(10, settings.sessionLengthReps));
+
+  return (
+    <section className="flex flex-col gap-6">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <p className="text-sm text-zinc-400">Orientation balance, session length, and audio feedback.</p>
+      </header>
+
+      <div className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Orientation</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Control how often Coordinate Lock and Name the Square prompt from Black&apos;s side.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="orientation-auto"
+            aria-pressed={isAuto}
+            onClick={() => void saveSettings({ forceBlackRatio: 'auto' })}
+            className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+              isAuto
+                ? 'border-sky-500 bg-sky-600 text-white'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
+            }`}
+          >
+            Auto
+          </button>
+          <button
+            type="button"
+            data-testid="orientation-fixed"
+            aria-pressed={!isAuto}
+            onClick={() => {
+              if (isAuto) {
+                const snapped = (Math.round(((status?.blackRatio ?? 0.7) * 100) / 5) * 5) / 100;
+                void saveSettings({ forceBlackRatio: snapped });
+              }
+            }}
+            className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+              !isAuto
+                ? 'border-sky-500 bg-sky-600 text-white'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
+            }`}
+          >
+            Fixed
+          </button>
+        </div>
+
+        {typeof settings.forceBlackRatio === 'number' && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <label htmlFor="black-ratio-slider" className="text-zinc-300">
+                Black orientation ratio
+              </label>
+              <span className="font-semibold tabular-nums text-white" data-testid="black-ratio-value">
+                {pct}% Black
+              </span>
+            </div>
+            <input
+              id="black-ratio-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={pct}
+              data-testid="black-ratio-slider"
+              onChange={(e) => void saveSettings({ forceBlackRatio: Number(e.target.value) / 100 })}
+              className="h-2 w-full cursor-pointer accent-sky-500"
+            />
+          </div>
+        )}
+
+        <div
+          className="flex flex-col gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm"
+          data-testid="settings-parity-status"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-zinc-400">Coordinate parity</span>
+            <span
+              className={`font-semibold ${
+                settings.coordinateParityUnlocked ? 'text-emerald-400' : 'text-amber-400'
+              }`}
+            >
+              {settings.coordinateParityUnlocked ? 'Unlocked (50/50 in Auto)' : 'Locked (70% Black in Auto)'}
+            </span>
+          </div>
+          {status ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+              <span>
+                White: <strong className="text-zinc-200">{fmtPct(status.white.accuracy)}</strong> ({status.white.n})
+              </span>
+              <span>
+                Black: <strong className="text-zinc-200">{fmtPct(status.black.accuracy)}</strong> ({status.black.n})
+              </span>
+              <span>
+                Gap: <strong className="tabular-nums text-zinc-200">{fmtGap(status.gapMs)}</strong>
+              </span>
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500">Loading Coordinate Lock stats…</div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Session length</h2>
+            <p className="mt-1 text-sm text-zinc-400">Reps per single-drill session.</p>
+          </div>
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-white" data-testid="session-length-value">
+            {reps} reps
+          </span>
+        </div>
+        <input
+          type="range"
+          min={10}
+          max={100}
+          step={5}
+          value={reps}
+          aria-label="Session length in reps"
+          data-testid="session-length-slider"
+          onChange={(e) => void saveSettings({ sessionLengthReps: Number(e.target.value) })}
+          className="h-2 w-full cursor-pointer accent-sky-500"
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Sound</h2>
+          <p className="mt-1 text-sm text-zinc-400">Audio cues on correct and missed reps.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.soundEnabled}
+          aria-label="Toggle sound"
+          data-testid="sound-toggle"
+          onClick={() => void saveSettings({ soundEnabled: !settings.soundEnabled })}
+          className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+            settings.soundEnabled
+              ? 'border-sky-500 bg-sky-600 text-white'
+              : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+          }`}
+        >
+          <span>{settings.soundEnabled ? 'On' : 'Off'}</span>
+        </button>
+      </div>
+    </section>
+  );
 }

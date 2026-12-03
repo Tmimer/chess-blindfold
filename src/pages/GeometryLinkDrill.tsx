@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PIECE_GLYPH, SquareGrid, type SquareMark } from '../components/SquareGrid';
 import type { Square } from '../db/schema';
 import { createGeometryDrill, type GeometryAnswer, type GeometryMode } from '../drills/geometryLink';
 import { raysFrom } from '../engine/geometry';
-import { useDrillSession } from '../hooks/useDrillSession';
+import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 const MODES: readonly { id: GeometryMode; label: string }[] = [
@@ -14,9 +14,27 @@ const MODES: readonly { id: GeometryMode; label: string }[] = [
   { id: 'knight', label: 'Knight' },
 ];
 
-function GeometrySession({ mode, onMode }: { mode: GeometryMode; onMode: (m: GeometryMode) => void }) {
+export interface GeometryLinkViewProps {
+  mode?: GeometryMode;
+  onModeChange?: (m: GeometryMode) => void;
+  options?: DrillSessionOptions;
+  title?: string;
+  subtitle?: ReactNode;
+  toolbar?: ReactNode;
+  showSummary?: boolean;
+}
+
+export function GeometryLinkView({
+  mode = 'mixed',
+  onModeChange,
+  options = {},
+  title = 'Diagonal & Knight',
+  subtitle = 'Are these squares linked in one move?',
+  toolbar,
+  showSummary = true,
+}: GeometryLinkViewProps) {
   const def = useMemo(() => createGeometryDrill(mode), [mode]);
-  const session = useDrillSession(def, {});
+  const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
 
   const answer = (val: GeometryAnswer) => (e: KeyboardEvent) =>
@@ -48,26 +66,31 @@ function GeometrySession({ mode, onMode }: { mode: GeometryMode; onMode: (m: Geo
       })()
     : undefined;
 
-  const toolbar = (
-    <div className="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800">
-      {MODES.map((m) => (
-        <button
-          key={m.id}
-          type="button"
-          data-testid={`geo-mode-${m.id}`}
-          onClick={() => onMode(m.id)}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-            mode === m.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
-          }`}
-        >
-          {m.label}
-        </button>
-      ))}
+  const effectiveToolbar = onModeChange ? (
+    <div className="flex items-center gap-2">
+      {toolbar}
+      <div className="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            data-testid={`geo-mode-${m.id}`}
+            onClick={() => onModeChange(m.id)}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              mode === m.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
     </div>
+  ) : (
+    toolbar
   );
 
   return (
-    <DrillShell title="Diagonal & Knight" subtitle="Are these squares linked in one move?" session={session} toolbar={toolbar}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={effectiveToolbar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-6 py-4">
         {shown && (
           <div className="flex flex-col items-center gap-1 text-center">
@@ -129,5 +152,5 @@ function GeometrySession({ mode, onMode }: { mode: GeometryMode; onMode: (m: Geo
 
 export function GeometryLinkDrill() {
   const [mode, setMode] = useState<GeometryMode>('mixed');
-  return <GeometrySession key={mode} mode={mode} onMode={setMode} />;
+  return <GeometryLinkView key={mode} mode={mode} onModeChange={setMode} />;
 }

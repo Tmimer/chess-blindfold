@@ -1,7 +1,9 @@
 // Frame shared by every drill page: header, progress, flash, loading and summary.
 // A drill page renders its prompt and inputs as children while phase is prompt/feedback.
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { playFeedbackTone } from '../../engine/sound';
+import { useSettings } from '../../hooks/useAttempts';
 import type { DrillSession } from '../../hooks/useDrillSession';
 import { SessionSummary } from './SessionSummary';
 
@@ -11,11 +13,24 @@ export interface DrillShellProps {
   session: DrillSession<unknown, unknown>;
   /** Extra header controls (mode toggles). */
   toolbar?: ReactNode;
+  /** Set false when embedded in a multi-stage runner (warmup) that renders its own summary. */
+  showSummary?: boolean;
   children: ReactNode;
 }
 
-export function DrillShell({ title, subtitle, session, toolbar, children }: DrillShellProps) {
+export function DrillShell({ title, subtitle, session, toolbar, showSummary = true, children }: DrillShellProps) {
   const { phase, answered, total, correct, flash } = session;
+  const settings = useSettings();
+  const lastFlashIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!flash || flash.id === lastFlashIdRef.current) return;
+    lastFlashIdRef.current = flash.id;
+    if (settings.soundEnabled) {
+      playFeedbackTone(flash.correct);
+    }
+  }, [flash, settings.soundEnabled]);
+
   const pct = total > 0 ? (answered / total) * 100 : 0;
   return (
     <section className="flex flex-col gap-4" data-testid="drill-shell" data-phase={phase}>
@@ -36,7 +51,7 @@ export function DrillShell({ title, subtitle, session, toolbar, children }: Dril
       </div>
 
       {phase === 'loading' && <p className="py-16 text-center text-zinc-500">Loading…</p>}
-      {phase === 'complete' && <SessionSummary attempts={session.attempts} onRestart={session.restart} />}
+      {phase === 'complete' && showSummary && <SessionSummary attempts={session.attempts} onRestart={session.restart} />}
       {(phase === 'prompt' || phase === 'feedback') && (
         <div className="relative rounded-2xl">
           {children}

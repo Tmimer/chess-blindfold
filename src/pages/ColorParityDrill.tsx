@@ -1,15 +1,30 @@
 // REFERENCE PAGE. The other drill pages follow this shape:
 // useDrillSession(def) (session length comes from settings) -> hotkeys -> <DrillShell> with prompt + inputs.
 
+import type { ReactNode } from 'react';
 import type { SquareColor } from '../db/schema';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { colorParityDrill } from '../drills/colorParity';
-import { useDrillSession } from '../hooks/useDrillSession';
+import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
 
-export function ColorParityDrill() {
-  const session = useDrillSession(colorParityDrill, {});
+export interface ColorParityViewProps {
+  options?: DrillSessionOptions;
+  title?: string;
+  subtitle?: ReactNode;
+  toolbar?: ReactNode;
+  showSummary?: boolean;
+}
+
+export function ColorParityView({
+  options = {},
+  title = 'Color Parity',
+  subtitle = 'Is the square light or dark?',
+  toolbar,
+  showSummary = true,
+}: ColorParityViewProps) {
+  const session = useDrillSession(colorParityDrill, options);
   const { phase, prompt, last } = session;
 
   const answer = (color: SquareColor) => (e: KeyboardEvent) =>
@@ -29,7 +44,7 @@ export function ColorParityDrill() {
   const shown = showMiss ? last.prompt : prompt;
 
   return (
-    <DrillShell title="Color Parity" subtitle="Is the square light or dark?" session={session}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-6 py-6">
         <div
           className={`font-mono text-8xl font-bold tracking-tight md:text-9xl ${showMiss ? 'text-red-400' : ''}`}
@@ -63,4 +78,8 @@ export function ColorParityDrill() {
       </div>
     </DrillShell>
   );
+}
+
+export function ColorParityDrill() {
+  return <ColorParityView />;
 }

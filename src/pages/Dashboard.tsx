@@ -1,4 +1,4 @@
-import { ChevronRight, Timer } from 'lucide-react';
+import { ChevronRight, Settings as SettingsIcon, Timer } from 'lucide-react';
 import { Link } from 'react-router';
 import { GateCard } from '../components/GateCard';
 import { NAV_ITEMS } from '../components/Layout';
@@ -67,11 +67,21 @@ export function Dashboard() {
 
   return (
     <section className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">Pillar 0 · Automaticity</h1>
-        <p className="text-sm text-zinc-400">
-          Square colours and coordinates until they cost nothing. {graduated}/{DRILLS.length} drills graduated.
-        </p>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Pillar 0 · Automaticity</h1>
+          <p className="text-sm text-zinc-400">
+            Square colours and coordinates until they cost nothing. {graduated}/{DRILLS.length} drills graduated.
+          </p>
+        </div>
+        <Link
+          to="/settings"
+          data-testid="mobile-settings-link"
+          aria-label="Settings"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600 hover:text-white md:hidden"
+        >
+          <SettingsIcon className="h-5 w-5" />
+        </Link>
       </header>
 
       <Link

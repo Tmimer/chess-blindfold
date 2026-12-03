@@ -2,8 +2,10 @@ import { Download, RotateCcw, Upload } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { exportBackup, importBackup, parseBackup, resetAll } from '../db/backup';
+import { saveSettings } from '../db/db';
+import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
-import { SAMPLER_TARGET_MS } from '../engine/adaptive';
+import { GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
 import { ERROR_LABELS } from '../engine/geometry';
 import {
   BREAKDOWN_BUCKETS,
@@ -85,7 +87,10 @@ export function Diagnostics() {
   );
   const squares = useMemo(() => perSquareStats(attempts), [attempts]);
   const breakdown = useMemo(() => errorBreakdown(attempts), [attempts]);
-  const gap = useMemo(() => perspectiveGap(all ?? []), [all]);
+  const gap = useMemo(
+    () => perspectiveGap(filterAttempts(all ?? [], { inputMethods: GATE_INPUT_METHODS })),
+    [all],
+  );
   const target = SAMPLER_TARGET_MS[drill];
 
   const fills: Partial<Record<Square, string>> = {};
@@ -267,6 +272,7 @@ function BackupCard() {
         return;
       }
       const r = await importBackup(parsed.data);
+      await syncParityGate();
       const dropped = parsed.droppedAttempts + parsed.droppedSessions;
       setMessage(
         `Imported ${r.added} attempts (${r.skipped} already here)${dropped ? `, ${dropped} invalid entries ignored` : ''}${
@@ -332,6 +338,7 @@ function BackupCard() {
             disabled={confirmText !== 'RESET'}
             onClick={async () => {
               await resetAll();
+              await saveSettings({ coordinateParityUnlocked: false });
               setConfirming(false);
               setConfirmText('');
               setMessage('All attempts deleted.');

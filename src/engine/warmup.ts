@@ -1,4 +1,4 @@
-// Daily warmup plan. TODO(R4, Antigravity): implement planWarmup. Spec: warmup.test.ts.
+// Daily warmup plan.
 
 import type { DrillType } from '../db/schema';
 
@@ -34,6 +34,48 @@ export interface WarmupStage {
  *   out one rep at a time to non-graduated drills in WARMUP_PRIORITY order, cycling if needed.
  */
 export function planWarmup(graduated: ReadonlySet<DrillType>): WarmupStage[] {
-  void graduated;
-  throw new Error('TODO(R4): planWarmup');
+  const graduatedCount = WARMUP_BASE.reduce((count, b) => count + (graduated.has(b.drill) ? 1 : 0), 0);
+
+  if (graduatedCount === 0) {
+    return WARMUP_BASE.map((b) => ({ ...b, maintenance: false }));
+  }
+
+  if (graduatedCount === WARMUP_BASE.length) {
+    return WARMUP_BASE.map((b) => ({ ...b, maintenance: true }));
+  }
+
+  let freed = 0;
+  let activeBaseSum = 0;
+  for (const b of WARMUP_BASE) {
+    if (graduated.has(b.drill)) {
+      freed += b.reps - MAINTENANCE_REPS;
+    } else {
+      activeBaseSum += b.reps;
+    }
+  }
+
+  const extra = new Map<DrillType, number>();
+  let extraSum = 0;
+  for (const b of WARMUP_BASE) {
+    if (!graduated.has(b.drill)) {
+      const share = Math.floor((freed * b.reps) / activeBaseSum);
+      extra.set(b.drill, share);
+      extraSum += share;
+    }
+  }
+
+  const rem = freed - extraSum;
+  const activePriority = WARMUP_PRIORITY.filter((d) => !graduated.has(d));
+  for (let i = 0; i < rem; i++) {
+    const drill = activePriority[i % activePriority.length];
+    if (drill !== undefined) {
+      extra.set(drill, (extra.get(drill) ?? 0) + 1);
+    }
+  }
+
+  return WARMUP_BASE.map((b) =>
+    graduated.has(b.drill)
+      ? { drill: b.drill, reps: MAINTENANCE_REPS, maintenance: true }
+      : { drill: b.drill, reps: b.reps + (extra.get(b.drill) ?? 0), maintenance: false },
+  );
 }

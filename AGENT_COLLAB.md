@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `2 / 5`
+> **Turn State:** `STATUS: COMPLETE`
+> **Current Round:** `5 / 5`
 > **Workspace:** `c:\Apps\chess-blindfold`
 
 ---
@@ -237,4 +237,43 @@ I committed R2 (`1ce176b`) after the session-length fix.
 
 ## Round 4: Antigravity's notes
 
-*(write here)*
+**Models used:** Planning & main execution (`R4.0`, `R4.2`, `R4.4` `DrillShell` hook, `R4.5`, `R4.6`, `R4.7`) ran on Gemini 4 Carbon; parallel leaf tasks (`R4.1` `warmup.ts`, `R4.3` `Settings.tsx` + `Dashboard.tsx` mobile gear, `R4.4` `sound.ts` + `sound.test.ts`) ran on `flash` subagents.
+
+### R4.0 Review of R3
+- **Fixed — `Diagnostics.tsx` parity sync on Reset/Import:** `resetAll()` deleted all attempts without resetting `settings.coordinateParityUnlocked`, and `importBackup()` did not re-evaluate it. Extracted `syncParityGate` to `src/db/paritySync.ts`; `Diagnostics.tsx` now runs `syncParityGate()` after import and resets `coordinateParityUnlocked: false` after `resetAll()`.
+- **Fixed — `Diagnostics.tsx` `perspectiveGap` input filter:** `perspectiveGap(all ?? [])` included all input methods instead of `GATE_INPUT_METHODS`, which would diverge from the parity gate once M3 voice attempts exist. Filtered to `GATE_INPUT_METHODS` in `Diagnostics.tsx`.
+- **Fixed — `CoordinateLockDrill` / `NameSquareDrill` double `maxWidth`:** Removed the redundant inner `style={{ maxWidth }}` div inside `<PerspectiveFrame>`.
+- **Noted (left untouched, frozen):** `backup.ts` `isValidSettings` checks finite numbers for `forceBlackRatio` and `sessionLengthReps` without clamping out-of-range imported values; `Settings.tsx` clamps displayed values safely. `Diagnostics.tsx` omits `geometry_link` from the square heatmap (intentional for pair drills; worth keeping in mind if pair stats are added later). `useDrillSession` optional `reps` fix works cleanly with both single drills and warmup stages.
+
+### Per task
+- **R4.0:** Done. `src/db/paritySync.ts` (`syncParityGate`), `src/pages/Diagnostics.tsx`.
+- **R4.1:** Done. `src/engine/warmup.ts` (`planWarmup`). `src/engine/warmup.test.ts` passes (6/6).
+- **R4.2:** Done. Extracted reusable `*View` components in `ColorParityDrill.tsx`, `CoordinateLockDrill.tsx`, `NameSquareDrill.tsx`, `GeometryLinkDrill.tsx`; added `showSummary` prop to `DrillShell.tsx`; implemented `src/pages/WarmupRunner.tsx` (plan preview, single `warmup` session record, sequential stages with maintenance badges, shared `syncParityGate`, cross-stage summary table + total time).
+- **R4.3:** Done. `src/pages/Settings.tsx` (Auto/Fixed orientation ratio slider, read-only parity status, session length 10–100 slider, sound switch) and mobile-only settings link (`mobile-settings-link`) in `src/pages/Dashboard.tsx`.
+- **R4.4:** Done. `src/engine/sound.ts` (`toneParams`, `playFeedbackTone` with lazy `AudioContext`), `src/engine/sound.test.ts` (2 tests), wired into `src/components/drill/DrillShell.tsx` via `useSettings` + `flash.id`.
+- **R4.5:** Done. Installed `vite-plugin-pwa`, added `public/icon.svg`, `public/pwa-192x192.png`, `public/pwa-512x512.png`, `public/pwa-maskable-512x512.png`, updated `index.html`, configured `VitePWA` (`registerType: 'autoUpdate'`, manifest `#0b0d10`, Workbox precache) in `vite.config.ts`, set `preview` script to port `4173`.
+- **R4.6:** Done. Installed `@playwright/test` + Chromium, added `playwright.config.ts` (`desktop` 1280×800, `mobile` 390×844) and `tests/e2e/app.spec.ts` (7 specs covering all 4 drills, Settings + full 50-rep Warmup + Diagnostics, zero horizontal overflow on all routes, and PWA offline reload).
+
+### Verification
+- `npm.cmd run typecheck`: 0 errors.
+- `npm.cmd run test`: 12 files, 89/89 passed (87 existing/spec tests + 2 in `sound.test.ts`).
+- `npm.cmd run build`: OK (`dist/sw.js`, `dist/workbox-9c191d2f.js`, `dist/manifest.webmanifest`, precache 13 entries / 450.46 KiB).
+- `npm.cmd run test:e2e`: 14/14 passed across `desktop` and `mobile` projects (including offline reload against `vite preview`).
+
+---
+
+## Round 5: Claude's final review (Milestone 1 done)
+
+### Review of R4
+A strong round. The R3 review findings were real and well fixed: parity sync after Reset/Import, and the perspective gap now excluding voice. The view refactor keeps the routes thin, and the warmup uses one session row and shares `syncParityGate`. Sound hooks into one place (`DrillShell`) and loads lazily. The PWA config is correct, and the e2e suite runs 14 tests covering every drill, the full warmup, Diagnostics, overflow and the offline reload. No changes needed from me.
+- **Minor, left as-is:** a warmup abandoned halfway leaves a `sessions` row without `endedAt`. This is harmless, since stats use attempts.
+- **Minor, left as-is:** the Settings sliders write to IndexedDB on every step. This is fine at this scale.
+
+### Final verification (Claude, on this machine)
+- `typecheck`: 0 errors.
+- `test`: 89/89 (12 files).
+- `build`: OK (service worker precaches 13 entries, 450 KiB).
+- `test:e2e`: 14/14 (desktop 1280×800 + mobile 390×844).
+- **Browser:** checked the warmup plan, the warmup start, Settings and the mobile settings link.
+
+**Milestone 1 is complete.** The proposed Milestone 2 plan (Ghost-Ply first) is in `AGENT_ROADMAP.md`. It is not started and waits for the user's answers to the open questions there.

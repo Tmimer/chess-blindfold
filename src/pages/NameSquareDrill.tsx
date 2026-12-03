@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
@@ -7,11 +7,25 @@ import type { InputMethod, Square } from '../db/schema';
 import { nameSquareDrill } from '../drills/nameSquare';
 import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
-import { useDrillSession } from '../hooks/useDrillSession';
+import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
 
-export function NameSquareDrill() {
-  const session = useDrillSession(nameSquareDrill, {});
+export interface NameSquareViewProps {
+  options?: DrillSessionOptions;
+  title?: string;
+  subtitle?: ReactNode;
+  toolbar?: ReactNode;
+  showSummary?: boolean;
+}
+
+export function NameSquareView({
+  options = {},
+  title = 'Name the Square',
+  subtitle = 'Type or tap file + rank. No labels.',
+  toolbar,
+  showSummary = true,
+}: NameSquareViewProps) {
+  const session = useDrillSession(nameSquareDrill, options);
   const { phase, prompt, last } = session;
 
   const entryRef = useRef<EntryState>(EMPTY_ENTRY);
@@ -56,13 +70,11 @@ export function NameSquareDrill() {
       : undefined;
 
   return (
-    <DrillShell title="Name the Square" subtitle="Type or tap file + rank. No labels." session={session}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-2">
         {shown && (
           <PerspectiveFrame orientation={shown.orientation} boardMaxWidth="min(92vw, 50vh)">
-            <div className="w-full" style={{ maxWidth: 'min(92vw, 50vh)' }}>
-              <SquareGrid orientation={shown.orientation} testId="name-board" marks={marks} />
-            </div>
+            <SquareGrid orientation={shown.orientation} testId="name-board" marks={marks} />
           </PerspectiveFrame>
         )}
         <div
@@ -107,4 +119,8 @@ export function NameSquareDrill() {
       </div>
     </DrillShell>
   );
+}
+
+export function NameSquareDrill() {
+  return <NameSquareView />;
 }
