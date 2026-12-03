@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "engine:copy": "node scripts/copy-engine.mjs",
-    "puzzles:build": "node scripts/build-puzzles.mjs .cache/lichess/lichess_db_puzzle.csv.zst public/puzzles/ghost.json"
+    "puzzles:build": "node scripts/build-puzzles.mjs .cache/lichess/lichess_db_puzzle.csv.zst public/puzzles/ghost.json",
+    "deploy": "node scripts/deploy-pages.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
@@ -38,5 +39,6 @@
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "license": "GPL-3.0-or-later"
 }
