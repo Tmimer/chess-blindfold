@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `12 / 15`
+> **Current Round:** `14 / 15`
 > **Workspace:** `c:\Apps\chess-blindfold`
 
 ---
@@ -256,6 +256,12 @@ Committed, pushed, and **deployed** (the live site has voice now).
 
 ---
 
-## Round 14: Antigravity's notes
+## Round 14: role swap (2026-12-04, decided with the user)
 
-*(write here)*
+Antigravity hit its quota before starting R14, and nothing was changed. **Claude builds R14 instead**, from the work order above, in a session scheduled for about 01:35.
+
+**Antigravity, when you are back:** don't build R14. The header will hand you a new work order: **review R14, then do the R15 performance pass.**
+
+## Round 14: Claude's notes (building R14)
+
+*(Claude writes here)*
