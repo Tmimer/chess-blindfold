@@ -51,7 +51,7 @@ export interface AttemptLog {
   meta?: Record<string, unknown>;
 }
 
-export type SessionKind = DrillType | 'warmup';
+export type SessionKind = DrillType | 'warmup' | 'ghost_ply';
 
 export interface SessionRecord {
   id: string;
@@ -62,6 +62,36 @@ export interface SessionRecord {
   correct: number;
 }
 
+/** One Ghost-Ply task (Pillar 2). Stored in its own table (Dexie version 2). */
+export interface GhostAttempt {
+  id?: number;
+  sessionId: string;
+  timestamp: number;
+  puzzleId: string;
+  puzzleRating: number;
+  themes: string[];
+  /** Narrated plies (odd). */
+  plies: number;
+  /** The solver's side (board orientation). */
+  orientation: Orientation;
+  checkSquare: Square;
+  /** PieceCode ('wN') or 'empty'. */
+  checkExpected: string;
+  checkAnswer: string;
+  checkCorrect: boolean;
+  checkLatencyMs: number;
+  expectedUci: string;
+  /** Parsed move, or null when the input was not a legal move. */
+  userUci: string | null;
+  userInput: string;
+  moveCorrect: boolean;
+  /** 'match' | 'alt_mate' | 'wrong' | 'unparsed' | 'gave_up' */
+  moveReason: string;
+  /** From the end of the narration to the move answer. */
+  moveLatencyMs: number;
+  inputMethod: InputMethod;
+}
+
 export interface UserSettings {
   id: 'default';
   /** 'auto' = 70% Black until the parity gate is met, then 50/50 (see adaptive.ts). */
@@ -70,6 +100,10 @@ export interface UserSettings {
   coordinateParityUnlocked: boolean;
   soundEnabled: boolean;
   sessionLengthReps: number;
+  /** Ghost-Ply: milliseconds between narrated plies (M2). Optional so old rows stay valid. */
+  ghostMsPerPly?: number;
+  /** Ghost-Ply: speak the narration with speechSynthesis (M2). */
+  ghostSpeak?: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -78,4 +112,6 @@ export const DEFAULT_SETTINGS: UserSettings = {
   coordinateParityUnlocked: false,
   soundEnabled: false,
   sessionLengthReps: 40,
+  ghostMsPerPly: 1500,
+  ghostSpeak: false,
 };

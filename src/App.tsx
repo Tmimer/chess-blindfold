@@ -1,5 +1,6 @@
 import { HashRouter, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
+import { BoardLab } from './pages/BoardLab';
 import { ColorParityDrill } from './pages/ColorParityDrill';
 import { CoordinateLockDrill } from './pages/CoordinateLockDrill';
 import { Dashboard } from './pages/Dashboard';
@@ -23,6 +24,7 @@ export function App() {
           <Route path="warmup" element={<WarmupRunner />} />
           <Route path="stats" element={<Diagnostics />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="lab/board" element={<BoardLab />} />
           <Route path="*" element={<Dashboard />} />
         </Route>
       </Routes>

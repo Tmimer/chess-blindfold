@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   type AttemptLog,
   type DrillType,
+  type GhostAttempt,
   type InputMethod,
   type Orientation,
   type SessionRecord,
@@ -13,15 +14,20 @@ export class TrainerDB extends Dexie {
   attempts!: Table<AttemptLog, number>;
   sessions!: Table<SessionRecord, string>;
   settings!: Table<UserSettings, 'default'>;
+  ghostAttempts!: Table<GhostAttempt, number>;
 
   constructor(name = 'blindfold-trainer') {
     super(name);
-    // Version 1. To change indexes or shapes, add this.version(2).stores(...).upgrade(...);
+    // Version 1. To change indexes or shapes, add a new this.version(n).stores(...).upgrade(...);
     // never edit this block once real data exists.
     this.version(1).stores({
       attempts: '++id, timestamp, drill, sessionId, [drill+timestamp], [drill+orientation+timestamp]',
       sessions: 'id, startedAt, kind',
       settings: 'id',
+    });
+    // Version 2 (M2): Ghost-Ply attempts. Other tables carry over unchanged.
+    this.version(2).stores({
+      ghostAttempts: '++id, timestamp, puzzleId, plies',
     });
   }
 }
@@ -84,4 +90,14 @@ export async function finishSessionRecord(
   database: TrainerDB = db,
 ): Promise<void> {
   await database.sessions.update(id, { ...patch, endedAt: Date.now() });
+}
+
+export async function logGhostAttempt(attempt: GhostAttempt, database: TrainerDB = db): Promise<number> {
+  return database.ghostAttempts.add(attempt);
+}
+
+/** The most recent `limit` Ghost-Ply attempts, OLDEST FIRST. */
+export async function recentGhostAttempts(limit: number, database: TrainerDB = db): Promise<GhostAttempt[]> {
+  const newestFirst = await database.ghostAttempts.orderBy('timestamp').reverse().limit(limit).toArray();
+  return newestFirst.reverse();
 }

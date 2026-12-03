@@ -37,17 +37,17 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 # Milestone 2 roadmap: proposal (written by Claude at the end of M1, 2026-12-03)
 
-**Not started.** The user decides when to begin and answers the open questions below first. Same protocol: 50/50 by round, acceptance specs from the round before, Claude commits.
+**Started 2026-12-03.** The user approved the plan, the puzzle download and Stockfish. Hosting: local only for now. Same protocol: 50/50 by round, acceptance specs from the round before, Claude commits.
 
 | Round | Builder | Scope | Model hint (Antigravity) |
 |---|---|---|---|
-| R6 | Claude | `chess.js` helpers; a `ChessBoard` chessground wrapper (useRef/useEffect) with visibility classes (normal / blank disks / pawn skeleton / empty); puzzle pipeline script (filter the Lichess puzzle DB to 1900–2400 rated, short forced lines, about 5–10k puzzles, bundled as compact JSON); Ghost-Ply pure engine (`ghostPly.ts`: build an N-ply narration from a puzzle line, choose a square-state check question, grade the final move); R7 specs | n/a |
-| R7 | Antigravity | Ghost-Ply page: the board stays on the start position while N moves are narrated (text, plus `speechSynthesis` if on); a square-state check ("what is on f7 now?"); the user plays the winning move from the future position by typed SAN or by clicking from/to on the stale board; difficulty ladder N = 2…8 driven by accuracy; Ghost-Ply stats on Dashboard/Diagnostics; e2e | Carbon for the page state machine; Neon for stats UI |
+| R6 ✅ | Claude | `chess.js` helpers; a `ChessBoard` chessground wrapper (useRef/useEffect) with visibility classes (normal / blank disks / pawn skeleton / empty); puzzle pipeline script (filter the Lichess puzzle DB to 1600–2500 rated, 8,000 puzzles sampled by line length, bundled as compact JSON); Ghost-Ply pure engine (`ghostPly.ts`: build an N-ply narration from a puzzle line, choose a square-state check question, grade the final move); R7 specs | n/a |
+| R7 ▶ | Antigravity | Ghost-Ply page: the board stays on the start position while N moves are narrated (text, plus `speechSynthesis` if on); a square-state check ("what is on f7 now?"); the user plays the winning move from the future position by typed SAN or by clicking from/to on the stale board; difficulty ladder N = 1, 3, 5, 7, 9 driven by accuracy; Ghost-Ply stats on Dashboard/Diagnostics; e2e | Carbon for the page state machine; Neon for stats UI |
 | R8 | Claude | Stockfish **single-threaded lite** WASM in a Worker (`engine/stockfish.ts`: UCI wrapper, `UCI_LimitStrength`/`UCI_Elo`, movetime); blindfold game-loop engine (who to move, move input via SAN parser, checkpoint schedule at moves 12/22/32); reconstruction grader (per square: correct / missing / wrong piece / phantom); R9 specs | n/a |
 | R9 | Antigravity | Pillar 3 game page: Elo slider; visibility stage per game (Blank Disks → Pawn Skeleton → Empty Board); move list; reconstruction checkpoints where you place pieces on an empty board and get graded with decay logged; game history; e2e | Carbon for game loop/reconstruction; Neon for UI polish |
 | R10 | Claude | Final review, performance on phone, commit; M3 roadmap (voice) | n/a |
 
-**Open questions for the user before R6:**
+**Questions answered on 2026-12-03 (all yes; hosting deferred, the app stays local):**
 1. **Puzzle data:** the Lichess puzzle database is a ~250 MB compressed download (CC0). OK to download it once to build the filtered JSON (only the small filtered file is committed)?
 2. **Stockfish:** OK to add the `stockfish` npm package (lite single-threaded build, about 7 MB WASM, GPL-3.0)? Fine for personal use; it matters only if you publish the app.
 3. **Hosting for the phone** (needed for M3 voice and to install it there): GitHub Pages, Netlify, or local only for now?

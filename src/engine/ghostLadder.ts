@@ -1,0 +1,85 @@
+// Ghost-Ply difficulty ladder and puzzle choice.
+// TODO(R7, Antigravity): implement every function. Spec: ghostLadder.test.ts.
+// Conventions: history is OLDEST FIRST. A task counts as a success only when both the
+// square check and the move are correct.
+
+import type { GhostAttempt } from '../db/schema';
+import type { Puzzle } from './ghostPly';
+import type { Rng } from './rng';
+
+export const LADDER_UP = { window: 6, minSuccesses: 5 } as const;
+export const LADDER_DOWN = { window: 4, maxSuccesses: 1 } as const;
+/** Weight for puzzles within RATING_BAND of the centre; others weigh 1. */
+export const RATING_BAND = 150;
+export const IN_BAND_WEIGHT = 3;
+
+export function ghostSuccess(a: GhostAttempt): boolean {
+  return a.checkCorrect && a.moveCorrect;
+}
+
+/**
+ * The level (narrated plies) for the next task, from GHOST_LEVELS = [1, 3, 5, 7, 9].
+ * - No history: 1.
+ * - L = plies of the most recent attempt (snap down to a GHOST_LEVELS value if it is not one).
+ *   The "run" is the trailing attempts whose plies === the last attempt's plies.
+ * - Up: run length >= LADDER_UP.window and successes in the last LADDER_UP.window of the run
+ *   >= LADDER_UP.minSuccesses -> the next level (9 stays 9).
+ * - Down (checked only if not up): run length >= LADDER_DOWN.window and successes in the last
+ *   LADDER_DOWN.window of the run <= LADDER_DOWN.maxSuccesses -> the previous level (1 stays 1).
+ * - Otherwise L.
+ */
+export function currentLevel(history: readonly GhostAttempt[]): number {
+  void history;
+  throw new Error('TODO(R7): currentLevel');
+}
+
+/**
+ * Puzzle rating to aim for. No history: 1800. Otherwise, with r = success rate over the last
+ * 20 attempts: round(1500 + 700 * r), clamped to [1500, 2200].
+ */
+export function ratingCenter(history: readonly GhostAttempt[]): number {
+  void history;
+  throw new Error('TODO(R7): ratingCenter');
+}
+
+export interface PickOptions {
+  /** Puzzle ids to avoid (recently seen). */
+  recentIds: ReadonlySet<string>;
+  rng: Rng;
+  ratingCenter: number;
+}
+
+/**
+ * Eligible = maxPlies(p) >= plies. Prefer those not in recentIds; if none are fresh, use all
+ * eligible. Weighted pick: IN_BAND_WEIGHT when |rating - ratingCenter| <= RATING_BAND, else 1.
+ * Returns null when nothing is eligible.
+ */
+export function pickPuzzle(puzzles: readonly Puzzle[], plies: number, options: PickOptions): Puzzle | null {
+  void puzzles;
+  void plies;
+  void options;
+  throw new Error('TODO(R7): pickPuzzle');
+}
+
+export interface LevelStat {
+  plies: number;
+  n: number;
+  successes: number;
+}
+
+export interface GhostSummary {
+  attempts: number;
+  /** null when there are no attempts. */
+  successRate: number | null;
+  checkAccuracy: number | null;
+  moveAccuracy: number | null;
+  /** One entry per GHOST_LEVELS value that has attempts, ascending. */
+  byLevel: LevelStat[];
+  /** Highest level with >= 3 attempts and success rate >= 0.6, else null. */
+  bestLevel: number | null;
+}
+
+export function ghostSummary(history: readonly GhostAttempt[]): GhostSummary {
+  void history;
+  throw new Error('TODO(R7): ghostSummary');
+}

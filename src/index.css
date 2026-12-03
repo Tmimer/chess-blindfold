@@ -42,3 +42,66 @@ body {
 .flash-miss {
   animation: flash-miss 500ms ease-out;
 }
+
+/* ---- chessground board (M2) ----------------------------------------------- */
+/* Same square colours as SquareGrid. Conic tile = 2x2 squares; a8 (top-left) is light. */
+.bt-board cg-board {
+  background-color: var(--board-dark);
+  background-image: conic-gradient(
+    var(--board-dark) 0 25%,
+    var(--board-light) 0 50%,
+    var(--board-dark) 0 75%,
+    var(--board-light) 0
+  );
+  background-size: 25% 25%;
+}
+.bt-board cg-board square.last-move {
+  background-color: rgb(250 204 21 / 0.28);
+}
+.bt-board cg-board square.selected {
+  background-color: rgb(56 189 248 / 0.45);
+}
+.bt-board cg-board square.move-dest {
+  background: radial-gradient(rgb(15 23 42 / 0.45) 19%, transparent 20%);
+}
+.bt-board cg-board square.bt-selected {
+  background-color: rgb(250 204 21 / 0.45);
+}
+.bt-board cg-board square.bt-target {
+  background-color: rgb(56 189 248 / 0.45);
+}
+.bt-board cg-board square.bt-correct {
+  background-color: rgb(34 197 94 / 0.6);
+}
+.bt-board cg-board square.bt-wrong {
+  background-color: rgb(239 68 68 / 0.6);
+}
+.bt-board coords {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+/* Pillar 3 visibility stages */
+.bt-vis-empty cg-board piece {
+  visibility: hidden;
+}
+.bt-vis-pawns cg-board piece:not(.pawn) {
+  visibility: hidden;
+}
+.bt-vis-disks cg-board piece {
+  background-image: none !important;
+}
+.bt-vis-disks cg-board piece::after {
+  content: '';
+  position: absolute;
+  inset: 24%;
+  border-radius: 9999px;
+}
+.bt-vis-disks cg-board piece.white::after {
+  background: #f1f5f9;
+  box-shadow: 0 0 0 2px #0f172a;
+}
+.bt-vis-disks cg-board piece.black::after {
+  background: #0f172a;
+  box-shadow: 0 0 0 2px #e2e8f0;
+}
