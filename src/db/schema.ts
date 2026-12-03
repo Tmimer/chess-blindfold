@@ -51,7 +51,7 @@ export interface AttemptLog {
   meta?: Record<string, unknown>;
 }
 
-export type SessionKind = DrillType | 'warmup' | 'ghost_ply';
+export type SessionKind = DrillType | 'warmup' | 'ghost_ply' | 'blind_game';
 
 export interface SessionRecord {
   id: string;
@@ -92,6 +92,44 @@ export interface GhostAttempt {
   inputMethod: InputMethod;
 }
 
+/** One reconstruction at a checkpoint of a blindfold game (Pillar 3). */
+export interface ReconstructionRecord {
+  /** Full-move number of the checkpoint (12, 22, 32). */
+  move: number;
+  /** The real position at the checkpoint. */
+  fen: string;
+  /** What the user placed: square -> PieceCode ('wN'). */
+  placed: Record<string, string>;
+  accuracy: number;
+  correct: number;
+  displaced: number;
+  wrong: number;
+  missing: number;
+  phantom: number;
+  /** Time spent rebuilding, ms. */
+  latencyMs: number;
+  /** True when the user skipped the checkpoint. */
+  skipped: boolean;
+}
+
+/** A blindfold game against Stockfish (Pillar 3). Dexie version 3. */
+export interface BlindGameRecord {
+  id: string;
+  startedAt: number;
+  endedAt?: number;
+  userColor: Orientation;
+  engineElo: number;
+  visibility: 'normal' | 'disks' | 'pawns' | 'empty';
+  startFen: string;
+  /** UCI moves, both sides. */
+  moves: string[];
+  result?: '1-0' | '0-1' | '1/2-1/2';
+  termination?: string;
+  reconstructions: ReconstructionRecord[];
+  /** User moves rejected as illegal (a blindfold error signal). */
+  illegalAttempts: number;
+}
+
 export interface UserSettings {
   id: 'default';
   /** 'auto' = 70% Black until the parity gate is met, then 50/50 (see adaptive.ts). */
@@ -102,8 +140,12 @@ export interface UserSettings {
   sessionLengthReps: number;
   /** Ghost-Ply: milliseconds between narrated plies (M2). Optional so old rows stay valid. */
   ghostMsPerPly?: number;
-  /** Ghost-Ply: speak the narration with speechSynthesis (M2). */
+  /** Speak moves with speechSynthesis: Ghost-Ply narration and engine moves in games (M2). */
   ghostSpeak?: boolean;
+  /** Blindfold games (M2): engine strength (Stockfish UCI_Elo, 1320-3190). */
+  blindElo?: number;
+  /** Blindfold games (M2): the user's colour. */
+  blindColor?: 'white' | 'black' | 'random';
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -114,4 +156,6 @@ export const DEFAULT_SETTINGS: UserSettings = {
   sessionLengthReps: 40,
   ghostMsPerPly: 1500,
   ghostSpeak: false,
+  blindElo: 1500,
+  blindColor: 'random',
 };

@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import {
   DEFAULT_SETTINGS,
   type AttemptLog,
+  type BlindGameRecord,
   type DrillType,
   type GhostAttempt,
   type InputMethod,
@@ -15,6 +16,7 @@ export class TrainerDB extends Dexie {
   sessions!: Table<SessionRecord, string>;
   settings!: Table<UserSettings, 'default'>;
   ghostAttempts!: Table<GhostAttempt, number>;
+  blindGames!: Table<BlindGameRecord, string>;
 
   constructor(name = 'blindfold-trainer') {
     super(name);
@@ -28,6 +30,10 @@ export class TrainerDB extends Dexie {
     // Version 2 (M2): Ghost-Ply attempts. Other tables carry over unchanged.
     this.version(2).stores({
       ghostAttempts: '++id, timestamp, puzzleId, plies',
+    });
+    // Version 3 (M2): blindfold games with their checkpoint reconstructions.
+    this.version(3).stores({
+      blindGames: 'id, startedAt',
     });
   }
 }
@@ -99,5 +105,16 @@ export async function logGhostAttempt(attempt: GhostAttempt, database: TrainerDB
 /** The most recent `limit` Ghost-Ply attempts, OLDEST FIRST. */
 export async function recentGhostAttempts(limit: number, database: TrainerDB = db): Promise<GhostAttempt[]> {
   const newestFirst = await database.ghostAttempts.orderBy('timestamp').reverse().limit(limit).toArray();
+  return newestFirst.reverse();
+}
+
+/** Insert or update a blindfold game (the page saves after every move and checkpoint). */
+export async function saveBlindGame(game: BlindGameRecord, database: TrainerDB = db): Promise<void> {
+  await database.blindGames.put(game);
+}
+
+/** The most recent `limit` blindfold games, OLDEST FIRST. */
+export async function recentBlindGames(limit: number, database: TrainerDB = db): Promise<BlindGameRecord[]> {
+  const newestFirst = await database.blindGames.orderBy('startedAt').reverse().limit(limit).toArray();
   return newestFirst.reverse();
 }

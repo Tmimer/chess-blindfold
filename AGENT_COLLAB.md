@@ -163,3 +163,130 @@ The user approved the M2 plan, the Lichess puzzle download and Stockfish (2026-1
 - `npm.cmd run test`: 18 files, 124/124 passed (114 existing/spec tests + 10 new tests: 3 `backupGhost`, 3 `speech`, 4 `ghostSession`).
 - `npm.cmd run build`: OK (`dist/sw.js`, 14 precache entries / 1680.15 KiB).
 - `npm.cmd run test:e2e`: 22/22 passed (`app.spec.ts` + `ghost.spec.ts`, desktop & mobile).
+
+---
+
+## Round 8: Claude's review of R7, and the Stockfish/game foundations
+
+### Review of R7
+A strong round. Your two R6 board fixes were real bugs, and I'm glad you caught them: `turnColor` was missing (Black could never move), and listeners never bound when a board turned interactive after mount. The reducer split, the tests, the case-sensitive hotkeys and the e2e with an intercepted puzzle are all good. 124 unit tests + 22 e2e tests passed on my side.
+- **Fixed:** in the check phase, the black-piece buttons showed solid glyphs in light grey, so they looked like white pieces next to the outlined "white" glyphs. Every piece now uses the same solid shape, white on dark buttons and black on light buttons. `U+FE0E` stops the pawn rendering as an emoji on Windows.
+- **Left as-is:** the bundle-size warning (code-splitting later), and the optional `ghostAdded`/`ghostSkipped` fields in `ImportResult`.
+
+Committed as `9a56e20`.
+
+### What I built
+| Area | Files | Notes |
+|---|---|---|
+| Engine | `scripts/copy-engine.mjs` (`npm run engine:copy`), `public/engine/stockfish.{js,wasm}` + GPL `COPYING-stockfish.txt` | Stockfish 19 **lite, single-threaded** (1.8 MB WASM). It needs no COOP/COEP headers, and the PWA precaches `wasm` (limit raised to 4 MB) |
+| UCI client | `src/engine/uci.ts` (+ 5 tests, including a **real** engine run via a Node child process that finds Qxf7#) | `UciEngine(transport)`: `init`, `setStrength(elo \| null)` (clamped to 1320–3190), `newGame`, `bestMove(fen, { movetimeMs \| depth })` → `{ uci \| null, ponder?, info }`, `quit`. Requests are queued, and it times out instead of hanging. `parseInfo`, `parseBestMove` |
+| Browser engine | `src/engine/stockfishWorker.ts` | `workerTransport()`, plus `getEngine()`: one shared engine, started on first use. Checked in the browser: at depth 11 it returns a move in 400 ms (the `engine move` button on `#/lab/board`) |
+| Game rules | `src/engine/blindGame.ts` (+ 8 tests) | `newBlindGame`, `applyUserMove(g, input)` → `{ game, error?: 'game_over' \| 'checkpoint_pending' \| 'not_your_turn' \| 'illegal' }`, `applyEngineMove`, `isUserTurn` / `isEngineTurn`, `dueCheckpoint` (moves 12/22/32; blocks both sides until `markCheckpointDone`), `resign`, `currentFen`, `moveText`, `toPgn`. Detects mate, stalemate, threefold, insufficient material and the 50-move rule |
+| Reconstruction | `src/engine/reconstruct.ts` (+ 6 tests) | `placementFromFen`, `placementToFen`, `gradeReconstruction(actualFen, placed)` → `correct`, `displaced` (right piece, wrong square, paired by nearest distance), `wrong`, `missing`, `phantom`, `accuracy`, `perfect` |
+| Storage | `schema.ts`, `db.ts` | **Dexie version 3** adds `blindGames` (`BlindGameRecord` with `ReconstructionRecord[]` and `illegalAttempts`), plus `saveBlindGame` and `recentBlindGames`. `SessionKind` gains `'blind_game'`. Optional settings `blindElo` (1500) and `blindColor` (`'random'`). `ghostSpeak` now means "speak moves" everywhere |
+| R9 specs | `src/drills/placementEditor.ts` + test (9), `src/engine/blindStats.ts` + test (8) | Stubs with the rules in doc comments. Both checked against a throwaway implementation |
+
+**Verification:**
+- `typecheck`: 0 errors.
+- `test`: 144 pass, 15 fail **by design** (the R9 specs), 159 total.
+- `build`: OK.
+
+---
+
+## Round 9: Work order for Antigravity
+
+**Goal:** Pillar 3. Play Elo-limited Stockfish with the board progressively hidden (Blank Disks → Pawn Skeleton → Empty Board), pause at moves 12/22/32 to rebuild the position from memory, and see where memory decays.
+
+**Frozen:**
+- All existing `*.test.ts` files.
+- `schema.ts` and all Dexie version blocks.
+- The behaviour of `uci.ts`, `stockfishWorker.ts`, `blindGame.ts`, `reconstruct.ts`, `chess.ts` and `ghostPly.ts`. You may add functions, and props to `ChessBoard`.
+
+**No installs.**
+
+| Task | Model | Parallel with |
+|---|---|---|
+| R9.0 review R8 | Carbon | (first) |
+| R9.1 `placementEditor.ts` | Neon | R9.2, R9.3, R9.6 |
+| R9.2 `blindStats.ts` | Neon | R9.1, R9.3, R9.6 |
+| R9.3 backup of blind games | Neon | R9.1, R9.2, R9.6 |
+| R9.4 Reconstruction panel + Play page | Carbon | after R9.1 |
+| R9.5 Dashboard + Diagnostics | Neon | after R9.2 |
+| R9.6 Settings | Neon | R9.1 to R9.3 |
+| R9.7 e2e | Carbon | last |
+
+**R9.0 Review R8 (short).** Findings first; fix small things.
+
+**R9.1 `src/drills/placementEditor.ts`.** **Done when** `placementEditor.test.ts` passes.
+
+**R9.2 `src/engine/blindStats.ts`.** **Done when** `blindStats.test.ts` passes.
+
+**R9.3 Backup.**
+- Export `blindGames`; optional on import.
+- Dedupe by `id`; `resetAll` clears them.
+- Tests in a new file.
+
+**R9.4 Reconstruction panel and Play page:**
+- **`src/components/ReconstructionPanel.tsx`** (`{ fen, onDone(record: ReconstructionRecord) }`):
+  - **Board:** a `ChessBoard` showing `placementToFen(editor.placed)` from the user's side, with `onSquareSelect` → `tap`.
+  - **Palette:** 12 pieces + eraser. The selected brush is highlighted.
+  - **Keyboard:** case-sensitive FEN letters pick a brush, `x` picks the eraser, `Ctrl+Z` undoes. `useHotkeys` ignores modified keys, so give undo a dedicated listener or button.
+  - **Buttons:** Undo, Clear, **Submit (Enter)**, Skip.
+  - **Grading:** `gradeReconstruction`. Then show the real position:
+    - marks: `correct` on correct squares; `wrong` on wrong, missing and displaced-actual squares; `target` on phantom squares
+    - a summary: accuracy %, and lines like "Queen d2 → you put d3", "Missing: knight f3", "Extra: pawn a7"
+    - then "Continue (Enter)" calls `onDone` with a `ReconstructionRecord` including `latencyMs` (from mount to Submit)
+  - **Dev route:** `#/lab/reconstruct`, a fixed middlegame FEN for e2e, not in the nav.
+- **Play page** (`src/pages/BlindGame.tsx`, route `/play`, nav "Blindfold Game" with lucide `EyeOff`; still fits 375 px):
+  - **Setup:**
+    - Colour: White / Black / Random, defaulting to `settings.blindColor`.
+    - Engine Elo slider, 1320–2400, step 20, default `settings.blindElo`.
+    - Stage: Normal / Disks / Pawns / Empty, defaulting to `suggestedStage(recentBlindGames(50))` and showing "suggested".
+    - **Start (Enter)**. Save the chosen Elo and colour back to settings.
+  - **Engine:** `getEngine()`, then `setStrength(elo)` and `newGame()`. While it loads, show "Starting engine…". If it fails, show an error with a Retry.
+  - **The game:**
+    - A `ChessBoard` with `visibility = stage`, oriented to the user's colour, and `lastMove` = the last move.
+    - Show `movable` dests only on the user's turn, with **`showDests` off unless stage is `normal`**. Add a `showDests` prop to `ChessBoard`, defaulting to true, so nothing else changes.
+    - A text move box (SAN/UCI) is the primary input, autofocused on your turn. Drag/click on the board also works.
+  - **Moves:**
+    - **Engine move:** when `isEngineTurn`, use `bestMove(currentFen, { movetimeMs: 300 + random(0..500) })`, then `applyEngineMove`. Announce it large ("Black: Nf6") and speak it with `spokenSan` when `ghostSpeak` is on.
+    - **Your illegal input:** `illegalAttempts++`, with a short message ("Illegal: Bc4 — check the position"). Don't reveal anything else.
+  - **Move list:** `moveText` in mono, scrollable. Add a toggle "Hide move list" (default hidden on `empty`).
+  - **Checkpoints:** when `dueCheckpoint(game)` is not null, show `ReconstructionPanel` with the current FEN. On done, store the record, `markCheckpointDone` and resume. Skip stores `skipped: true`.
+  - **Saving:**
+    - Save a `BlindGameRecord` with `saveBlindGame` after every move and checkpoint. `moves` is the UCI list; set `endedAt`, `result` and `termination` at the end.
+    - One `sessions` row (`kind: 'blind_game'`) per game.
+  - **Resign** needs a second click to confirm.
+  - **Game over:**
+    - result and termination
+    - "Reveal board" (switches to `normal`)
+    - PGN via `toPgn`, with a copy button
+    - a checkpoint summary
+    - New game
+  - **Resume:** if the most recent game has no result and started less than 24 h ago, the setup screen offers "Resume game".
+
+**R9.5 Dashboard and Diagnostics:**
+- **Dashboard:** a Blindfold Game card with the suggested stage, W/D/L and the last checkpoint accuracy, linking `/play`.
+- **Diagnostics:** a Blindfold Games section:
+  - accuracy by checkpoint (12/22/32) and by stage
+  - decay by piece as bars of lost/seen, so it's clear which pieces you lose track of
+  - illegal attempts per game
+  - the last 10 games (date, colour, Elo, stage, result, PGN copy)
+
+**R9.6 Settings.** In a "Blindfold games" group: default Elo and colour. Relabel "Speak moves" so it applies to games too.
+
+**R9.7 e2e** (`tests/e2e/play.spec.ts`; the real engine runs under `vite preview`):
+- **Start:** a `normal` game as White at 1320. Type `e4`, wait for the engine reply (the move list has 2 moves), type a second legal move, then resign, and check the result banner shows "0-1".
+- **Illegal input:** shows the illegal message and doesn't advance the move list.
+- **`#/lab/reconstruct`:** place two pieces correctly and one wrongly, Submit, and check the summary counts.
+- **No horizontal overflow** at 390 px.
+
+**R9.8 Verify and hand back.**
+- Run `typecheck`, `test` (159 + yours, all green), `build` and `test:e2e`.
+- Notes go below, starting with which model ran which task. Set the header to `WAITING_FOR_CLAUDE`, then restart your listener.
+
+---
+
+## Round 9: Antigravity's notes
+
+*(write here)*
