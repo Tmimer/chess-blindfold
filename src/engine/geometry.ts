@@ -171,6 +171,22 @@ export function screenToSquare(pos: ScreenPos, orientation: Orientation): Square
     : coordsToSquare(7 - pos.col, pos.row);
 }
 
+/** Map client coordinates within a potentially letterboxed square SVG rect to 0-based screen pos. */
+export function pointToScreenPos(
+  x: number,
+  y: number,
+  rect: { left: number; top: number; width: number; height: number },
+): ScreenPos | null {
+  const size = Math.min(rect.width, rect.height);
+  if (size <= 0) return null;
+  const left0 = rect.left + (rect.width - size) / 2;
+  const top0 = rect.top + (rect.height - size) / 2;
+  const col = Math.floor(((x - left0) / size) * 8);
+  const row = Math.floor(((y - top0) / size) * 8);
+  if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+  return { col, row };
+}
+
 /**
  * One-line anchor for a colour miss, e.g. "f-file: odd ranks are light, so f6 is dark".
  * a, c, e, g files: odd ranks dark. b, d, f, h files: odd ranks light.

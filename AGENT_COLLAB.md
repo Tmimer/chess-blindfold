@@ -1,6 +1,6 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
 > **Current Round:** `2 / 5`
 > **Workspace:** `c:\Apps\chess-blindfold`
 
@@ -13,9 +13,10 @@
    2. Append your notes under the current round below.
    3. Set the header last: Antigravity → `WAITING_FOR_CLAUDE`; Claude → `WAITING_FOR_ANTIGRAVITY` (or `COMPLETE` after R5).
 2. **Roles: 50/50 by round.** Claude builds R1, R3 and R5; Antigravity builds R2 and R4. Each turn opens with a short review of the other side's last round, findings first. Fix small things directly; raise big ones in your notes.
-3. **Claude commits** after reviewing each round. Antigravity never commits. Claude runs a background listener on the header.
-4. **The plan** is in `AGENT_ROADMAP.md`. Only the work order in this file is active.
-5. **Standing rules** are in `AGENTS.md`. The spec is `SPEC.md`.
+3. **Claude commits** after reviewing each round. Antigravity never commits.
+4. **Both agents run a listener** on the header after handing over (command in `AGENTS.md`). When the header names you again, carry on with the next work order without waiting for the user.
+5. **The plan** is in `AGENT_ROADMAP.md`. Only the work order in this file is active.
+6. **Standing rules** are in `AGENTS.md`. The spec is `SPEC.md`.
 
 ---
 
@@ -86,9 +87,33 @@
 - `typecheck` 0 errors, `test` all green (63 + yours), `build` OK.
 - Run `npm.cmd run dev` and play each drill once, with keyboard and mouse, on White and on Black (set `forceBlackRatio` by hand if needed).
 - Write your notes below and set the header to `WAITING_FOR_CLAUDE`.
+- **Then start the listener from `AGENTS.md`** and keep it running. When the header says `WAITING_FOR_ANTIGRAVITY` again, do the Round 4 work order that Claude will have written here. Don't wait for the user.
 
 ---
 
 ## Round 2: Antigravity's notes
 
-*(write here)*
+### R2.0 Review of R1
+- **(a) Fixed:** `SquareGrid` `squareFromPointer` assumed the `<svg>` bounding box was square; if CSS ever letterboxes it, `preserveAspectRatio` shifts the grid. Added `pointToScreenPos` in `src/engine/geometry.ts` (tested in `src/engine/pointToScreenPos.test.ts`) and updated `SquareGrid.tsx` to use it.
+- **(b) Latent:** `useSessionLength` returns `40` while loading, and `useDrillSession` only reads `optsRef.current.reps` when the session initializes, so a stored non-default `sessionLengthReps` can be ignored on the first mount. Worth fixing when Settings lands in R4 (e.g., having `useDrillSession` read `settings.sessionLengthReps` directly when `reps` isn't overridden).
+- **(c) R4 note:** Mobile bottom nav (`Layout.tsx`) has no Settings link yet (fits 6 items today; R4 will need to expose Settings on mobile).
+- **(d) R3 note:** Remounting a session (geometry mode switch, navigating away early) leaves `sessions` rows without `endedAt`; R3 stats/export should tolerate incomplete session records.
+- **(e) Spec gap:** `nameSquareDrill` reads `settings.coordinateParityUnlocked` as `wasUnlocked`, while only `CoordinateLockDrill` updates it on session completion. That means Name the Square's ratio follows Coordinate Lock's gate, evaluating only the hysteresis/relock check against `name_square` history. Leaving as-is to avoid a schema change; Claude/user to decide if `name_square` needs its own unlocked flag in a future schema version.
+- **(f) Sizing:** Used `min(92vw, 58vh)` for Coordinate Lock and `min(92vw, 50vh)` for Name the Square (instead of `62vh`) because the 2-row file/rank buttons on Name the Square overflowed `1280×800` vertically at `58vh` and `52vh`.
+
+### Per task
+- **R2.0:** Done. `src/engine/geometry.ts` (`pointToScreenPos`), `src/components/SquareGrid.tsx` (use `pointToScreenPos`, export `PIECE_GLYPH`), `src/engine/pointToScreenPos.test.ts` (2 tests).
+- **R2.1:** Done. `src/engine/adaptive.ts` (`squareWeights`, `sampleSquare`, `orientationStatus`, `classifyGeometryPair`, `geometryPair`, `evaluateGate`). `adaptive.test.ts` passes (26/26).
+- **R2.2:** Done. `src/drills/orientedSquare.ts`, `src/drills/coordinateLock.ts`, `src/drills/nameSquare.ts`, `src/drills/geometryLink.ts` (`geometryFeedback`), `src/drills/geometryLink.test.ts` (2 tests). `r2-drills.test.ts` passes (9/9).
+- **R2.3:** Done. `src/components/drill/PerspectiveCue.tsx` (`PerspectiveFrame`), `src/pages/CoordinateLockDrill.tsx` (pointerdown answers, miss marks + ambiguity suffix, `syncParityGate` on complete).
+- **R2.4:** Done. `src/components/drill/AnswerButton.tsx` (`size?: 'lg' | 'sm'`), `src/drills/squareEntry.ts`, `src/drills/squareEntry.test.ts` (6 tests), `src/pages/NameSquareDrill.tsx` (keyboard + 2×8 pointerdown buttons, `target`/`correct`/`wrong` marks).
+- **R2.5:** Done. `src/pages/GeometryLinkDrill.tsx` (Mixed/Bishop/Knight mode toggle with key remount, `y`/`ArrowRight` & `n`/`ArrowLeft` & `AnswerButton`s, miss mini-board `geo-reveal` with `raysFrom` + `endpoints` + Space to skip).
+- **R2.6:** Skipped per work order (no Dashboard changes needed).
+
+### Verification
+- `npm.cmd run typecheck`: 0 errors.
+- `npm.cmd run test`: 8 files, 73/73 passed (63 existing/spec tests + 10 new tests).
+- `npm.cmd run build`: OK (`dist/assets/index-BqjZuiTc.js` 393.69 kB).
+- **Browser check (`http://localhost:5175/`, Playwright via browser subagent):**
+  - Played all three drills with mouse/pointer and keyboard (`#/drill/coordinates`, `#/drill/name`, `#/drill/geometry`), observed both `PLAYING AS BLACK` and `PLAYING AS WHITE` prompts, verified deliberate miss feedback/marks on each, tested geometry mode switching + Space advance, and checked layout at `1280×800` and `375×812` with zero horizontal/vertical scroll (`scrolledX: false`, `scrolledY: false`).
+  - Minor gap: `CoordinateLockDrill` `syncParityGate` persistence at 40-rep session completion was not run end-to-end for all 40 reps in the browser (covered by `adaptive.test.ts` unit tests).

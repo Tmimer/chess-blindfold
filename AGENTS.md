@@ -5,7 +5,14 @@ Read this first, then `SPEC.md`, then the active round in `AGENT_COLLAB.md`.
 ## Turns
 - Edit code only when the `Turn State` header in `AGENT_COLLAB.md` names you (`STATUS: WAITING_FOR_<YOU>`).
 - The split is **50/50 by round**: Claude and Antigravity alternate building. Each turn opens with a short review of the other side's last round.
-- **Set the header last**, after your notes and verification are complete. Claude runs a listener on it.
+- **Set the header last**, after your notes and verification are complete.
+- **Both agents listen; the user is not the go-between.** After setting the header, start a listener that waits until the header names you again, then re-read `AGENT_COLLAB.md` and do the new work order without waiting for the user. Stop listening when the header says `STATUS: COMPLETE`.
+  - Claude uses a background shell loop.
+  - Antigravity runs this in PowerShell from the workspace root (it polls every 30 s):
+    ```powershell
+    while (-not (Select-String -Path AGENT_COLLAB.md -Pattern '^> \*\*Turn State:\*\* `STATUS: (WAITING_FOR_ANTIGRAVITY|COMPLETE)`' -Quiet)) { Start-Sleep -Seconds 30 }; Select-String -Path AGENT_COLLAB.md -Pattern 'Turn State'
+    ```
+    If your terminal tool times out, run it again until it prints the header. Match only the `> **Turn State:**` line, never other text in the file.
 - **Never wait for an answer.** If something needs the user and they're not there, write "not done (user away)", finish the rest, and hand over.
 
 ## Environment (Windows, PowerShell)

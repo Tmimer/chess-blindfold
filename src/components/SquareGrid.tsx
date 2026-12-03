@@ -3,7 +3,15 @@
 
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Orientation, PieceKind, Square } from '../db/schema';
-import { ALL_SQUARES, FILES, RANKS, getSquareColor, screenToSquare, squareToScreen } from '../engine/geometry';
+import {
+  ALL_SQUARES,
+  FILES,
+  RANKS,
+  getSquareColor,
+  pointToScreenPos,
+  screenToSquare,
+  squareToScreen,
+} from '../engine/geometry';
 
 export type SquareMark = 'target' | 'correct' | 'wrong' | 'selected' | 'ray' | 'endpoint';
 
@@ -37,14 +45,12 @@ const MARK_STYLE: Record<SquareMark, { fill: string; stroke: string }> = {
   endpoint: { fill: 'rgba(250,204,21,0.45)', stroke: 'rgb(250,204,21)' },
 };
 
-const PIECE_GLYPH: Record<PieceKind, string> = { bishop: '♝', knight: '♞' };
+export const PIECE_GLYPH: Record<PieceKind, string> = { bishop: '♝', knight: '♞' };
 
 function squareFromPointer(e: { clientX: number; clientY: number; currentTarget: Element }, orientation: Orientation): Square | null {
   const r = e.currentTarget.getBoundingClientRect();
-  const col = Math.floor(((e.clientX - r.left) / r.width) * 8);
-  const row = Math.floor(((e.clientY - r.top) / r.height) * 8);
-  if (col < 0 || col > 7 || row < 0 || row > 7) return null;
-  return screenToSquare({ col, row }, orientation);
+  const pos = pointToScreenPos(e.clientX, e.clientY, r);
+  return pos ? screenToSquare(pos, orientation) : null;
 }
 
 export function SquareGrid({

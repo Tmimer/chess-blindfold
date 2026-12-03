@@ -1,15 +1,14 @@
 // Adaptive engine: what to ask next, and when a drill is "graduated".
 //
-// STATUS (end of Round 1): the API and the rules below are final. Bodies marked
-// TODO(R2) are Antigravity's Round 2 work; `adaptive.test.ts` is the acceptance spec.
-// `sampleSquare` has a temporary uniform body so the app runs in the meantime.
+// STATUS (Round 2): implemented and verified against `adaptive.test.ts`.
 //
 // Conventions: `history` is always OLDEST FIRST. Medians use only attempts with
 // latencyValid === true. Accuracy uses all attempts.
 
 import type { AttemptLog, DrillType, InputMethod, Orientation, PieceKind, Square } from '../db/schema';
-import { ALL_SQUARES } from './geometry';
-import { pickOne, type Rng } from './rng';
+import { ALL_SQUARES, getSquareColor, isBishopLinked, isKnightLinked, squareToCoords } from './geometry';
+import { median, ratio } from './math';
+import { pickOne, pickWeighted, type Rng } from './rng';
 
 // ---------------------------------------------------------------------------
 // 1. Weighted square sampler
@@ -58,9 +57,47 @@ export interface SamplerOptions {
  * Returns a Map with exactly one entry per candidate.
  */
 export function squareWeights(history: readonly AttemptLog[], options: SamplerOptions): Map<Square, number> {
-  void history;
-  void options;
-  throw new Error('TODO(R2): squareWeights');
+  const candidates = options.candidates ?? ALL_SQUARES;
+  const win = history.slice(-SAMPLER.window);
+  const lastIdx = win.length - 1;
+  const seen = new Set<Square>();
+  const missSums = new Map<Square, number>();
+  const latencies = new Map<Square, number[]>();
+
+  for (let i = 0; i < win.length; i++) {
+    const a = win[i]!;
+    seen.add(a.targetSquare);
+    if (!a.isCorrect) {
+      const age = lastIdx - i;
+      const add = SAMPLER.missWeight * 0.5 ** (age / SAMPLER.missHalfLifeReps);
+      missSums.set(a.targetSquare, (missSums.get(a.targetSquare) ?? 0) + add);
+    }
+    if (a.latencyValid) {
+      let arr = latencies.get(a.targetSquare);
+      if (!arr) {
+        arr = [];
+        latencies.set(a.targetSquare, arr);
+      }
+      arr.push(a.latencyMs);
+    }
+  }
+
+  const out = new Map<Square, number>();
+  for (const sq of candidates) {
+    let w = SAMPLER.baseWeight + (missSums.get(sq) ?? 0);
+    const lats = latencies.get(sq);
+    if (lats && lats.length >= SAMPLER.minSamplesForLatency) {
+      const med = median(lats);
+      if (med !== null && med > options.targetMs) {
+        w += SAMPLER.slowWeight;
+      }
+    }
+    if (!seen.has(sq)) {
+      w += SAMPLER.unseenBonus;
+    }
+    out.set(sq, w);
+  }
+  return out;
 }
 
 export interface SampleSquareOptions extends SamplerOptions {
@@ -72,9 +109,15 @@ export interface SampleSquareOptions extends SamplerOptions {
 
 /** Weighted pick using squareWeights, never returning `exclude`. */
 export function sampleSquare(options: SampleSquareOptions): Square {
-  // TEMPORARY (Round 1): uniform, no immediate repeat. Replace with a weighted pick in R2.
-  const pool = (options.candidates ?? ALL_SQUARES).filter((s) => s !== options.exclude);
-  return pickOne(options.rng, pool);
+  const cands = options.candidates ?? ALL_SQUARES;
+  const filtered = options.exclude !== undefined ? cands.filter((s) => s !== options.exclude) : cands;
+  const pool = filtered.length > 0 ? filtered : cands;
+  const w = squareWeights(options.history, { targetMs: options.targetMs, candidates: pool });
+  return pickWeighted(
+    options.rng,
+    pool,
+    pool.map((s) => w.get(s) ?? SAMPLER.baseWeight),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -117,15 +160,50 @@ export interface OrientationStatus {
  * parityMet is still computed. 'auto' gives 0.5 when parityMet, else 0.7.
  * `wasUnlocked`: settings.coordinateParityUnlocked.
  */
+function computeSideMetric(usable: readonly AttemptLog[], orientation: Orientation): SideMetric {
+  const xs = usable.filter((a) => a.orientation === orientation).slice(-ORIENTATION.window);
+  const n = xs.length;
+  const correct = xs.filter((a) => a.isCorrect).length;
+  const validLat = xs.filter((a) => a.latencyValid).map((a) => a.latencyMs);
+  return {
+    n,
+    accuracy: ratio(correct, n),
+    medianMs: median(validLat),
+  };
+}
+
 export function orientationStatus(
   history: readonly AttemptLog[],
   setting: number | 'auto',
   wasUnlocked: boolean,
 ): OrientationStatus {
-  void history;
-  void setting;
-  void wasUnlocked;
-  throw new Error('TODO(R2): orientationStatus');
+  const usable = history.filter((a) => a.inputMethod !== 'voice');
+  const black = computeSideMetric(usable, 'black');
+  const white = computeSideMetric(usable, 'white');
+  const gapMs = black.medianMs !== null && white.medianMs !== null ? black.medianMs - white.medianMs : null;
+
+  let parityMet = wasUnlocked;
+  if (
+    black.n >= ORIENTATION.minPerSide &&
+    white.n >= ORIENTATION.minPerSide &&
+    gapMs !== null &&
+    black.accuracy !== null
+  ) {
+    if (wasUnlocked) {
+      parityMet = !(black.accuracy < ORIENTATION.relock.blackAccuracy || gapMs > ORIENTATION.relock.maxGapMs);
+    } else {
+      parityMet = black.accuracy >= ORIENTATION.unlock.blackAccuracy && gapMs <= ORIENTATION.unlock.maxGapMs;
+    }
+  }
+
+  const blackRatio =
+    typeof setting === 'number'
+      ? Math.min(1, Math.max(0, setting))
+      : parityMet
+        ? ORIENTATION.balancedBlackRatio
+        : ORIENTATION.autoBlackRatio;
+
+  return { blackRatio, parityMet, black, white, gapMs };
 }
 
 export function pickOrientation(blackRatio: number, rng: Rng): Orientation {
@@ -167,6 +245,45 @@ export interface GeometryPair {
   trap: GeometryTrap;
 }
 
+export function classifyGeometryPair(piece: PieceKind, a: Square, b: Square): GeometryTrap {
+  const p = squareToCoords(a);
+  const q = squareToCoords(b);
+  const df = Math.abs(p.file - q.file);
+  const dr = Math.abs(p.rank - q.rank);
+  if (piece === 'bishop') {
+    if (isBishopLinked(a, b)) return 'linked';
+    const same = getSquareColor(a) === getSquareColor(b);
+    if (same && df >= 1 && dr >= 1 && Math.abs(df - dr) === 2) return 'bishop_near_diagonal';
+    if (df >= 1 && dr >= 1 && Math.abs(df - dr) === 1) return 'bishop_off_by_one';
+    return same ? 'bishop_same_color' : 'bishop_opposite_color';
+  }
+  if (isKnightLinked(a, b)) return 'linked';
+  if ((df <= 2 && dr <= 2) || (df === 3 && dr === 0) || (df === 0 && dr === 3)) return 'knight_near';
+  return 'knight_random';
+}
+
+const pairBucketsCache = new Map<PieceKind, Map<GeometryTrap, [Square, Square][]>>();
+
+function getPairBuckets(piece: PieceKind): Map<GeometryTrap, [Square, Square][]> {
+  const cached = pairBucketsCache.get(piece);
+  if (cached) return cached;
+  const buckets = new Map<GeometryTrap, [Square, Square][]>();
+  for (const a of ALL_SQUARES) {
+    for (const b of ALL_SQUARES) {
+      if (a === b) continue;
+      const trap = classifyGeometryPair(piece, a, b);
+      let list = buckets.get(trap);
+      if (!list) {
+        list = [];
+        buckets.set(trap, list);
+      }
+      list.push([a, b]);
+    }
+  }
+  pairBucketsCache.set(piece, buckets);
+  return buckets;
+}
+
 /**
  * wantLinked = true: a uniformly random ORDERED linked pair for the piece (trap 'linked').
  * wantLinked = false: pick a trap category by the weights above, then a uniformly random
@@ -175,10 +292,25 @@ export interface GeometryPair {
  * The caller decides wantLinked (50/50) and, in Mixed mode, the piece (50/50).
  */
 export function geometryPair(piece: PieceKind, wantLinked: boolean, rng: Rng): GeometryPair {
-  void piece;
-  void wantLinked;
-  void rng;
-  throw new Error('TODO(R2): geometryPair');
+  const buckets = getPairBuckets(piece);
+  let trap: GeometryTrap;
+  if (wantLinked) {
+    trap = 'linked';
+  } else {
+    const weights: Record<string, number> = piece === 'bishop' ? BISHOP_TRAP_WEIGHTS : KNIGHT_TRAP_WEIGHTS;
+    const keys = Object.keys(weights) as GeometryTrap[];
+    trap = pickWeighted(
+      rng,
+      keys,
+      keys.map((k) => weights[k] ?? 0),
+    );
+  }
+  const bucket = buckets.get(trap);
+  if (!bucket || bucket.length === 0) {
+    throw new Error(`geometryPair: empty bucket for ${piece} / ${trap}`);
+  }
+  const [a, b] = pickOne(rng, bucket);
+  return { piece, a, b, linked: wantLinked, trap };
 }
 
 // ---------------------------------------------------------------------------
@@ -233,8 +365,28 @@ export function evaluateGate(
   history: readonly AttemptLog[],
   inputMethods: readonly InputMethod[] = GATE_INPUT_METHODS,
 ): GateResult {
-  void drill;
-  void history;
-  void inputMethods;
-  throw new Error('TODO(R2): evaluateGate');
+  const spec = GATES[drill];
+  const xs = history.filter((a) => a.drill === drill && inputMethods.includes(a.inputMethod));
+
+  const metric = (list: readonly AttemptLog[]): GateMetric => {
+    const last = list.slice(-spec.window);
+    const n = last.length;
+    const accuracy = ratio(last.filter((a) => a.isCorrect).length, n);
+    const medianMs = median(last.filter((a) => a.latencyValid).map((a) => a.latencyMs));
+    const met =
+      n >= spec.window &&
+      accuracy !== null &&
+      accuracy >= spec.minAccuracy &&
+      medianMs !== null &&
+      medianMs < spec.maxMedianMs;
+    return { n, accuracy, medianMs, met };
+  };
+
+  const overall = metric(xs);
+  if (spec.perOrientation) {
+    const white = metric(xs.filter((a) => a.orientation === 'white'));
+    const black = metric(xs.filter((a) => a.orientation === 'black'));
+    return { drill, spec, met: white.met && black.met, overall, white, black };
+  }
+  return { drill, spec, met: overall.met, overall };
 }

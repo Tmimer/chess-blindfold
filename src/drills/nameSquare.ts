@@ -1,17 +1,10 @@
-// TODO(R2, Antigravity): implement. Spec in nameSquare.test.ts and AGENT_COLLAB.md.
-//
-// The reverse of Coordinate Lock: a square is highlighted on a label-free board, the user names it.
-// Rules:
-// - nextPrompt: same orientation logic as coordinateLock (orientationStatus over THIS drill's history),
-//   square = sampleSquare over history filtered to the orientation, targetMs SAMPLER_TARGET_MS.name_square,
-//   exclude previous?.square. key = `${orientation}:${square}`.
-// - grade: classifyCoordinateError(prompt.square, answer). expected = prompt.square.
-//   Miss feedback: `${ERROR_LABELS[type]}: you said ${answer}, it was ${prompt.square}`.
-// - toLog: { orientation: prompt.orientation, targetSquare: prompt.square, userAnswer: answer }.
-// - speak: 'Name the highlighted square'. feedbackMs: { correct: 0, miss: 1000 }.
+// Name the Square drill: a square is highlighted on a label-free board, and the user names it.
 
 import type { Orientation, Square } from '../db/schema';
+import { SAMPLER_TARGET_MS } from '../engine/adaptive';
 import type { DrillDefinition } from '../engine/drill';
+import { ERROR_LABELS, classifyCoordinateError } from '../engine/geometry';
+import { nextOrientedSquare } from './orientedSquare';
 
 export interface NamePrompt {
   key: string;
@@ -19,17 +12,35 @@ export interface NamePrompt {
   orientation: Orientation;
 }
 
-const todo = (): never => {
-  throw new Error('TODO(R2): nameSquareDrill');
-};
-
 export const nameSquareDrill: DrillDefinition<NamePrompt, Square> = {
   id: 'name_square',
   version: 1,
   title: 'Name the Square',
-  nextPrompt: todo,
-  grade: todo,
-  toLog: todo,
+
+  nextPrompt(ctx) {
+    return nextOrientedSquare(ctx, SAMPLER_TARGET_MS.name_square);
+  },
+
+  grade(prompt, answer) {
+    const { type, ambiguous } = classifyCoordinateError(prompt.square, answer);
+    const isCorrect = type === 'none';
+    return {
+      isCorrect,
+      expected: prompt.square,
+      errorType: type,
+      ambiguous,
+      feedback: isCorrect ? null : `${ERROR_LABELS[type]}: you said ${answer}, it was ${prompt.square}`,
+    };
+  },
+
+  toLog(prompt, answer) {
+    return {
+      orientation: prompt.orientation,
+      targetSquare: prompt.square,
+      userAnswer: answer,
+    };
+  },
+
   speak: () => 'Name the highlighted square',
   feedbackMs: { correct: 0, miss: 1000 },
 };

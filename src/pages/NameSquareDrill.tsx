@@ -1,5 +1,110 @@
-import { Placeholder } from '../components/Placeholder';
+import { useEffect, useRef, useState } from 'react';
+import { AnswerButton } from '../components/drill/AnswerButton';
+import { DrillShell } from '../components/drill/DrillShell';
+import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
+import { SquareGrid, type SquareMark } from '../components/SquareGrid';
+import type { InputMethod, Square } from '../db/schema';
+import { nameSquareDrill } from '../drills/nameSquare';
+import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
+import { FILES, RANKS } from '../engine/geometry';
+import { useDrillSession } from '../hooks/useDrillSession';
+import { useHotkeys } from '../hooks/useHotkeys';
 
 export function NameSquareDrill() {
-  return <Placeholder title="Name the Square" round="Round 2 (Antigravity)" />;
+  const session = useDrillSession(nameSquareDrill, {});
+  const { phase, prompt, last } = session;
+
+  const entryRef = useRef<EntryState>(EMPTY_ENTRY);
+  const [entry, setEntry] = useState<EntryState>(EMPTY_ENTRY);
+
+  useEffect(() => {
+    entryRef.current = EMPTY_ENTRY;
+    setEntry(EMPTY_ENTRY);
+  }, [prompt]);
+
+  const press = (key: string, e?: { timeStamp: number; inputMethod: InputMethod }) => {
+    if (phase !== 'prompt') return;
+    const r = pressEntryKey(entryRef.current, key);
+    entryRef.current = r.state;
+    setEntry(r.state);
+    if (r.square && e) {
+      session.answer(r.square, e);
+    }
+  };
+
+  const hotkeyMap: Record<string, (e: KeyboardEvent) => void> = {
+    ' ': () => session.advance(),
+    Backspace: (e) => press('Backspace', { timeStamp: e.timeStamp, inputMethod: 'keyboard' }),
+    Escape: (e) => press('Escape', { timeStamp: e.timeStamp, inputMethod: 'keyboard' }),
+  };
+  for (const f of FILES) {
+    hotkeyMap[f] = (e) => press(f, { timeStamp: e.timeStamp, inputMethod: 'keyboard' });
+  }
+  for (const r of RANKS) {
+    hotkeyMap[r] = (e) => press(r, { timeStamp: e.timeStamp, inputMethod: 'keyboard' });
+  }
+
+  useHotkeys(hotkeyMap, phase === 'prompt' || phase === 'feedback');
+
+  const showMiss = phase === 'feedback' && last !== null && !last.grade.isCorrect;
+  const shown = showMiss ? last.prompt : prompt;
+
+  const marks: Partial<Record<Square, SquareMark>> | undefined = showMiss
+    ? { [last.prompt.square]: 'correct', [last.answer]: 'wrong' }
+    : shown
+      ? { [shown.square]: 'target' }
+      : undefined;
+
+  return (
+    <DrillShell title="Name the Square" subtitle="Type or tap file + rank. No labels." session={session}>
+      <div className="flex flex-col items-center gap-2">
+        {shown && (
+          <PerspectiveFrame orientation={shown.orientation} boardMaxWidth="min(92vw, 50vh)">
+            <div className="w-full" style={{ maxWidth: 'min(92vw, 50vh)' }}>
+              <SquareGrid orientation={shown.orientation} testId="name-board" marks={marks} />
+            </div>
+          </PerspectiveFrame>
+        )}
+        <div
+          className={`font-mono text-4xl font-bold tracking-widest md:text-5xl ${showMiss ? 'text-red-400' : ''}`}
+          data-testid="name-entry"
+        >
+          {formatEntry(entry)}
+        </div>
+        <p className="min-h-6 text-center text-sm text-zinc-300" data-testid="drill-feedback">
+          {showMiss ? last.grade.feedback : ''}
+        </p>
+        <div className="flex w-full max-w-md flex-col gap-1.5">
+          <div className="flex gap-1">
+            {FILES.map((f) => (
+              <AnswerButton
+                key={f}
+                size="sm"
+                testId={`name-file-${f}`}
+                disabled={phase !== 'prompt'}
+                className={`bg-zinc-800 text-zinc-100 hover:bg-zinc-700 ${entry.file === f ? 'ring-2 ring-sky-400' : ''}`}
+                onAnswer={(e) => press(f, e)}
+              >
+                {f}
+              </AnswerButton>
+            ))}
+          </div>
+          <div className="flex gap-1">
+            {RANKS.map((r) => (
+              <AnswerButton
+                key={r}
+                size="sm"
+                testId={`name-rank-${r}`}
+                disabled={phase !== 'prompt' || entry.file === null}
+                className="bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+                onAnswer={(e) => press(r, e)}
+              >
+                {r}
+              </AnswerButton>
+            ))}
+          </div>
+        </div>
+      </div>
+    </DrillShell>
+  );
 }

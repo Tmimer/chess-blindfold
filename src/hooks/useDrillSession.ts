@@ -53,7 +53,8 @@ export interface DrillSession<P, A> extends DrillSessionState<P, A> {
 }
 
 export interface DrillSessionOptions {
-  reps: number;
+  /** Reps in this session. Omit to use settings.sessionLengthReps (read when the session starts). */
+  reps?: number;
   /** Session record kind; defaults to the drill id. The warmup passes 'warmup'. */
   kind?: SessionKind;
   /** Reuse a session id across chained stages (warmup). */
@@ -84,8 +85,7 @@ export function useDrillSession<P extends DrillPromptBase, A>(
   def: DrillDefinition<P, A>,
   options: DrillSessionOptions,
 ): DrillSession<P, A> {
-  const { reps } = options;
-  const [state, setState] = useState<DrillSessionState<P, A>>({ ...INITIAL, total: reps });
+  const [state, setState] = useState<DrillSessionState<P, A>>({ ...INITIAL, total: options.reps ?? 0 });
   const [runId, setRunId] = useState(0);
 
   // Mutable session internals (not rendered).
@@ -121,7 +121,7 @@ export function useDrillSession<P extends DrillPromptBase, A>(
   useEffect(() => {
     let cancelled = false;
     clearTimer();
-    const loading: DrillSessionState<P, A> = { ...INITIAL, total: optsRef.current.reps };
+    const loading: DrillSessionState<P, A> = { ...INITIAL, total: optsRef.current.reps ?? 0 };
     stateRef.current = loading;
     setState(loading);
     (async () => {
@@ -142,7 +142,7 @@ export function useDrillSession<P extends DrillPromptBase, A>(
       }
       const first: DrillSessionState<P, A> = {
         ...INITIAL,
-        total: optsRef.current.reps,
+        total: optsRef.current.reps ?? settings.sessionLengthReps,
         phase: 'prompt',
         prompt: makePrompt(null),
       };

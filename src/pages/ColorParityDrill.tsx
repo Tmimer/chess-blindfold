@@ -1,5 +1,5 @@
 // REFERENCE PAGE. The other drill pages follow this shape:
-// useLiveSettings -> useDrillSession(def) -> hotkeys -> <DrillShell> with prompt + inputs.
+// useDrillSession(def) (session length comes from settings) -> hotkeys -> <DrillShell> with prompt + inputs.
 
 import type { SquareColor } from '../db/schema';
 import { AnswerButton } from '../components/drill/AnswerButton';
@@ -7,11 +7,9 @@ import { DrillShell } from '../components/drill/DrillShell';
 import { colorParityDrill } from '../drills/colorParity';
 import { useDrillSession } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
-import { useSessionLength } from '../hooks/useSessionLength';
 
 export function ColorParityDrill() {
-  const reps = useSessionLength();
-  const session = useDrillSession(colorParityDrill, { reps });
+  const session = useDrillSession(colorParityDrill, {});
   const { phase, prompt, last } = session;
 
   const answer = (color: SquareColor) => (e: KeyboardEvent) =>
