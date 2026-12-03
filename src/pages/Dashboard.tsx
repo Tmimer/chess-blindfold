@@ -1,8 +1,18 @@
-// Round 1: drill launcher only. Round 3 adds live gate cards and the latency-gap card;
-// Round 4 adds the warmup CTA.
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Timer } from 'lucide-react';
 import { Link } from 'react-router';
+import { GateCard } from '../components/GateCard';
 import { NAV_ITEMS } from '../components/Layout';
+import type { DrillType } from '../db/schema';
+import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
+import { HISTORY_WINDOW } from '../engine/drill';
+import { useRecentAttempts, useSettings } from '../hooks/useAttempts';
+
+const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
+  { drill: 'color_parity', to: '/drill/color', title: 'Color Parity' },
+  { drill: 'coordinate_lock', to: '/drill/coordinates', title: 'Coordinate Lock' },
+  { drill: 'name_square', to: '/drill/name', title: 'Name the Square' },
+  { drill: 'geometry_link', to: '/drill/geometry', title: 'Diagonal & Knight' },
+];
 
 const BLURBS: Record<string, string> = {
   '/drill/color': 'Say light or dark for a named square. No board.',
@@ -11,29 +21,103 @@ const BLURBS: Record<string, string> = {
   '/drill/geometry': 'Same diagonal? Knight move apart? Yes or no, no board.',
 };
 
+function useGate(drill: DrillType) {
+  const h = useRecentAttempts(drill, HISTORY_WINDOW);
+  return h && evaluateGate(drill, h);
+}
+
+function OrientationCard() {
+  const settings = useSettings();
+  const h = useRecentAttempts('coordinate_lock', HISTORY_WINDOW);
+  if (!h) return <div className="h-28 animate-pulse rounded-2xl bg-zinc-900" />;
+  const s = orientationStatus(h, settings.forceBlackRatio, settings.coordinateParityUnlocked);
+  const fixed = typeof settings.forceBlackRatio === 'number';
+  const gap = s.gapMs;
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-4" data-testid="orientation-card">
+      <div className="text-sm font-semibold">Black-perspective gap</div>
+      <div className="flex items-baseline gap-2">
+        <span
+          className={`text-3xl font-bold tabular-nums ${
+            gap === null ? 'text-zinc-500' : gap <= 200 ? 'text-emerald-400' : gap <= 400 ? 'text-amber-400' : 'text-red-400'
+          }`}
+          data-testid="latency-gap"
+        >
+          {gap === null ? '–' : `${gap > 0 ? '+' : ''}${Math.round(gap)} ms`}
+        </span>
+        <span className="text-xs text-zinc-500">Black median − White median, Coordinate Lock</span>
+      </div>
+      <div className="text-sm text-zinc-400">
+        Prompts: <span className="font-semibold text-zinc-200">{Math.round(s.blackRatio * 100)}% Black</span>
+        {fixed ? ' (fixed in settings)' : s.parityMet ? ' (parity reached: balanced)' : ' (auto until Black catches up)'}
+      </div>
+    </div>
+  );
+}
+
 export function Dashboard() {
-  const drills = NAV_ITEMS.filter((n) => n.to.startsWith('/drill/'));
+  const gates = {
+    color_parity: useGate('color_parity'),
+    coordinate_lock: useGate('coordinate_lock'),
+    name_square: useGate('name_square'),
+    geometry_link: useGate('geometry_link'),
+  };
+  const graduated = DRILLS.filter((d) => gates[d.drill]?.met).length;
+  const drillLinks = NAV_ITEMS.filter((n) => n.to.startsWith('/drill/'));
+
   return (
     <section className="flex flex-col gap-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Pillar 0 · Automaticity</h1>
-        <p className="text-sm text-zinc-400">Square colours and coordinates until they cost nothing.</p>
+        <p className="text-sm text-zinc-400">
+          Square colours and coordinates until they cost nothing. {graduated}/{DRILLS.length} drills graduated.
+        </p>
       </header>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {drills.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            className="group flex items-center gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 hover:border-zinc-600"
-          >
-            <Icon className="h-6 w-6 shrink-0 text-sky-400" />
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{label}</div>
-              <div className="text-sm text-zinc-400">{BLURBS[to]}</div>
-            </div>
-            <ChevronRight className="h-5 w-5 text-zinc-600 group-hover:text-zinc-300" />
-          </Link>
-        ))}
+
+      <Link
+        to="/warmup"
+        data-testid="warmup-cta"
+        className="flex items-center gap-4 rounded-2xl bg-sky-700 p-4 font-semibold hover:bg-sky-600"
+      >
+        <Timer className="h-7 w-7 shrink-0" />
+        <div className="flex-1">
+          <div className="text-lg">3-Minute Daily Warmup</div>
+          <div className="text-sm font-normal text-sky-100">All four drills in one run, weighted to what is not yet automatic.</div>
+        </div>
+        <ChevronRight className="h-5 w-5" />
+      </Link>
+
+      <div>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">
+          Graduation gates (last {GATES.color_parity.window} reps)
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {DRILLS.map((d) => (
+            <GateCard key={d.drill} title={d.title} to={d.to} gate={gates[d.drill]} />
+          ))}
+        </div>
+      </div>
+
+      <OrientationCard />
+
+      <div>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">Drills</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {drillLinks.map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              className="group flex items-center gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 hover:border-zinc-600"
+            >
+              <Icon className="h-6 w-6 shrink-0 text-sky-400" />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{label}</div>
+                <div className="text-sm text-zinc-400">{BLURBS[to]}</div>
+              </div>
+              <ChevronRight className="h-5 w-5 text-zinc-600 group-hover:text-zinc-300" />
+            </Link>
+          ))}
+        </div>
       </div>
     </section>
   );

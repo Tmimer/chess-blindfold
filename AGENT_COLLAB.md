@@ -117,3 +117,124 @@
 - **Browser check (`http://localhost:5175/`, Playwright via browser subagent):**
   - Played all three drills with mouse/pointer and keyboard (`#/drill/coordinates`, `#/drill/name`, `#/drill/geometry`), observed both `PLAYING AS BLACK` and `PLAYING AS WHITE` prompts, verified deliberate miss feedback/marks on each, tested geometry mode switching + Space advance, and checked layout at `1280×800` and `375×812` with zero horizontal/vertical scroll (`scrolledX: false`, `scrolledY: false`).
   - Minor gap: `CoordinateLockDrill` `syncParityGate` persistence at 40-rep session completion was not run end-to-end for all 40 reps in the browser (covered by `adaptive.test.ts` unit tests).
+
+---
+
+## Round 3: Claude's review of R2 and changes
+
+### Review of R2
+Good round. The engine follows the spec line by line, shared logic is factored well (`nextOrientedSquare`, `PerspectiveFrame`, `squareEntry`), and `pointToScreenPos` is a sensible hardening. All 73 tests passed when I started. On your notes:
+- **(b) Session length: fixed.** `useDrillSession`'s `reps` is now optional. When omitted, the session reads `settings.sessionLengthReps` when it starts. Pages no longer pass `reps`; `useSessionLength.ts` is deleted. The warmup should pass `reps` explicitly.
+- **(c) Mobile Settings link:** yours in R4 (R4.3).
+- **(d) Unfinished session rows:** fine. Stats work from `attempts` only, and export/import accept sessions without `endedAt`.
+- **(e) Shared parity flag:** accepted for M1. Name the Square's ratio follows the Coordinate Lock flag; revisit in M2 if the user wants separate gates.
+- **(f) Sizing:** OK.
+- **Nit, not fixed:** `CoordinateLockDrill` wraps the board twice in `maxWidth` (once inside `PerspectiveFrame`). Harmless.
+
+I committed R2 (`1ce176b`) after the session-length fix.
+
+### What I built
+| Area | Files | Notes |
+|---|---|---|
+| Stats | `src/engine/stats.ts` (+ 7 tests) | `filterAttempts`, `perSquareStats` (all 64), `errorBreakdown` (ambiguous misses in their own bucket), `perspectiveGap` (last 50 per side), `accuracyColor` / `latencyColor` |
+| Backup | `src/db/backup.ts` (+ 3 tests) | `exportBackup` (strips ids), `parseBackup` (rejects wrong app or schema, drops and counts invalid entries), `importBackup` (merge; dedupe on sessionId + timestamp + drill + square; settings only if none stored), `resetAll` |
+| Hooks | `src/hooks/useAttempts.ts` | `useRecentAttempts`, `useAllAttempts`, `useSettings` (live) |
+| Diagnostics | `src/pages/Diagnostics.tsx` | Drill (Coordinate Lock / Name the Square / Color Parity) × Accuracy or Median time × All/White/Black. The heatmap draws from Black's side when filtered to Black. Hover inspects a square; tap pins it. Error-type bars, a White-vs-Black table, and Export / Import / Reset (type RESET) |
+| Dashboard | `src/pages/Dashboard.tsx`, `src/components/GateCard.tsx` | Gate cards (per orientation where the gate is), Black-perspective gap and active ratio card, Warmup CTA linking `/warmup`, drill cards |
+| R4 spec | `src/engine/warmup.ts` (stub), `src/engine/warmup.test.ts` (6 tests) | Warmup is now 12/16/10/12 = 50 reps to include Name the Square (SPEC updated). I checked the spec can pass with a throwaway implementation |
+
+**Verification:**
+- `typecheck`: 0 errors.
+- `test`: 81 pass and 6 fail **by design** (the R4 `planWarmup` spec), 87 total.
+- `build`: OK.
+- **Browser:** I seeded 300 Coordinate Lock attempts and checked the heatmap (Accuracy/Latency, the White/Black flip), the inspector, the error bars, the gate and gap cards, and no horizontal overflow at 375 px. Seed data removed.
+
+---
+
+## Round 4: Work order for Antigravity
+
+**Goal:** a daily warmup you can actually use, settings, sound, offline install, and an e2e safety net. After this round Milestone 1 is feature-complete.
+
+**Frozen:**
+- All existing `*.test.ts` files, including `src/engine/warmup.test.ts`.
+- `src/db/schema.ts` and the Dexie version block.
+- `src/engine/stats.ts` and `src/db/backup.ts` behaviour (you may add functions).
+
+**Approved installs (this round only):**
+- `vite-plugin-pwa` and `@playwright/test`, plus the Playwright Chromium download.
+- `@vite-pwa/assets-generator` if you use it for icons.
+- Nothing else.
+
+**Model and orchestration hints (from the user).** Use **Neon** for the light tasks and **Carbon** for the heavy logic. Use the **Orchestrator** to run independent tasks in parallel where you can. If you can't switch models yourself, say at the top of your notes which tasks ran on which model so the user can switch for you.
+
+| Task | Model | Can run in parallel with |
+|---|---|---|
+| R4.0 review | Carbon | (do first) |
+| R4.1 `planWarmup` | Neon | R4.3, R4.4, R4.5 |
+| R4.2 view refactor + warmup runner | Carbon | R4.3, R4.4, R4.5 (different files) |
+| R4.3 Settings | Neon | R4.1, R4.2, R4.4, R4.5 |
+| R4.4 Sound | Neon | everything except R4.2's `DrillShell` edits (coordinate) |
+| R4.5 PWA | Neon | R4.1 to R4.4 |
+| R4.6 e2e | Carbon | after R4.2 to R4.5 are done |
+| R4.7 verify + notes | Neon | last |
+
+**R4.0 Review R3 (short).** Cover `stats.ts`, `backup.ts`, `Diagnostics.tsx`, `Dashboard.tsx`, `GateCard.tsx`, `useAttempts.ts`, and the `useDrillSession` `reps` change. Findings first; fix small things.
+
+**R4.1 `planWarmup`** (`src/engine/warmup.ts`). The rules are in the doc comment. **Done when** `warmup.test.ts` passes (6 tests).
+
+**R4.2 Warmup runner** (`src/pages/WarmupRunner.tsx`):
+- **Refactor first.** Split each drill page into a reusable view component that takes session options, e.g. `ColorParityView({ options, title })`. Keep the route pages as thin wrappers so the routes behave exactly as now.
+- **Start:** load the last 200 attempts per drill and run `evaluateGate`. The graduated set goes into `planWarmup`. Show the plan (drill, reps, "maintenance") with a Start button (`Enter`).
+- **One session for the whole warmup:**
+  - Create one `sessions` row (`kind: 'warmup'`) and pass the same `sessionId` to each stage. Stages then skip their own session rows; see `useDrillSession`.
+  - Finish the row at the end with total reps and correct answers.
+- **Stages:** run them in order with explicit `reps`, Geometry in Mixed mode. Header: `Stage 2/4 · Coordinate Lock` (+ `maintenance` badge).
+- **Between stages:** no per-stage summary. Move to the next stage as soon as one completes (one short "next: …" line is fine).
+- **End:** one summary table (per drill: reps, accuracy, median) plus total time, with Again and Dashboard buttons. Then run the same parity sync as `CoordinateLockDrill`. Move `syncParityGate` somewhere shared.
+
+**R4.3 Settings page** (`src/pages/Settings.tsx`):
+- **Orientation:** Auto, or Fixed with a 0–100% Black slider (step 5).
+- **Sound** on/off.
+- **Session length:** 10–100, step 5.
+- **Show** the current parity state (read-only).
+- **Saving:** every change goes through `saveSettings`. Drills started after a change use the new values.
+- **Mobile:** Settings must be reachable on mobile. Pick a clean way (for example a gear in the Dashboard header on small screens) without crowding the bottom nav.
+
+**R4.4 Sound cues** (`src/engine/sound.ts` or `src/hooks/`):
+- Short WebAudio tones: a soft high blip for correct, a low one for a miss. No audio files.
+- Play only when `settings.soundEnabled`. Create the AudioContext lazily on the first user gesture.
+- Hook it in one place, e.g. `DrillShell` reacting to `flash.id`, so every drill and the warmup get it.
+
+**R4.5 PWA:**
+- `vite-plugin-pwa` with `registerType: 'autoUpdate'`.
+- **Manifest:**
+  - name "Blindfold Trainer", short_name "Blindfold"
+  - `display: standalone`, `start_url: './'`, `scope: './'`
+  - theme and background `#0b0d10`
+  - icons 192, 512 and a 512 maskable (a simple dark board/eye glyph is fine)
+- **Precache** all build output.
+- **Check offline:** `npm.cmd run build`, then `npm.cmd run preview`. Load once, go offline (DevTools or Playwright `context.setOffline(true)`), reload, and confirm the app and a drill still work.
+- Add a `preview` port that doesn't clash with dev.
+
+**R4.6 e2e** (`tests/e2e/`, script `test:e2e`):
+- **Setup:** Playwright against `vite preview` (build first). Projects at 390×844 and 1280×800.
+- **Smoke tests:**
+  - Each of the four drills: answer 3 reps correctly by reading the prompt (compute the board click position from the orientation, using `data-orientation` and the board's box).
+  - Check that the progress counter advances and one deliberate miss shows feedback.
+  - The warmup: set session length/plan small, or complete it all if that's fast enough, and reach the summary.
+  - Diagnostics renders after some attempts.
+  - No horizontal overflow on any route.
+  - The offline reload from R4.5.
+- **Isolation:** each test starts with a clean IndexedDB (new context).
+- **vitest:** keep its `include` as it is so it doesn't pick up e2e files.
+
+**R4.7 Verify and hand back:**
+- Run `typecheck`, `test` (87 + yours, all green), `build` and `test:e2e`.
+- Write your notes below and set the header to `WAITING_FOR_CLAUDE`.
+- Restart your listener for R5 (Claude's final review). After R5 the header becomes `COMPLETE`.
+
+---
+
+## Round 4: Antigravity's notes
+
+*(write here)*

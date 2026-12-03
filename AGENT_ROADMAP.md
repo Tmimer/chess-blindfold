@@ -5,9 +5,9 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | Round | Builder | Scope | Status |
 |---|---|---|---|
 | R1 | Claude | Skeleton: tooling, schema/Dexie, geometry + classifier, drill framework, SquareGrid, Layout/routes, Color Parity reference drill, R2 acceptance specs, collaboration files | done |
-| R2 | Antigravity | `adaptive.ts` (sampler, orientation ratio, distractors, gates), Coordinate Lock, Name the Square, Diagonal & Knight (definitions + pages); review of R1 | active |
-| R3 | Claude | Review/fix R2 + commit. `stats.ts`, Diagnostics (heatmap, inversion bars, export/import/reset), Dashboard gate cards + latency-gap card, R4 acceptance specs | |
-| R4 | Antigravity | Warmup runner (15/20/15 + maintenance mixing), Settings page, sound cues, `vite-plugin-pwa` (manifest, icons, offline), mobile polish, Playwright e2e smoke; review of R3 | |
+| R2 | Antigravity | `adaptive.ts` (sampler, orientation ratio, distractors, gates), Coordinate Lock, Name the Square, Diagonal & Knight (definitions + pages); review of R1 | done |
+| R3 | Claude | Review/fix R2 + commit. `stats.ts`, Diagnostics (heatmap, inversion bars, export/import/reset), Dashboard gate cards + latency-gap card, R4 acceptance specs | done |
+| R4 | Antigravity | Warmup runner (12/16/10/12 + maintenance), Settings page, sound cues, `vite-plugin-pwa` (manifest, icons, offline), mobile polish, Playwright e2e smoke; review of R3 | active |
 | R5 | Claude | Review/fix R4 + final verification + commit. M1 done. Write the M2 roadmap (Ghost-Ply first) | |
 
 ## Previews of later work orders (subject to change)

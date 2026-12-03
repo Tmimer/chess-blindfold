@@ -1,5 +1,354 @@
-import { Placeholder } from '../components/Placeholder';
+import { Download, RotateCcw, Upload } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { SquareGrid, type SquareMark } from '../components/SquareGrid';
+import { exportBackup, importBackup, parseBackup, resetAll } from '../db/backup';
+import type { DrillType, Orientation, Square } from '../db/schema';
+import { SAMPLER_TARGET_MS } from '../engine/adaptive';
+import { ERROR_LABELS } from '../engine/geometry';
+import {
+  BREAKDOWN_BUCKETS,
+  BUCKET_LABELS,
+  accuracyColor,
+  errorBreakdown,
+  filterAttempts,
+  latencyColor,
+  perSquareStats,
+  perspectiveGap,
+} from '../engine/stats';
+import { useAllAttempts } from '../hooks/useAttempts';
+
+type Metric = 'accuracy' | 'latency';
+type Perspective = Orientation | 'all';
+
+const HEATMAP_DRILLS: readonly { id: DrillType; label: string; oriented: boolean }[] = [
+  { id: 'coordinate_lock', label: 'Coordinate Lock', oriented: true },
+  { id: 'name_square', label: 'Name the Square', oriented: true },
+  { id: 'color_parity', label: 'Color Parity', oriented: false },
+];
+
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  testId,
+}: {
+  value: T;
+  options: readonly { id: T; label: string; disabled?: boolean }[];
+  onChange: (v: T) => void;
+  testId?: string;
+}) {
+  return (
+    <div className="flex rounded-lg bg-zinc-900 p-0.5 ring-1 ring-zinc-800" data-testid={testId}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          disabled={o.disabled}
+          onClick={() => onChange(o.id)}
+          data-testid={testId ? `${testId}-${o.id}` : undefined}
+          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
+            value === o.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Card({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4" data-testid={testId}>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+const fmtPct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
+const fmtMs = (x: number | null) => (x === null ? '–' : `${Math.round(x)} ms`);
 
 export function Diagnostics() {
-  return <Placeholder title="Diagnostics" round="Round 3 (Claude)" />;
+  const [drill, setDrill] = useState<DrillType>('coordinate_lock');
+  const [metric, setMetric] = useState<Metric>('accuracy');
+  const [perspective, setPerspective] = useState<Perspective>('all');
+  const [inspected, setInspected] = useState<Square | null>(null);
+  const [pinned, setPinned] = useState<Square | null>(null);
+
+  const oriented = HEATMAP_DRILLS.find((d) => d.id === drill)?.oriented ?? false;
+  const effectivePerspective: Perspective = oriented ? perspective : 'all';
+  const all = useAllAttempts(drill);
+  const attempts = useMemo(
+    () => filterAttempts(all ?? [], { orientation: effectivePerspective }),
+    [all, effectivePerspective],
+  );
+  const squares = useMemo(() => perSquareStats(attempts), [attempts]);
+  const breakdown = useMemo(() => errorBreakdown(attempts), [attempts]);
+  const gap = useMemo(() => perspectiveGap(all ?? []), [all]);
+  const target = SAMPLER_TARGET_MS[drill];
+
+  const fills: Partial<Record<Square, string>> = {};
+  const labels: Partial<Record<Square, string>> = {};
+  for (const s of squares.values()) {
+    if (s.n === 0) continue;
+    const color = metric === 'accuracy' ? accuracyColor(s.accuracy) : latencyColor(s.medianMs, target);
+    if (color) fills[s.square] = color;
+    labels[s.square] =
+      metric === 'accuracy'
+        ? fmtPct(s.accuracy).replace('%', '')
+        : s.medianMs === null
+          ? ''
+          : (s.medianMs / 1000).toFixed(1);
+  }
+  const focus = pinned ?? inspected;
+  const marks: Partial<Record<Square, SquareMark>> | undefined = focus ? { [focus]: 'selected' } : undefined;
+  const focusStat = focus ? squares.get(focus) : undefined;
+  const maxBucket = Math.max(1, ...BREAKDOWN_BUCKETS.map((b) => breakdown.counts[b]));
+
+  return (
+    <section className="flex flex-col gap-5" data-testid="diagnostics">
+      <header>
+        <h1 className="text-2xl font-bold tracking-tight">Diagnostics</h1>
+        <p className="text-sm text-zinc-400">Where the board is still blurry, and which way your errors lean.</p>
+      </header>
+
+      <div className="flex flex-wrap gap-2">
+        <Segmented
+          testId="diag-drill"
+          value={drill}
+          onChange={(d) => {
+            setDrill(d);
+            setPinned(null);
+          }}
+          options={HEATMAP_DRILLS.map((d) => ({ id: d.id, label: d.label }))}
+        />
+        <Segmented
+          testId="diag-metric"
+          value={metric}
+          onChange={setMetric}
+          options={[
+            { id: 'accuracy', label: 'Accuracy' },
+            { id: 'latency', label: 'Median time' },
+          ]}
+        />
+        <Segmented
+          testId="diag-perspective"
+          value={effectivePerspective}
+          onChange={setPerspective}
+          options={[
+            { id: 'all', label: 'All' },
+            { id: 'white', label: 'White', disabled: !oriented },
+            { id: 'black', label: 'Black', disabled: !oriented },
+          ]}
+        />
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
+        <div className="mx-auto w-full max-w-[min(92vw,30rem)]">
+          <SquareGrid
+            orientation={effectivePerspective === 'black' ? 'black' : 'white'}
+            showCoordinates
+            fills={fills}
+            labels={labels}
+            marks={marks}
+            testId="diag-heatmap"
+            ariaLabel={`${metric} heatmap`}
+            onSquareHover={setInspected}
+            onSquarePointerDown={(sq) => setPinned((p) => (p === sq ? null : sq))}
+          />
+          <p className="mt-1 text-center text-xs text-zinc-500">
+            {all === undefined
+              ? 'Loading…'
+              : `${attempts.length} attempts · ${metric === 'accuracy' ? 'accuracy %' : `median seconds (target ${target / 1000}s)`} · grey = no data · tap to pin`}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-sm" data-testid="square-inspector">
+          {focusStat ? (
+            <>
+              <div className="font-mono text-3xl font-bold">{focusStat.square}</div>
+              <div>
+                Attempts: <span className="tabular-nums">{focusStat.n}</span>
+              </div>
+              <div>
+                Accuracy: <span className="tabular-nums">{fmtPct(focusStat.accuracy)}</span>
+              </div>
+              <div>
+                Median: <span className="tabular-nums">{fmtMs(focusStat.medianMs)}</span>
+              </div>
+              {Object.entries(focusStat.errors).map(([type, count]) => (
+                <div key={type} className="text-zinc-400">
+                  {ERROR_LABELS[type as keyof typeof ERROR_LABELS]} × {count}
+                </div>
+              ))}
+            </>
+          ) : (
+            <p className="text-zinc-500">Hover or tap a square for its numbers.</p>
+          )}
+        </div>
+      </div>
+
+      {oriented && (
+        <Card title="Error types" testId="error-breakdown">
+          {breakdown.misses === 0 ? (
+            <p className="text-sm text-zinc-500">No misses yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {BREAKDOWN_BUCKETS.map((b) => (
+                <li key={b} className="grid grid-cols-[9.5rem_1fr_2.5rem] items-center gap-2 text-sm">
+                  <span className="text-zinc-300">{BUCKET_LABELS[b]}</span>
+                  <span className="h-3 overflow-hidden rounded bg-zinc-800">
+                    <span
+                      className={`block h-full ${b === 'ambiguous' ? 'bg-zinc-500' : b === 'other' || b === 'adjacent_slip' ? 'bg-sky-600' : 'bg-amber-500'}`}
+                      style={{ width: `${(breakdown.counts[b] / maxBucket) * 100}%` }}
+                    />
+                  </span>
+                  <span className="text-right tabular-nums text-zinc-400" data-testid={`bucket-${b}`}>
+                    {breakdown.counts[b]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-zinc-500">
+            Amber = perspective errors. Ambiguous = centre squares where a flip is also a one-square slip.
+          </p>
+        </Card>
+      )}
+
+      {oriented && (
+        <Card title="White vs Black (last 50 each)" testId="perspective-gap">
+          <div className="grid grid-cols-3 gap-2 text-sm tabular-nums">
+            <div />
+            <div className="text-zinc-500">Accuracy</div>
+            <div className="text-zinc-500">Median</div>
+            <div>White</div>
+            <div>{fmtPct(gap.white.accuracy)}</div>
+            <div>{fmtMs(gap.white.medianMs)}</div>
+            <div>Black</div>
+            <div>{fmtPct(gap.black.accuracy)}</div>
+            <div>{fmtMs(gap.black.medianMs)}</div>
+          </div>
+          <p className="text-sm">
+            Gap: <span className="font-semibold tabular-nums">{gap.gapMs === null ? '–' : `${Math.round(gap.gapMs)} ms`}</span>
+            <span className="text-zinc-500"> (the parity gate wants ≤ 200 ms)</span>
+          </p>
+        </Card>
+      )}
+
+      <BackupCard />
+    </section>
+  );
+}
+
+function BackupCard() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+
+  const doExport = async () => {
+    const data = await exportBackup();
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `blindfold-trainer-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage(`Exported ${data.attempts.length} attempts.`);
+  };
+
+  const doImport = async (file: File) => {
+    try {
+      const parsed = parseBackup(JSON.parse(await file.text()));
+      if (!parsed.ok) {
+        setMessage(parsed.error);
+        return;
+      }
+      const r = await importBackup(parsed.data);
+      const dropped = parsed.droppedAttempts + parsed.droppedSessions;
+      setMessage(
+        `Imported ${r.added} attempts (${r.skipped} already here)${dropped ? `, ${dropped} invalid entries ignored` : ''}${
+          r.settingsRestored ? ', settings restored' : ''
+        }.`,
+      );
+    } catch {
+      setMessage('That file is not valid JSON.');
+    }
+  };
+
+  return (
+    <Card title="Backup" testId="backup-card">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void doExport()}
+          className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
+          data-testid="export-btn"
+        >
+          <Download className="h-4 w-4" /> Export JSON
+        </button>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
+          data-testid="import-btn"
+        >
+          <Upload className="h-4 w-4" /> Import JSON
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          data-testid="import-input"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void doImport(f);
+            e.target.value = '';
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => setConfirming((c) => !c)}
+          className="flex items-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-sm font-medium text-red-200 hover:bg-red-900"
+          data-testid="reset-btn"
+        >
+          <RotateCcw className="h-4 w-4" /> Reset data
+        </button>
+      </div>
+      {confirming && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-red-300">Deletes every attempt and session (settings stay). Type RESET:</span>
+          <input
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            className="w-28 rounded bg-zinc-950 px-2 py-1 ring-1 ring-zinc-700"
+            data-testid="reset-confirm"
+          />
+          <button
+            type="button"
+            disabled={confirmText !== 'RESET'}
+            onClick={async () => {
+              await resetAll();
+              setConfirming(false);
+              setConfirmText('');
+              setMessage('All attempts deleted.');
+            }}
+            className="rounded bg-red-700 px-3 py-1 font-semibold disabled:opacity-30"
+            data-testid="reset-go"
+          >
+            Delete
+          </button>
+        </div>
+      )}
+      {message && (
+        <p className="text-sm text-zinc-300" data-testid="backup-message">
+          {message}
+        </p>
+      )}
+      <p className="text-xs text-zinc-500">Everything is stored only in this browser. Export to move it between devices.</p>
+    </Card>
+  );
 }

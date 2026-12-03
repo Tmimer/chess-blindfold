@@ -15,6 +15,9 @@ Read this first, then `SPEC.md`, then the active round in `AGENT_COLLAB.md`.
     If your terminal tool times out, run it again until it prints the header. Match only the `> **Turn State:**` line, never other text in the file.
 - **Never wait for an answer.** If something needs the user and they're not there, write "not done (user away)", finish the rest, and hand over.
 
+## Models (Antigravity)
+Each work order tags its tasks **Neon** (light: UI wiring, config, small spec'd functions) or **Carbon** (heavy: core logic, refactors, test suites, reviews). Use the Orchestrator for tasks the work order marks as parallel. If you can't change your own model, note in your hand-back which model ran what.
+
 ## Environment (Windows, PowerShell)
 Portable Node 22. PowerShell blocks `.ps1` shims, so call the `.cmd` shims:
 ```powershell

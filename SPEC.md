@@ -79,7 +79,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 ### Views
 - **Dashboard `/`:**
   - Gate cards with live accuracy and median against the targets.
-  - The 3-minute Daily Warmup CTA: 15 colour → 20 coordinates → 15 geometry, with graduated drills in maintenance.
+  - The 3-minute Daily Warmup CTA: 50 reps, 12 colour → 16 coordinates → 10 name the square → 12 geometry (rebalanced in R3 to include Name the Square). Graduated drills drop to 5 maintenance reps; the rules are in `src/engine/warmup.ts`.
   - Drill cards.
   - White-vs-Black latency gap and the active ratio.
 - **Diagnostics `/stats`:**
