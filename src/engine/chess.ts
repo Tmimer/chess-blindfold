@@ -108,3 +108,27 @@ export function parseMoveInput(fen: string, raw: string): PlayedMove | null {
 export function isCheckmateAfter(fen: string): boolean {
   return new Chess(fen).isCheckmate();
 }
+
+/** Map each square with legal moves to its legal destination squares (for chessground `movable.dests`). */
+export function legalDests(fen: string): Map<Square, Square[]> {
+  const dests = new Map<Square, Square[]>();
+  const moves = new Chess(fen).moves({ verbose: true });
+  for (const m of moves) {
+    const from = m.from as Square;
+    const to = m.to as Square;
+    const list = dests.get(from);
+    if (list) {
+      if (!list.includes(to)) list.push(to);
+    } else {
+      dests.set(from, [to]);
+    }
+  }
+  return dests;
+}
+
+/** Convert a board drag/click (from -> to) to UCI, auto-promoting pawns to queen. */
+export function boardMoveToUci(fen: string, from: Square, to: Square): string {
+  const piece = pieceAt(fen, from);
+  const isPromo = (piece === 'wP' && to[1] === '8') || (piece === 'bP' && to[1] === '1');
+  return isPromo ? `${from}${to}q` : `${from}${to}`;
+}

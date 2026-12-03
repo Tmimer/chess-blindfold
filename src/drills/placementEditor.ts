@@ -41,14 +41,72 @@ export function createEditor(brush: Brush = 'wP'): EditorState {
  * - History keeps only the last HISTORY_LIMIT entries.
  * Never mutate the input state.
  */
+function pushHistory(history: Placement[], prev: Placement): Placement[] {
+  return [...history, prev].slice(-HISTORY_LIMIT);
+}
+
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
-  void state;
-  void action;
-  throw new Error('TODO(R9): editorReducer');
+  switch (action.type) {
+    case 'brush':
+      return { ...state, brush: action.brush };
+
+    case 'tap': {
+      const { brush, placed } = state;
+      if (brush === 'erase') {
+        if (!placed[action.square]) return state;
+        const next = { ...placed };
+        delete next[action.square];
+        return { ...state, placed: next, history: pushHistory(state.history, placed) };
+      }
+
+      if (placed[action.square] === brush) {
+        const next = { ...placed };
+        delete next[action.square];
+        return { ...state, placed: next, history: pushHistory(state.history, placed) };
+      }
+
+      if (brush[1] === 'P' && (action.square[1] === '1' || action.square[1] === '8')) {
+        return state;
+      }
+
+      if (brush[1] === 'K') {
+        const next: Placement = {};
+        for (const [sq, piece] of Object.entries(placed)) {
+          if (piece && piece !== brush) {
+            next[sq as Square] = piece;
+          }
+        }
+        next[action.square] = brush;
+        return { ...state, placed: next, history: pushHistory(state.history, placed) };
+      }
+
+      return {
+        ...state,
+        placed: { ...placed, [action.square]: brush },
+        history: pushHistory(state.history, placed),
+      };
+    }
+
+    case 'undo': {
+      if (state.history.length === 0) return state;
+      const prev = state.history[state.history.length - 1]!;
+      return { ...state, placed: prev, history: state.history.slice(0, -1) };
+    }
+
+    case 'clear': {
+      if (Object.keys(state.placed).length === 0) return state;
+      return { ...state, placed: {}, history: pushHistory(state.history, state.placed) };
+    }
+  }
 }
 
 /** Count of each piece code on the board (codes with zero omitted). */
 export function pieceCounts(placed: Placement): Partial<Record<PieceCode, number>> {
-  void placed;
-  throw new Error('TODO(R9): pieceCounts');
+  const counts: Partial<Record<PieceCode, number>> = {};
+  for (const piece of Object.values(placed)) {
+    if (piece) {
+      counts[piece] = (counts[piece] ?? 0) + 1;
+    }
+  }
+  return counts;
 }

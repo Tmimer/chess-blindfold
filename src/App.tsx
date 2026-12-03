@@ -1,5 +1,6 @@
 import { HashRouter, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
+import { BlindGame } from './pages/BlindGame';
 import { BoardLab } from './pages/BoardLab';
 import { ColorParityDrill } from './pages/ColorParityDrill';
 import { CoordinateLockDrill } from './pages/CoordinateLockDrill';
@@ -8,6 +9,7 @@ import { Diagnostics } from './pages/Diagnostics';
 import { GeometryLinkDrill } from './pages/GeometryLinkDrill';
 import { GhostPly } from './pages/GhostPly';
 import { NameSquareDrill } from './pages/NameSquareDrill';
+import { ReconstructLab } from './pages/ReconstructLab';
 import { Settings } from './pages/Settings';
 import { WarmupRunner } from './pages/WarmupRunner';
 
@@ -23,10 +25,12 @@ export function App() {
           <Route path="drill/geometry" element={<GeometryLinkDrill />} />
           <Route path="drill/name" element={<NameSquareDrill />} />
           <Route path="ghost" element={<GhostPly />} />
+          <Route path="play" element={<BlindGame />} />
           <Route path="warmup" element={<WarmupRunner />} />
           <Route path="stats" element={<Diagnostics />} />
           <Route path="settings" element={<Settings />} />
           <Route path="lab/board" element={<BoardLab />} />
+          <Route path="lab/reconstruct" element={<ReconstructLab />} />
           <Route path="*" element={<Dashboard />} />
         </Route>
       </Routes>

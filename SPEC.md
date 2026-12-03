@@ -89,7 +89,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Settings `/settings`:** orientation ratio (auto / fixed %), sound, session length.
 - **Design:** dark and high-contrast. Keyboard-first on desktop, ≥ 48 px tap targets, and no horizontal overflow at 375–390 px wide.
 
-## Milestone 2 (next cycle; keep M1 extensible for it)
+## Milestone 2 (done 2026-12-03)
 1. **Pillar 2, Ghost-Ply (first, highest value):**
    - Show a real tactical position, then N forced moves in text/audio *without updating the board*.
    - Check the state of a random square, then the user plays the winning move from the future position.
@@ -100,7 +100,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
    - Reconstruction checkpoints at moves 12/22/32, graded per square.
    - chessground arrives here.
 
-## Milestone 3
+## Milestone 3 (proposed; plan in `AGENT_ROADMAP.md`)
 - **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock.
 - **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.
 - **New pillars:** Pillar 1 (Ray-Casting) and Pillar 4 (PGN/repertoire audio replay).

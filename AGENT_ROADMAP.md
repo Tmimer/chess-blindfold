@@ -44,10 +44,31 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R6 ✅ | Claude | `chess.js` helpers; a `ChessBoard` chessground wrapper (useRef/useEffect) with visibility classes (normal / blank disks / pawn skeleton / empty); puzzle pipeline script (filter the Lichess puzzle DB to 1600–2500 rated, 8,000 puzzles sampled by line length, bundled as compact JSON); Ghost-Ply pure engine (`ghostPly.ts`: build an N-ply narration from a puzzle line, choose a square-state check question, grade the final move); R7 specs | n/a |
 | R7 ✅ | Antigravity | Ghost-Ply page: the board stays on the start position while N moves are narrated (text, plus `speechSynthesis` if on); a square-state check ("what is on f7 now?"); the user plays the winning move from the future position by typed SAN or by clicking from/to on the stale board; difficulty ladder N = 1, 3, 5, 7, 9 driven by accuracy; Ghost-Ply stats on Dashboard/Diagnostics; e2e | Carbon for the page state machine; Neon for stats UI |
 | R8 ✅ | Claude | Stockfish **single-threaded lite** WASM in a Worker (`engine/stockfish.ts`: UCI wrapper, `UCI_LimitStrength`/`UCI_Elo`, movetime); blindfold game-loop engine (who to move, move input via SAN parser, checkpoint schedule at moves 12/22/32); reconstruction grader (per square: correct / missing / wrong piece / phantom); R9 specs | n/a |
-| R9 ▶ | Antigravity | Pillar 3 game page: Elo slider; visibility stage per game (Blank Disks → Pawn Skeleton → Empty Board); move list; reconstruction checkpoints where you place pieces on an empty board and get graded with decay logged; game history; e2e | Carbon for game loop/reconstruction; Neon for UI polish |
-| R10 | Claude | Final review, performance on phone, commit; M3 roadmap (voice) | n/a |
+| R9 ✅ | Antigravity | Pillar 3 game page: Elo slider; visibility stage per game (Blank Disks → Pawn Skeleton → Empty Board); move list; reconstruction checkpoints where you place pieces on an empty board and get graded with decay logged; game history; e2e | Carbon for game loop/reconstruction; Neon for UI polish |
+| R10 ✅ | Claude | Final review, performance on phone, commit; M3 roadmap (voice) | n/a |
 
 **Questions answered on 2026-12-03 (all yes; hosting deferred, the app stays local):**
 1. **Puzzle data:** the Lichess puzzle database is a ~250 MB compressed download (CC0). OK to download it once to build the filtered JSON (only the small filtered file is committed)?
 2. **Stockfish:** OK to add the `stockfish` npm package (lite single-threaded build, about 7 MB WASM, GPL-3.0)? Fine for personal use; it matters only if you publish the app.
 3. **Hosting for the phone** (needed for M3 voice and to install it there): GitHub Pages, Netlify, or local only for now?
+
+---
+
+# Milestone 3 roadmap: proposal (written by Claude at the end of M2, 2026-12-03)
+
+**Not started.** Hands-free mobile training. One decision needs the user first (see the end).
+
+| Round | Builder | Scope | Model hint (Antigravity) |
+|---|---|---|---|
+| R11 | Claude | **Voice parser (pure):** spoken text → legal move, constrained to `chess.moves()`. Covers homophones ("night"/"knight", "be"/"b", "for"/"4", "takes"/"x", "castles short"), NATO/phonetic files ("alpha"…"hotel"), and edit-distance ranking against the spoken forms of every legal move, with a confidence threshold and "did you mean". Built on `spokenSan`. Plus a `speechRecognition.ts` transport (Web Speech API; feature-detected; online-only in Chrome). Specs for R12 | n/a |
+| R12 | Antigravity | **Voice everywhere:** a push-to-talk button and hands-free mode (`continuous` + restart) for Blindfold Game moves, Ghost-Ply answers ("knight", "empty", the move) and Coordinate Lock / Name the Square ("e four"). Spoken prompts and feedback (TTS). Screen Wake Lock while training. `inputMethod: 'voice'` is logged, and the gates already exclude it. Mic permission and offline states. e2e with a fake recognizer | Carbon for the parser wiring and state; Neon for UI |
+| R13 | Claude | **Pillar 1, ray-casting (pure):** sparse boardless positions (5–8 pieces) generated from puzzle positions, plus questions with exact answers from chess.js: "Is the knight on f5 defended?", "Which pieces attack e6?", "Is the e-file open?", "Is the bishop on b2 pinned?". Grading and an adaptive mix. Specs for R14 | n/a |
+| R14 | Antigravity | **Pillar 1 UI and Pillar 4:** a voice-first ray-casting drill. **Repertoire/master-game replay:** PGN upload (parse with chess.js; variations flattened to the main line), audio playback at a set pace, a quadrant audit every N moves ("What's on the kingside?" → reconstruction panel limited to a quadrant), candidate-move prompts graded with Stockfish. e2e | Carbon for PGN replay and audits; Neon for the drill UI |
+| R15 | Claude | Final review, a performance pass on the phone (bundle splitting: chessground, chess.js and Stockfish load per route), commit. M3 done | n/a |
+
+**Decision needed before R12 (hosting):** voice and installing the app on the phone need HTTPS. Options:
+1. **GitHub Pages** from a new GitHub repo. Free, but the repo and the app URL are public; the app itself stores nothing on a server.
+2. **Netlify / Cloudflare Pages** with a private repo. Free tier; the URL is public but unlisted.
+3. **Local only:** Chrome on the phone over USB with `adb reverse` (works for testing, not for daily use).
+
+Claude will not create accounts, repos or deployments without the user's explicit OK.

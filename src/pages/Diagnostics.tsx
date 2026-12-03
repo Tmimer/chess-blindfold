@@ -6,6 +6,9 @@ import { saveSettings } from '../db/db';
 import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
 import { GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
+import { blindGameFromRecord } from '../drills/blindGameRecord';
+import { toPgn } from '../engine/blindGame';
+import { blindSummary } from '../engine/blindStats';
 import { ERROR_LABELS } from '../engine/geometry';
 import { ghostSummary, ghostSuccess } from '../engine/ghostLadder';
 import { GHOST_LEVELS } from '../engine/ghostPly';
@@ -19,7 +22,7 @@ import {
   perSquareStats,
   perspectiveGap,
 } from '../engine/stats';
-import { useAllAttempts, useAllGhostAttempts } from '../hooks/useAttempts';
+import { useAllAttempts, useAllBlindGames, useAllGhostAttempts } from '../hooks/useAttempts';
 
 type Metric = 'accuracy' | 'latency';
 type Perspective = Orientation | 'all';
@@ -245,8 +248,151 @@ export function Diagnostics() {
 
       <GhostSection />
 
+      <BlindGamesSection />
+
       <BackupCard />
     </section>
+  );
+}
+
+const PIECE_LETTER_LABEL: Record<'K' | 'Q' | 'R' | 'B' | 'N' | 'P', string> = {
+  K: 'King',
+  Q: 'Queen',
+  R: 'Rook',
+  B: 'Bishop',
+  N: 'Knight',
+  P: 'Pawn',
+};
+
+function BlindGamesSection() {
+  const games = useAllBlindGames();
+  const summary = useMemo(() => blindSummary(games ?? []), [games]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const recent = [...(games ?? [])].slice(-10).reverse();
+
+  return (
+    <Card title="Blindfold Games" testId="blind-diagnostics">
+      {games === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : summary.games === 0 ? (
+        <p className="text-sm text-zinc-500">No blindfold games logged yet.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-4 text-sm tabular-nums">
+            <div>
+              Games: <strong className="text-zinc-200">{summary.games}</strong> ({summary.wins}W / {summary.draws}D /{' '}
+              {summary.losses}L)
+            </div>
+            <div>
+              Illegal / game:{' '}
+              <strong className="text-zinc-200">
+                {summary.illegalPerGame === null ? '–' : summary.illegalPerGame.toFixed(1)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">By checkpoint</div>
+              <ul className="flex flex-col gap-1.5 text-sm tabular-nums">
+                {summary.byCheckpoint.map((c) => {
+                  const pct = c.accuracy !== null ? Math.round(c.accuracy * 100) : 0;
+                  return (
+                    <li key={c.move} className="grid grid-cols-[5rem_1fr_4.5rem] items-center gap-2">
+                      <span className="text-zinc-300">Move {c.move}</span>
+                      <span className="h-2.5 overflow-hidden rounded bg-zinc-800">
+                        <span className="block h-full bg-sky-500" style={{ width: `${c.accuracy !== null ? pct : 0}%` }} />
+                      </span>
+                      <span className="text-right text-zinc-400">
+                        {c.accuracy !== null ? `${pct}% (${c.n})` : '–'}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">By stage</div>
+              {summary.byVisibility.length === 0 ? (
+                <p className="text-xs text-zinc-500">–</p>
+              ) : (
+                <ul className="flex flex-col gap-1.5 text-sm tabular-nums">
+                  {summary.byVisibility.map((v) => {
+                    const pct = v.avgAccuracy !== null ? Math.round(v.avgAccuracy * 100) : 0;
+                    return (
+                      <li key={v.visibility} className="grid grid-cols-[5rem_1fr_4.5rem] items-center gap-2">
+                        <span className="capitalize text-zinc-300">{v.visibility}</span>
+                        <span className="h-2.5 overflow-hidden rounded bg-zinc-800">
+                          <span
+                            className="block h-full bg-emerald-500"
+                            style={{ width: `${v.avgAccuracy !== null ? pct : 0}%` }}
+                          />
+                        </span>
+                        <span className="text-right text-zinc-400">
+                          {v.avgAccuracy !== null ? `${pct}% (${v.games})` : `– (${v.games})`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Piece decay (lost / seen)
+            </div>
+            <ul className="flex flex-col gap-1.5 text-sm tabular-nums">
+              {(['K', 'Q', 'R', 'B', 'N', 'P'] as const).map((letter) => {
+                const d = summary.decayByPiece[letter];
+                const pct = d.seen > 0 ? Math.round((d.lost / d.seen) * 100) : 0;
+                return (
+                  <li key={letter} className="grid grid-cols-[5rem_1fr_5rem] items-center gap-2">
+                    <span className="text-zinc-300">{PIECE_LETTER_LABEL[letter]}</span>
+                    <span className="h-2.5 overflow-hidden rounded bg-zinc-800">
+                      <span className="block h-full bg-amber-500" style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="text-right text-zinc-400">
+                      {d.seen > 0 ? `${d.lost}/${d.seen}` : '–'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Recent games</div>
+            <ul className="divide-y divide-zinc-800 text-sm">
+              {recent.map((g) => (
+                <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+                    <span className="text-zinc-400">{new Date(g.startedAt).toISOString().slice(0, 10)}</span>
+                    <span className="capitalize">{g.userColor}</span>
+                    <span>Elo {g.engineElo}</span>
+                    <span className="capitalize text-zinc-400">{g.visibility}</span>
+                    <span className="font-semibold text-white">{g.result ?? 'in progress'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pgn = toPgn(blindGameFromRecord(g));
+                      void navigator.clipboard?.writeText(pgn);
+                      setCopiedId(g.id);
+                    }}
+                    className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                  >
+                    {copiedId === g.id ? 'Copied' : 'Copy PGN'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -356,12 +502,14 @@ function BackupCard() {
       }
       const r = await importBackup(parsed.data);
       await syncParityGate();
-      const dropped = parsed.droppedAttempts + parsed.droppedSessions + parsed.droppedGhostAttempts;
+      const dropped =
+        parsed.droppedAttempts + parsed.droppedSessions + parsed.droppedGhostAttempts + parsed.droppedBlindGames;
       const ghostPart = r.ghostAdded ? `, ${r.ghostAdded} Ghost-Ply` : '';
+      const blindPart = r.blindGamesAdded ? `, ${r.blindGamesAdded} games` : '';
       setMessage(
-        `Imported ${r.added} attempts${ghostPart} (${r.skipped} already here)${dropped ? `, ${dropped} invalid entries ignored` : ''}${
-          r.settingsRestored ? ', settings restored' : ''
-        }.`,
+        `Imported ${r.added} attempts${ghostPart}${blindPart} (${r.skipped} already here)${
+          dropped ? `, ${dropped} invalid entries ignored` : ''
+        }${r.settingsRestored ? ', settings restored' : ''}.`,
       );
     } catch {
       setMessage('That file is not valid JSON.');

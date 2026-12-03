@@ -1,7 +1,17 @@
 // JSON export / import / reset. Import merges and never overwrites existing attempts.
 
 import { db as defaultDb, type TrainerDB } from './db';
-import type { AttemptLog, DrillType, GhostAttempt, InputMethod, InversionErrorType, SessionRecord, UserSettings } from './schema';
+import type {
+  AttemptLog,
+  BlindGameRecord,
+  DrillType,
+  GhostAttempt,
+  InputMethod,
+  InversionErrorType,
+  ReconstructionRecord,
+  SessionRecord,
+  UserSettings,
+} from './schema';
 import { isSquare } from '../engine/geometry';
 
 export const BACKUP_APP = 'blindfold-trainer';
@@ -15,14 +25,16 @@ export interface BackupFile {
   sessions: SessionRecord[];
   settings: UserSettings | null;
   ghostAttempts?: GhostAttempt[];
+  blindGames?: BlindGameRecord[];
 }
 
 export async function exportBackup(database: TrainerDB = defaultDb, now = Date.now()): Promise<BackupFile> {
-  const [attempts, sessions, settings, ghostAttempts] = await Promise.all([
+  const [attempts, sessions, settings, ghostAttempts, blindGames] = await Promise.all([
     database.attempts.orderBy('timestamp').toArray(),
     database.sessions.toArray(),
     database.settings.get('default'),
     database.ghostAttempts.orderBy('timestamp').toArray(),
+    database.blindGames.orderBy('startedAt').toArray(),
   ]);
   return {
     app: BACKUP_APP,
@@ -32,12 +44,15 @@ export async function exportBackup(database: TrainerDB = defaultDb, now = Date.n
     sessions,
     settings: settings ?? null,
     ghostAttempts: ghostAttempts.map(({ id: _id, ...rest }) => rest),
+    blindGames,
   };
 }
 
 const DRILLS: readonly DrillType[] = ['color_parity', 'coordinate_lock', 'geometry_link', 'name_square'];
 const METHODS: readonly InputMethod[] = ['keyboard', 'pointer', 'touch', 'voice'];
 const ERRORS: readonly InversionErrorType[] = ['none', 'rank_flip', 'file_mirror', 'full_180_flip', 'adjacent_slip', 'other'];
+const VISIBILITIES: readonly BlindGameRecord['visibility'][] = ['normal', 'disks', 'pawns', 'empty'];
+const GAME_RESULTS: readonly NonNullable<BlindGameRecord['result']>[] = ['1-0', '0-1', '1/2-1/2'];
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -94,6 +109,44 @@ export function isValidGhostAttempt(x: unknown): x is GhostAttempt {
   );
 }
 
+export function isValidReconstruction(x: unknown): x is ReconstructionRecord {
+  if (!isObj(x)) return false;
+  return (
+    isNum(x.move) &&
+    isStr(x.fen) &&
+    isObj(x.placed) &&
+    Object.values(x.placed).every(isStr) &&
+    isNum(x.accuracy) &&
+    isNum(x.correct) &&
+    isNum(x.displaced) &&
+    isNum(x.wrong) &&
+    isNum(x.missing) &&
+    isNum(x.phantom) &&
+    isNum(x.latencyMs) &&
+    typeof x.skipped === 'boolean'
+  );
+}
+
+export function isValidBlindGame(x: unknown): x is BlindGameRecord {
+  if (!isObj(x)) return false;
+  return (
+    isStr(x.id) &&
+    isNum(x.startedAt) &&
+    (x.endedAt === undefined || isNum(x.endedAt)) &&
+    (x.userColor === 'white' || x.userColor === 'black') &&
+    isNum(x.engineElo) &&
+    VISIBILITIES.includes(x.visibility as BlindGameRecord['visibility']) &&
+    isStr(x.startFen) &&
+    Array.isArray(x.moves) &&
+    x.moves.every(isStr) &&
+    (x.result === undefined || GAME_RESULTS.includes(x.result as NonNullable<BlindGameRecord['result']>)) &&
+    (x.termination === undefined || isStr(x.termination)) &&
+    Array.isArray(x.reconstructions) &&
+    x.reconstructions.every(isValidReconstruction) &&
+    isNum(x.illegalAttempts)
+  );
+}
+
 function isValidSession(x: unknown): x is SessionRecord {
   return (
     isObj(x) &&
@@ -115,12 +168,21 @@ function isValidSettings(x: unknown): x is UserSettings {
     typeof x.soundEnabled === 'boolean' &&
     isNum(x.sessionLengthReps) &&
     (x.ghostMsPerPly === undefined || isNum(x.ghostMsPerPly)) &&
-    (x.ghostSpeak === undefined || typeof x.ghostSpeak === 'boolean')
+    (x.ghostSpeak === undefined || typeof x.ghostSpeak === 'boolean') &&
+    (x.blindElo === undefined || isNum(x.blindElo)) &&
+    (x.blindColor === undefined || x.blindColor === 'white' || x.blindColor === 'black' || x.blindColor === 'random')
   );
 }
 
 export type ParseResult =
-  | { ok: true; data: BackupFile; droppedAttempts: number; droppedSessions: number; droppedGhostAttempts: number }
+  | {
+      ok: true;
+      data: BackupFile;
+      droppedAttempts: number;
+      droppedSessions: number;
+      droppedGhostAttempts: number;
+      droppedBlindGames: number;
+    }
   | { ok: false; error: string };
 
 /** Validate a parsed JSON value. Bad entries are dropped and counted; a wrong file is rejected. */
@@ -134,12 +196,17 @@ export function parseBackup(json: unknown): ParseResult {
   if (json.ghostAttempts !== undefined && !Array.isArray(json.ghostAttempts)) {
     return { ok: false, error: 'Backup ghostAttempts must be an array.' };
   }
+  if (json.blindGames !== undefined && !Array.isArray(json.blindGames)) {
+    return { ok: false, error: 'Backup blindGames must be an array.' };
+  }
   const rawGhostAttempts: unknown[] = json.ghostAttempts ?? [];
+  const rawBlindGames: unknown[] = json.blindGames ?? [];
   const attempts = json.attempts.filter(isValidAttempt).map(({ id: _id, ...rest }) => rest as AttemptLog);
   const sessions = json.sessions.filter(isValidSession);
   const ghostAttempts = rawGhostAttempts
     .filter(isValidGhostAttempt)
     .map(({ id: _id, ...rest }) => rest as GhostAttempt);
+  const blindGames = rawBlindGames.filter(isValidBlindGame);
   return {
     ok: true,
     data: {
@@ -150,10 +217,12 @@ export function parseBackup(json: unknown): ParseResult {
       sessions,
       settings: isValidSettings(json.settings) ? json.settings : null,
       ghostAttempts,
+      blindGames,
     },
     droppedAttempts: json.attempts.length - attempts.length,
     droppedSessions: json.sessions.length - sessions.length,
     droppedGhostAttempts: rawGhostAttempts.length - ghostAttempts.length,
+    droppedBlindGames: rawBlindGames.length - blindGames.length,
   };
 }
 
@@ -167,6 +236,8 @@ export interface ImportResult {
   settingsRestored: boolean;
   ghostAdded?: number;
   ghostSkipped?: number;
+  blindGamesAdded?: number;
+  blindGamesSkipped?: number;
 }
 
 /**
@@ -174,62 +245,91 @@ export interface ImportResult {
  * Sessions are added only if their id is new. Settings are restored only when none are stored.
  */
 export async function importBackup(data: BackupFile, database: TrainerDB = defaultDb): Promise<ImportResult> {
-  return database.transaction('rw', database.attempts, database.sessions, database.settings, database.ghostAttempts, async () => {
-    const existing = new Set((await database.attempts.toArray()).map(attemptKey));
-    const fresh: AttemptLog[] = [];
-    for (const a of data.attempts) {
-      const k = attemptKey(a);
-      if (existing.has(k)) continue;
-      existing.add(k);
-      fresh.push(a);
-    }
-    await database.attempts.bulkAdd(fresh);
-    const knownSessions = new Set(await database.sessions.toCollection().primaryKeys());
-    const newSessions = data.sessions.filter((s) => !knownSessions.has(s.id));
-    await database.sessions.bulkAdd(newSessions);
-    let settingsRestored = false;
-    if (data.settings && !(await database.settings.get('default'))) {
-      await database.settings.put(data.settings);
-      settingsRestored = true;
-    }
-
-    const incomingGhost = data.ghostAttempts ?? [];
-    let ghostAdded = 0;
-    let ghostSkipped = 0;
-    if (incomingGhost.length > 0) {
-      const existingGhost = new Set((await database.ghostAttempts.toArray()).map(ghostKey));
-      const freshGhost: GhostAttempt[] = [];
-      for (const g of incomingGhost) {
-        const k = ghostKey(g);
-        if (existingGhost.has(k)) continue;
-        existingGhost.add(k);
-        freshGhost.push(g);
+  return database.transaction(
+    'rw',
+    [database.attempts, database.sessions, database.settings, database.ghostAttempts, database.blindGames],
+    async () => {
+      const existing = new Set((await database.attempts.toArray()).map(attemptKey));
+      const fresh: AttemptLog[] = [];
+      for (const a of data.attempts) {
+        const k = attemptKey(a);
+        if (existing.has(k)) continue;
+        existing.add(k);
+        fresh.push(a);
       }
-      await database.ghostAttempts.bulkAdd(freshGhost);
-      ghostAdded = freshGhost.length;
-      ghostSkipped = incomingGhost.length - freshGhost.length;
-    }
+      await database.attempts.bulkAdd(fresh);
+      const knownSessions = new Set(await database.sessions.toCollection().primaryKeys());
+      const newSessions = data.sessions.filter((s) => !knownSessions.has(s.id));
+      await database.sessions.bulkAdd(newSessions);
+      let settingsRestored = false;
+      if (data.settings && !(await database.settings.get('default'))) {
+        await database.settings.put(data.settings);
+        settingsRestored = true;
+      }
 
-    const result: ImportResult = {
-      added: fresh.length,
-      skipped: data.attempts.length - fresh.length,
-      sessionsAdded: newSessions.length,
-      settingsRestored,
-    };
-    if (incomingGhost.length > 0) {
-      result.ghostAdded = ghostAdded;
-      result.ghostSkipped = ghostSkipped;
-    }
-    return result;
-  });
+      const incomingGhost = data.ghostAttempts ?? [];
+      let ghostAdded = 0;
+      let ghostSkipped = 0;
+      if (incomingGhost.length > 0) {
+        const existingGhost = new Set((await database.ghostAttempts.toArray()).map(ghostKey));
+        const freshGhost: GhostAttempt[] = [];
+        for (const g of incomingGhost) {
+          const k = ghostKey(g);
+          if (existingGhost.has(k)) continue;
+          existingGhost.add(k);
+          freshGhost.push(g);
+        }
+        await database.ghostAttempts.bulkAdd(freshGhost);
+        ghostAdded = freshGhost.length;
+        ghostSkipped = incomingGhost.length - freshGhost.length;
+      }
+
+      const incomingBlind = data.blindGames ?? [];
+      let blindGamesAdded = 0;
+      let blindGamesSkipped = 0;
+      if (incomingBlind.length > 0) {
+        const knownBlind = new Set(await database.blindGames.toCollection().primaryKeys());
+        const freshBlind: BlindGameRecord[] = [];
+        for (const g of incomingBlind) {
+          if (knownBlind.has(g.id)) continue;
+          knownBlind.add(g.id);
+          freshBlind.push(g);
+        }
+        await database.blindGames.bulkAdd(freshBlind);
+        blindGamesAdded = freshBlind.length;
+        blindGamesSkipped = incomingBlind.length - freshBlind.length;
+      }
+
+      const result: ImportResult = {
+        added: fresh.length,
+        skipped: data.attempts.length - fresh.length,
+        sessionsAdded: newSessions.length,
+        settingsRestored,
+      };
+      if (incomingGhost.length > 0) {
+        result.ghostAdded = ghostAdded;
+        result.ghostSkipped = ghostSkipped;
+      }
+      if (incomingBlind.length > 0) {
+        result.blindGamesAdded = blindGamesAdded;
+        result.blindGamesSkipped = blindGamesSkipped;
+      }
+      return result;
+    },
+  );
 }
 
 /** Delete every attempt and session. Settings are kept unless `includeSettings`. */
 export async function resetAll(database: TrainerDB = defaultDb, includeSettings = false): Promise<void> {
-  await database.transaction('rw', database.attempts, database.sessions, database.settings, database.ghostAttempts, async () => {
-    await database.attempts.clear();
-    await database.sessions.clear();
-    await database.ghostAttempts.clear();
-    if (includeSettings) await database.settings.clear();
-  });
+  await database.transaction(
+    'rw',
+    [database.attempts, database.sessions, database.settings, database.ghostAttempts, database.blindGames],
+    async () => {
+      await database.attempts.clear();
+      await database.sessions.clear();
+      await database.ghostAttempts.clear();
+      await database.blindGames.clear();
+      if (includeSettings) await database.settings.clear();
+    },
+  );
 }

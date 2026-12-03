@@ -19,6 +19,8 @@ export function Settings() {
       : 70;
   const reps = Math.min(100, Math.max(10, settings.sessionLengthReps));
   const sec = Math.min(3.0, Math.max(0.8, (settings.ghostMsPerPly ?? 1500) / 1000));
+  const blindElo = Math.min(2400, Math.max(1320, Math.round((settings.blindElo ?? 1500) / 20) * 20));
+  const blindColor = settings.blindColor ?? 'random';
   const speechAvailable = canSpeak();
 
   return (
@@ -206,7 +208,9 @@ export function Settings() {
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-sm font-medium text-zinc-200">Speak moves</p>
-              <p className="text-xs text-zinc-400">Read narrated plies aloud via speech synthesis.</p>
+              <p className="text-xs text-zinc-400">
+                Read Ghost-Ply narration and engine moves in blindfold games aloud via speech synthesis.
+              </p>
             </div>
             <button
               type="button"
@@ -225,6 +229,64 @@ export function Settings() {
             </button>
           </div>
         )}
+      </div>
+
+      <div
+        className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+        data-testid="settings-blind"
+      >
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Blindfold games</h2>
+          <p className="mt-1 text-sm text-zinc-400">Default engine strength and side for Stockfish blindfold games.</p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <label htmlFor="blind-elo-slider" className="text-zinc-300">
+              Default Elo
+            </label>
+            <span className="font-semibold tabular-nums text-white" data-testid="blind-elo-value">
+              {blindElo} Elo
+            </span>
+          </div>
+          <input
+            id="blind-elo-slider"
+            type="range"
+            min={1320}
+            max={2400}
+            step={20}
+            value={blindElo}
+            data-testid="blind-elo-slider"
+            onChange={(e) => void saveSettings({ blindElo: Number(e.target.value) })}
+            className="h-2 w-full cursor-pointer accent-sky-500"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-sm text-zinc-300">Default colour</span>
+          <div className="grid grid-cols-3 gap-2">
+            {(['white', 'black', 'random'] as const).map((color) => {
+              const active = blindColor === color;
+              const label = color === 'white' ? 'White' : color === 'black' ? 'Black' : 'Random';
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  data-testid={`blind-color-${color}`}
+                  aria-pressed={active}
+                  onClick={() => void saveSettings({ blindColor: color })}
+                  className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                    active
+                      ? 'border-sky-500 bg-sky-600 text-white'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
   );

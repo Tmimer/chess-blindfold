@@ -1,7 +1,14 @@
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSettings, recentAttempts, recentGhostAttempts } from '../db/db';
-import { DEFAULT_SETTINGS, type AttemptLog, type DrillType, type GhostAttempt, type UserSettings } from '../db/schema';
+import { db, getSettings, recentAttempts, recentBlindGames, recentGhostAttempts } from '../db/db';
+import {
+  DEFAULT_SETTINGS,
+  type AttemptLog,
+  type BlindGameRecord,
+  type DrillType,
+  type GhostAttempt,
+  type UserSettings,
+} from '../db/schema';
 
 /** Recent attempts for a drill (oldest first), live. `undefined` while loading. */
 export function useRecentAttempts(drill: DrillType, limit: number): AttemptLog[] | undefined {
@@ -24,6 +31,16 @@ export function useGhostAttempts(limit: number): GhostAttempt[] | undefined {
 /** Every Ghost-Ply attempt (oldest first), live. For Diagnostics. */
 export function useAllGhostAttempts(): GhostAttempt[] | undefined {
   return useLiveQuery(() => db.ghostAttempts.orderBy('timestamp').toArray(), []);
+}
+
+/** Recent blindfold games (oldest first), live. `undefined` while loading. */
+export function useBlindGames(limit: number): BlindGameRecord[] | undefined {
+  return useLiveQuery(() => recentBlindGames(limit), [limit]);
+}
+
+/** Every blindfold game (oldest first), live. For Diagnostics. */
+export function useAllBlindGames(): BlindGameRecord[] | undefined {
+  return useLiveQuery(() => db.blindGames.orderBy('startedAt').toArray(), []);
 }
 
 export function useSettings(): UserSettings {

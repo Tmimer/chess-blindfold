@@ -195,7 +195,7 @@ test('Settings, full 50-rep Warmup, and Diagnostics', async ({ page, viewport })
 });
 
 test('No horizontal overflow on any route', async ({ page }) => {
-  const routes = ['/', '/drill/color', '/drill/coordinates', '/drill/name', '/drill/geometry', '/warmup', '/stats', '/settings'];
+  const routes = ['/', '/drill/color', '/drill/coordinates', '/drill/name', '/drill/geometry', '/ghost', '/play', '/warmup', '/stats', '/settings'];
   for (const r of routes) {
     await page.goto(`/#${r}`);
     await waitForPaint(page);

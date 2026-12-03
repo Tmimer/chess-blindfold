@@ -30,6 +30,7 @@ export interface ChessBoardProps {
    * `color` is the side allowed to move.
    */
   movable?: { color: Orientation; dests: ReadonlyMap<Square, readonly Square[]> };
+  showDests?: boolean;
   onMove?: (from: Square, to: Square) => void;
   /** Every square click/tap, pieces or not (two-click move entry on a frozen board). */
   onSquareSelect?: (square: Square) => void;
@@ -57,7 +58,7 @@ function toConfig(p: ChessBoardProps): Config {
           free: false,
           color: p.movable.color,
           dests: new Map([...p.movable.dests].map(([k, v]) => [k as Key, [...v] as Key[]])),
-          showDests: true,
+          showDests: p.showDests ?? true,
         }
       : { free: false, color: undefined, dests: new Map() },
     premovable: { enabled: false },

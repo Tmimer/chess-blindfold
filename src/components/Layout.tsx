@@ -1,4 +1,4 @@
-import { BarChart3, Crosshair, Ghost, Home, Palette, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
+import { BarChart3, Crosshair, EyeOff, Ghost, Home, Palette, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
@@ -16,6 +16,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/drill/name', label: 'Name the Square', short: 'Name', icon: Type },
   { to: '/drill/geometry', label: 'Diagonal & Knight', short: 'Links', icon: Spline },
   { to: '/ghost', label: 'Ghost-Ply', short: 'Ghost', icon: Ghost },
+  { to: '/play', label: 'Blindfold Game', short: 'Play', icon: EyeOff },
   { to: '/stats', label: 'Diagnostics', short: 'Stats', icon: BarChart3 },
 ];
 
@@ -49,20 +50,20 @@ export function Layout() {
         </div>
       </main>
 
-      <nav className="grid shrink-0 grid-cols-7 border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="grid shrink-0 grid-cols-8 border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV_ITEMS.map(({ to, short, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] ${
+              `flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] ${
                 isActive ? 'text-white' : 'text-zinc-500'
               }`
             }
           >
-            <Icon className="h-5 w-5" />
-            {short}
+            <Icon className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{short}</span>
           </NavLink>
         ))}
       </nav>
