@@ -146,6 +146,12 @@ export interface UserSettings {
   blindElo?: number;
   /** Blindfold games (M2): the user's colour. */
   blindColor?: 'white' | 'black' | 'random';
+  /** Voice (M3): listen again automatically after each prompt instead of push-to-talk. */
+  voiceHandsFree?: boolean;
+  /** Voice (M3): recognition language (BCP-47). */
+  voiceLang?: string;
+  /** M3: keep the screen awake (Wake Lock) while a drill, Ghost-Ply task or game is running. */
+  keepAwake?: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -158,4 +164,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   ghostSpeak: false,
   blindElo: 1500,
   blindColor: 'random',
+  voiceHandsFree: false,
+  voiceLang: 'en-US',
+  keepAwake: true,
 };
