@@ -30,7 +30,7 @@ npm.cmd run dev
 
 ## Rules
 - **No installs:** no `npm install`, no new dependencies, no `package.json` edits unless the work order says so.
-- **No commits:** Antigravity never commits. Claude commits after reviewing a round (local repo, no remote, no push).
+- **No commits:** Antigravity never commits or pushes. Claude commits after reviewing a round and pushes to GitHub (`origin` = github.com/Tmimer/chess-blindfold, public). The live site is GitHub Pages (https://tmimer.github.io/chess-blindfold/), deployed with `npm run deploy` (builds and pushes `dist/` to `gh-pages`).
 - **Frozen files:** don't edit files marked frozen in the work order, especially the acceptance specs. If you think a spec test is wrong, say so in your notes and leave it failing.
 - **Schema:** changes to `src/db/schema.ts` or the Dexie version need a note in `AGENT_COLLAB.md` first.
 - **Patterns:** follow the existing ones:

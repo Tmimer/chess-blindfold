@@ -66,9 +66,8 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R14 | Antigravity | **Pillar 1 UI and Pillar 4:** a voice-first ray-casting drill. **Repertoire/master-game replay:** PGN upload (parse with chess.js; variations flattened to the main line), audio playback at a set pace, a quadrant audit every N moves ("What's on the kingside?" → reconstruction panel limited to a quadrant), candidate-move prompts graded with Stockfish. e2e | Carbon for PGN replay and audits; Neon for the drill UI |
 | R15 | Claude | Final review, a performance pass on the phone (bundle splitting: chessground, chess.js and Stockfish load per route), commit. M3 done | n/a |
 
-**Decision needed before R12 (hosting):** voice and installing the app on the phone need HTTPS. Options:
+**Hosting decided 2026-12-03: GitHub Pages** at https://tmimer.github.io/chess-blindfold/ (public repo, GPL-3.0). The options considered were: voice and installing the app on the phone need HTTPS. Options:
 1. **GitHub Pages** from a new GitHub repo. Free, but the repo and the app URL are public; the app itself stores nothing on a server.
 2. **Netlify / Cloudflare Pages** with a private repo. Free tier; the URL is public but unlisted.
 3. **Local only:** Chrome on the phone over USB with `adb reverse` (works for testing, not for daily use).
 
-Claude will not create accounts, repos or deployments without the user's explicit OK.
