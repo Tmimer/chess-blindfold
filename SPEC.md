@@ -1,0 +1,106 @@
+# Blindfold & Visualization Trainer: Specification
+
+Source of truth for both agents. Based on the user's Gemini draft, amended by Claude's review (2026-12-03) and approved by the user. Where this file and the code disagree, raise it in `AGENT_COLLAB.md`. Don't silently pick one.
+
+## Why
+The user is a ~2000 online player training for blindfold play. They have two bottlenecks:
+1. **Square colours were never internalised.**
+2. **Ranks and files get inverted from Black's side.**
+
+Blindfold play breaks down in two places. One is **I/O translation**: decoding coordinates and colours. The other is **state-diff corruption**: losing long-range pieces or squares after captures. The app trains the real mechanism through four steps: automatic checksums, spatial graphs, sequential state diffs, and progressive de-scaffolding.
+
+## Stack
+- **App:** Vite 8 + React 19 + TypeScript (strict) + Tailwind v4 (`@tailwindcss/vite`).
+- **Routing:** react-router, using **HashRouter**.
+- **Storage:** Dexie 4 (+ dexie-react-hooks), all local.
+- **Other libraries:** chess.js (for M2/M3), lucide-react, and vitest + fake-indexeddb for tests.
+- **M1 board:** a custom SVG `SquareGrid`. No chessground in M1. It comes in M2, when pieces appear (licence GPL-3.0, fine for personal use).
+- **PWA:** `vite-plugin-pwa` arrives in Round 4.
+- **Hosting:** none yet. M1 is used on desktop. Phone use needs HTTPS hosting, which will be decided before M3.
+
+## Architecture rules (keep these; M2/M3 depend on them)
+1. **Drills are pure.** A `DrillDefinition<Prompt, Answer>` (`src/engine/drill.ts`) makes prompts and grades answers. It has no DOM, timers or storage.
+2. **Answers have one entry point.** Keyboard, pointer, touch and (M3) voice all call `session.answer(value, { timeStamp, inputMethod })`. Prompts are data, and each definition has `speak(prompt)` for M3 text-to-speech.
+3. **Timing.** `useDrillSession` timestamps the frame in which the prompt is painted (rAF in a layout effect) and the input event's `timeStamp`. Input is locked from the answer until the next prompt paints. Key auto-repeat is ignored.
+   - A latency is **invalid** when the tab was hidden while the prompt was shown, or the time was < 80 ms or > 10 s.
+   - Invalid reps still count for accuracy, never for medians.
+4. **Every attempt stores** `sessionId`, `inputMethod`, `drillVersion`, `ambiguous` and `latencyValid` (schema in `src/db/schema.ts`). Gates only use `keyboard | pointer | touch` unless told otherwise.
+5. **Schema changes are versioned.** Add a new `db.version(n)` with an upgrade; never edit `version(1)`.
+6. **History is OLDEST FIRST** everywhere in the engine.
+7. **Graduation means maintenance, not retirement.** Graduated drills stay in the warmup at a small share.
+
+## Milestone 1: Pillar 0 (Automaticity & Checksums)
+
+### Drills
+| Drill | Route | Prompt → answer | Input |
+|---|---|---|---|
+| Color Parity | `/drill/color` | square name → light/dark, no board | `D`/`←` dark, `L`/`→` light, big buttons |
+| Coordinate Lock | `/drill/coordinates` | square name → click it on a **label-free** board, 70% from Black (auto) | pointer/touch |
+| Name the Square *(added by review)* | `/drill/name` | highlighted square on a label-free board → type/tap its name | keys `a`–`h` then `1`–`8`; file + rank tap buttons |
+| Diagonal & Knight | `/drill/geometry` | piece + two squares → linked? no board | `Y`/`→` yes, `N`/`←` no; modes Mixed/Bishop/Knight |
+
+**Feedback on a miss:**
+- **Color Parity:** a parity hint for 1.4 s.
+- **Coordinate Lock:** the clicked square red, the target green, and the error label (`Rank flip: clicked e6 instead of e3`) for 700 ms.
+- **Name the Square:** the error label for 1 s.
+- **Geometry:** a mini board with the two squares and the piece's rays for 1.2 s; Space skips.
+
+**Correct answers** advance immediately with a 250 ms green flash.
+
+**Perspective cue** (Coordinate Lock and Name the Square): a thick bar along the bottom edge of the board in the side's colour, plus a pill reading `PLAYING AS BLACK` or `PLAYING AS WHITE`.
+
+### Error classifier (`classifyCoordinateError`, done)
+- **Precedence:** none > full_180_flip > rank_flip > file_mirror > adjacent_slip > other.
+- **`ambiguous: true`** when a flip/mirror is also distance 1 (e4↔e5, d3↔e3, d4↔e5). Diagnostics shows these as their own bar.
+
+### Adaptive engine (`src/engine/adaptive.ts`; the rules are in its doc comments)
+- **Sampler:**
+  - Weights cover the last 200 attempts: base 1.0, plus 2.5 per miss, halved every 50 reps of age.
+  - +1.0 when the square's median exceeds the drill target (needs ≥ 3 valid samples).
+  - +1.0 for a square not seen in the window.
+  - Never the same prompt twice in a row.
+  - Coordinate Lock and Name the Square sample from history **filtered to the chosen orientation**.
+- **Orientation ratio:**
+  - Auto is 70% Black until, over the last 50 attempts per side (≥ 20 each), Black accuracy is ≥ 95% and Black median − White median ≤ 200 ms. Then it moves to 50/50.
+  - It relocks only when Black accuracy < 90% or the gap > 350 ms (hysteresis).
+  - The state is persisted as `settings.coordinateParityUnlocked`.
+- **Geometry pairs:**
+  - Yes/no is 50/50; Mixed mode picks the piece 50/50.
+  - Bishop negatives: 50% same-colour near-diagonal (`|df−dr| = 2`), 20% off-by-one (`|df−dr| = 1`, always opposite colour), 20% other same-colour, 10% other opposite-colour.
+  - Knight negatives: 60% near (`df,dr ≤ 2` or straight 3), 40% random.
+- **Gates** (last 40 reps; per orientation where marked):
+  | Drill | Accuracy | Median |
+  |---|---|---|
+  | Color Parity | ≥ 95% | < 1200 ms |
+  | Coordinate Lock (per orientation) | ≥ 98% | < 1500 ms |
+  | Geometry | ≥ 95% | < 2000 ms |
+  | Name the Square (per orientation) | ≥ 95% | < 2500 ms |
+
+### Views
+- **Dashboard `/`:**
+  - Gate cards with live accuracy and median against the targets.
+  - The 3-minute Daily Warmup CTA: 15 colour → 20 coordinates → 15 geometry, with graduated drills in maintenance.
+  - Drill cards.
+  - White-vs-Black latency gap and the active ratio.
+- **Diagnostics `/stats`:**
+  - 8×8 heatmap, switchable between Accuracy and Median latency and filterable by All/White/Black, with a square inspector.
+  - Inversion breakdown (incl. ambiguous).
+  - JSON export/import (validated) and reset (confirmed).
+- **Settings `/settings`:** orientation ratio (auto / fixed %), sound, session length.
+- **Design:** dark and high-contrast. Keyboard-first on desktop, ≥ 48 px tap targets, and no horizontal overflow at 375–390 px wide.
+
+## Milestone 2 (next cycle; keep M1 extensible for it)
+1. **Pillar 2, Ghost-Ply (first, highest value):**
+   - Show a real tactical position, then N forced moves in text/audio *without updating the board*.
+   - Check the state of a random square, then the user plays the winning move from the future position.
+   - Puzzles come from a bundled, filtered Lichess puzzle subset (CC0, 1900–2400).
+2. **Engine and blindfold games:**
+   - Stockfish **single-threaded lite** WASM in a Worker (multi-threaded needs COOP/COEP headers), with `UCI_LimitStrength`/`UCI_Elo`.
+   - Pillar 3 visibility stages: Blank Disks → Pawn Skeleton → Empty Board.
+   - Reconstruction checkpoints at moves 12/22/32, graded per square.
+   - chessground arrives here.
+
+## Milestone 3
+- **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock.
+- **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.
+- **New pillars:** Pillar 1 (Ray-Casting) and Pillar 4 (PGN/repertoire audio replay).

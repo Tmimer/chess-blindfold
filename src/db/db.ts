@@ -1,0 +1,87 @@
+import Dexie, { type Table } from 'dexie';
+import {
+  DEFAULT_SETTINGS,
+  type AttemptLog,
+  type DrillType,
+  type InputMethod,
+  type Orientation,
+  type SessionRecord,
+  type UserSettings,
+} from './schema';
+
+export class TrainerDB extends Dexie {
+  attempts!: Table<AttemptLog, number>;
+  sessions!: Table<SessionRecord, string>;
+  settings!: Table<UserSettings, 'default'>;
+
+  constructor(name = 'blindfold-trainer') {
+    super(name);
+    // Version 1. To change indexes or shapes, add this.version(2).stores(...).upgrade(...);
+    // never edit this block once real data exists.
+    this.version(1).stores({
+      attempts: '++id, timestamp, drill, sessionId, [drill+timestamp], [drill+orientation+timestamp]',
+      sessions: 'id, startedAt, kind',
+      settings: 'id',
+    });
+  }
+}
+
+export const db = new TrainerDB();
+
+export async function logAttempt(attempt: AttemptLog, database: TrainerDB = db): Promise<number> {
+  return database.attempts.add(attempt);
+}
+
+export interface AttemptFilter {
+  orientation?: Orientation;
+  /** Only these input methods. Omit for all. */
+  inputMethods?: readonly InputMethod[];
+}
+
+/**
+ * The most recent `limit` attempts for a drill, returned OLDEST FIRST
+ * (chronological), which is what the adaptive engine expects.
+ */
+export async function recentAttempts(
+  drill: DrillType,
+  limit: number,
+  filter: AttemptFilter = {},
+  database: TrainerDB = db,
+): Promise<AttemptLog[]> {
+  const collection =
+    filter.orientation === undefined
+      ? database.attempts.where('[drill+timestamp]').between([drill, Dexie.minKey], [drill, Dexie.maxKey])
+      : database.attempts
+          .where('[drill+orientation+timestamp]')
+          .between([drill, filter.orientation, Dexie.minKey], [drill, filter.orientation, Dexie.maxKey]);
+  const methods = filter.inputMethods;
+  const newestFirst = await collection
+    .reverse()
+    .filter((a) => methods === undefined || methods.includes(a.inputMethod))
+    .limit(limit)
+    .toArray();
+  return newestFirst.reverse();
+}
+
+export async function getSettings(database: TrainerDB = db): Promise<UserSettings> {
+  const stored = await database.settings.get('default');
+  return { ...DEFAULT_SETTINGS, ...stored, id: 'default' };
+}
+
+export async function saveSettings(patch: Partial<Omit<UserSettings, 'id'>>, database: TrainerDB = db): Promise<UserSettings> {
+  const next = { ...(await getSettings(database)), ...patch, id: 'default' as const };
+  await database.settings.put(next);
+  return next;
+}
+
+export async function startSessionRecord(record: SessionRecord, database: TrainerDB = db): Promise<void> {
+  await database.sessions.put(record);
+}
+
+export async function finishSessionRecord(
+  id: string,
+  patch: Pick<SessionRecord, 'reps' | 'correct'>,
+  database: TrainerDB = db,
+): Promise<void> {
+  await database.sessions.update(id, { ...patch, endedAt: Date.now() });
+}

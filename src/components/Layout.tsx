@@ -1,0 +1,70 @@
+import { BarChart3, Crosshair, Home, Palette, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { NavLink, Outlet } from 'react-router';
+
+interface NavItem {
+  to: string;
+  label: string;
+  short: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+export const NAV_ITEMS: readonly NavItem[] = [
+  { to: '/', label: 'Dashboard', short: 'Home', icon: Home },
+  { to: '/drill/color', label: 'Color Parity', short: 'Color', icon: Palette },
+  { to: '/drill/coordinates', label: 'Coordinate Lock', short: 'Coords', icon: Crosshair },
+  { to: '/drill/name', label: 'Name the Square', short: 'Name', icon: Type },
+  { to: '/drill/geometry', label: 'Diagonal & Knight', short: 'Links', icon: Spline },
+  { to: '/stats', label: 'Diagnostics', short: 'Stats', icon: BarChart3 },
+];
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+    isActive ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+  }`;
+
+export function Layout() {
+  return (
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
+      <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r border-zinc-800 p-3 md:flex">
+        <div className="px-3 pb-4 pt-2 text-lg font-bold tracking-tight">Blindfold Trainer</div>
+        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'} className={linkClass}>
+            <Icon className="h-4 w-4" />
+            {label}
+          </NavLink>
+        ))}
+        <div className="mt-auto">
+          <NavLink to="/settings" className={linkClass}>
+            <SettingsIcon className="h-4 w-4" />
+            Settings
+          </NavLink>
+        </div>
+      </aside>
+
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl px-4 py-4 md:py-8">
+          <Outlet />
+        </div>
+      </main>
+
+      <nav className="grid shrink-0 grid-cols-6 border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+        {NAV_ITEMS.map(({ to, short, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            className={({ isActive }) =>
+              `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] ${
+                isActive ? 'text-white' : 'text-zinc-500'
+              }`
+            }
+          >
+            <Icon className="h-5 w-5" />
+            {short}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}

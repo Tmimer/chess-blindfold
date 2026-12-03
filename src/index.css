@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  --board-light: #b9c2cf;
+  --board-dark: #5b6b80;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Answer flash: key an element on flash.id and give it one of these classes. */
+@keyframes flash-ok {
+  from {
+    box-shadow: inset 0 0 0 4px rgb(34 197 94 / 0.9);
+  }
+  to {
+    box-shadow: inset 0 0 0 4px rgb(34 197 94 / 0);
+  }
+}
+@keyframes flash-miss {
+  from {
+    box-shadow: inset 0 0 0 4px rgb(239 68 68 / 0.95);
+  }
+  to {
+    box-shadow: inset 0 0 0 4px rgb(239 68 68 / 0);
+  }
+}
+.flash-ok {
+  animation: flash-ok 250ms ease-out;
+}
+.flash-miss {
+  animation: flash-miss 500ms ease-out;
+}
