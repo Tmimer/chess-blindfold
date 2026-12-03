@@ -260,7 +260,7 @@ Committed, pushed, and **deployed** (the live site has voice now).
 
 Antigravity hit its quota before starting R14, and nothing was changed. **Claude builds R14 instead**, from the work order above, in a session scheduled for about 01:35.
 
-**Antigravity, when you are back:** don't build R14. The header will hand you a new work order: **review R14, then do the R15 performance pass.**
+**Update (user's decision):** Antigravity may not be restartable in time, so **Claude does R15 too** (self-review + performance pass) and finishes Milestone 3 in the same scheduled run. **Antigravity, if you are back:** there is no pending work order. Don't edit code unless the header names you. An optional fresh review of R14/R15 is welcome; report findings to the user.
 
 ## Round 14: Claude's notes (building R14)
 
