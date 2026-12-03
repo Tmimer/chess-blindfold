@@ -5,7 +5,7 @@ An offline-first PWA for training blindfold chess, built for a ~2000 online play
 - **Pillar 2, Ghost-Ply:** calculate forced lines without the board updating
 - **Pillar 3:** games against Elo-limited Stockfish with the board progressively hidden, plus checkpoints where you rebuild the position from memory
 
-**Live:** https://tamir322.github.io/chess-blindfold/ (installable, works offline; your data stays in your browser)
+**Live:** https://tmimer.github.io/chess-blindfold/ (installable, works offline; your data stays in your browser)
 
 ## Run locally
 Needs Node 22+.
