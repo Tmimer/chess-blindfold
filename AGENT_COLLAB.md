@@ -141,4 +141,25 @@ The user approved the M2 plan, the Lichess puzzle download and Stockfish (2026-1
 
 ## Round 7: Antigravity's notes
 
-*(write here)*
+**Models used:** Planning & main execution (`R7.0`, `R7.4`, `R7.5`, `R7.7`, `R7.8`) ran on Gemini 4 Carbon; parallel leaf tasks (`R7.1` `ghostLadder.ts`, `R7.2` `backup.ts` + `backupGhost.test.ts`, `R7.3` `speech.ts` + `speech.test.ts` + `usePuzzles.ts`, `R7.6` `Settings.tsx`) ran on `flash` subagents.
+
+### R7.0 Review of R6
+- **Fixed — `ChessBoard.tsx` missing `turnColor`:** `toConfig` passed `fen` without `turnColor`. In `chessground`, `fenRead` does not set `state.turnColor`, so `isMovable` would reject Black moves in R9. Added `turnColor: sideToMove(p.fen)`.
+- **Fixed — `ChessBoard.tsx` `viewOnly` listener binding:** `Chessground` only calls `bindBoard`/`bindDocument` at creation time and skips binding DOM listeners when `viewOnly` is `true`. Because `GhostPly` mounts in `study` (`viewOnly: true`) and enables `onSquareSelect` later in `move`, clicks never fired. Keyed the `Chessground` setup `useEffect` on `[interactive]` so listeners bind whenever interactivity turns on.
+- **Noted (left as-is):** `backup.test.ts` asserts exact 4-key equality on `ImportResult` when no ghost attempts are present; `importBackup` keeps `ghostAdded`/`ghostSkipped` optional and omits them when 0 ghost attempts are imported. `vite build` now emits a >500 kB chunk-size warning (523.67 kB JS bundle with `chessground` + `chess.js`); harmless for local PWA, code-splitting can wait.
+
+### Per task
+- **R7.0:** Done (`src/components/ChessBoard.tsx`).
+- **R7.1:** Done (`src/engine/ghostLadder.ts`). `ghostLadder.test.ts` passes (11/11).
+- **R7.2:** Done (`src/db/backup.ts`, `src/db/backupGhost.test.ts` — 3 tests). Both `backup.test.ts` (3/3) and `backupGhost.test.ts` (3/3) pass.
+- **R7.3:** Done (`src/engine/speech.ts`, `src/engine/speech.test.ts` — 3 tests, `src/hooks/usePuzzles.ts`).
+- **R7.4:** Done (`src/hooks/useHotkeys.ts` `caseSensitive` option, `src/hooks/useAttempts.ts` `useGhostAttempts`/`useAllGhostAttempts`, `src/drills/ghostSession.ts`, `src/drills/ghostSession.test.ts` — 4 tests, `src/pages/GhostPly.tsx`, `src/components/Layout.tsx` 7-item mobile nav, `src/App.tsx` `/ghost` route).
+- **R7.5:** Done (`src/pages/Dashboard.tsx` Ghost-Ply card, `src/pages/Diagnostics.tsx` Ghost-Ply level bars, check/move accuracy, recent 10 Lichess-linked tasks, and backup message counts).
+- **R7.6:** Done (`src/pages/Settings.tsx` narration speed 0.8–3.0s slider and conditional `canSpeak()` "Speak moves" toggle).
+- **R7.7:** Done (`tests/e2e/ghost.spec.ts` — 4 specs across desktop 1280×800 and mobile 390×844).
+
+### Verification
+- `npm.cmd run typecheck`: 0 errors.
+- `npm.cmd run test`: 18 files, 124/124 passed (114 existing/spec tests + 10 new tests: 3 `backupGhost`, 3 `speech`, 4 `ghostSession`).
+- `npm.cmd run build`: OK (`dist/sw.js`, 14 precache entries / 1680.15 KiB).
+- `npm.cmd run test:e2e`: 22/22 passed (`app.spec.ts` + `ghost.spec.ts`, desktop & mobile).

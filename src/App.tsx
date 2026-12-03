@@ -6,6 +6,7 @@ import { CoordinateLockDrill } from './pages/CoordinateLockDrill';
 import { Dashboard } from './pages/Dashboard';
 import { Diagnostics } from './pages/Diagnostics';
 import { GeometryLinkDrill } from './pages/GeometryLinkDrill';
+import { GhostPly } from './pages/GhostPly';
 import { NameSquareDrill } from './pages/NameSquareDrill';
 import { Settings } from './pages/Settings';
 import { WarmupRunner } from './pages/WarmupRunner';
@@ -21,6 +22,7 @@ export function App() {
           <Route path="drill/coordinates" element={<CoordinateLockDrill />} />
           <Route path="drill/geometry" element={<GeometryLinkDrill />} />
           <Route path="drill/name" element={<NameSquareDrill />} />
+          <Route path="ghost" element={<GhostPly />} />
           <Route path="warmup" element={<WarmupRunner />} />
           <Route path="stats" element={<Diagnostics />} />
           <Route path="settings" element={<Settings />} />

@@ -10,6 +10,7 @@ import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import { useEffect, useRef } from 'react';
 import type { Orientation, Square } from '../db/schema';
+import { sideToMove } from '../engine/chess';
 
 /** How much of the position is drawn. Pillar 3 fades from normal to empty. */
 export type Visibility = 'normal' | 'disks' | 'pawns' | 'empty';
@@ -42,6 +43,7 @@ function toConfig(p: ChessBoardProps): Config {
   const interactive = p.movable !== undefined || p.onSquareSelect !== undefined;
   return {
     fen: p.fen,
+    turnColor: sideToMove(p.fen),
     orientation: p.orientation,
     coordinates: p.coordinates ?? false,
     viewOnly: !interactive,
@@ -69,6 +71,8 @@ export function ChessBoard(props: ChessBoardProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
 
+  const interactive = props.movable !== undefined || props.onSquareSelect !== undefined;
+
   useEffect(() => {
     if (!elRef.current) return;
     const api = Chessground(elRef.current, {
@@ -83,7 +87,7 @@ export function ChessBoard(props: ChessBoardProps) {
       api.destroy();
       apiRef.current = null;
     };
-  }, []);
+  }, [interactive]);
 
   useEffect(() => {
     apiRef.current?.set(toConfig(props));

@@ -7,6 +7,8 @@ import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
 import { GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
 import { ERROR_LABELS } from '../engine/geometry';
+import { ghostSummary, ghostSuccess } from '../engine/ghostLadder';
+import { GHOST_LEVELS } from '../engine/ghostPly';
 import {
   BREAKDOWN_BUCKETS,
   BUCKET_LABELS,
@@ -17,7 +19,7 @@ import {
   perSquareStats,
   perspectiveGap,
 } from '../engine/stats';
-import { useAllAttempts } from '../hooks/useAttempts';
+import { useAllAttempts, useAllGhostAttempts } from '../hooks/useAttempts';
 
 type Metric = 'accuracy' | 'latency';
 type Perspective = Orientation | 'all';
@@ -241,8 +243,89 @@ export function Diagnostics() {
         </Card>
       )}
 
+      <GhostSection />
+
       <BackupCard />
     </section>
+  );
+}
+
+function GhostSection() {
+  const ghostAll = useAllGhostAttempts();
+  const summary = useMemo(() => ghostSummary(ghostAll ?? []), [ghostAll]);
+  const byPlies = new Map(summary.byLevel.map((l) => [l.plies, l]));
+  const recent = [...(ghostAll ?? [])].slice(-10).reverse();
+
+  return (
+    <Card title="Ghost-Ply" testId="ghost-diagnostics">
+      {ghostAll === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : summary.attempts === 0 ? (
+        <p className="text-sm text-zinc-500">No Ghost-Ply tasks logged yet.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-4 text-sm tabular-nums">
+            <div>
+              Tasks: <strong className="text-zinc-200">{summary.attempts}</strong>
+            </div>
+            <div>
+              Check accuracy: <strong className="text-zinc-200">{fmtPct(summary.checkAccuracy)}</strong>
+            </div>
+            <div>
+              Move accuracy: <strong className="text-zinc-200">{fmtPct(summary.moveAccuracy)}</strong>
+            </div>
+            <div>
+              Best level: <strong className="text-zinc-200">{summary.bestLevel ?? '–'}</strong>
+            </div>
+          </div>
+
+          <ul className="flex flex-col gap-1.5">
+            {GHOST_LEVELS.map((plies) => {
+              const stat = byPlies.get(plies);
+              const pct = stat && stat.n > 0 ? Math.round((stat.successes / stat.n) * 100) : 0;
+              return (
+                <li key={plies} className="grid grid-cols-[5.5rem_1fr_5rem] items-center gap-2 text-sm tabular-nums">
+                  <span className="text-zinc-300">Level {plies}</span>
+                  <span className="h-3 overflow-hidden rounded bg-zinc-800">
+                    <span className="block h-full bg-sky-500" style={{ width: `${stat ? pct : 0}%` }} />
+                  </span>
+                  <span className="text-right text-zinc-400">
+                    {stat ? `${stat.successes}/${stat.n} (${pct}%)` : '–'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Recent tasks</div>
+            <ul className="divide-y divide-zinc-800 text-sm">
+              {recent.map((a) => {
+                const ok = ghostSuccess(a);
+                return (
+                  <li key={`${a.puzzleId}-${a.timestamp}`} className="flex items-center justify-between gap-2 py-1.5">
+                    <div className="flex items-center gap-3">
+                      <a
+                        href={`https://lichess.org/training/${a.puzzleId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-sky-400 hover:underline"
+                      >
+                        {a.puzzleId}
+                      </a>
+                      <span className="text-xs text-zinc-400">L{a.plies}</span>
+                    </div>
+                    <span className={ok ? 'font-semibold text-emerald-400' : 'font-semibold text-red-400'}>
+                      {ok ? '✓' : '✗'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -273,9 +356,10 @@ function BackupCard() {
       }
       const r = await importBackup(parsed.data);
       await syncParityGate();
-      const dropped = parsed.droppedAttempts + parsed.droppedSessions;
+      const dropped = parsed.droppedAttempts + parsed.droppedSessions + parsed.droppedGhostAttempts;
+      const ghostPart = r.ghostAdded ? `, ${r.ghostAdded} Ghost-Ply` : '';
       setMessage(
-        `Imported ${r.added} attempts (${r.skipped} already here)${dropped ? `, ${dropped} invalid entries ignored` : ''}${
+        `Imported ${r.added} attempts${ghostPart} (${r.skipped} already here)${dropped ? `, ${dropped} invalid entries ignored` : ''}${
           r.settingsRestored ? ', settings restored' : ''
         }.`,
       );

@@ -1,7 +1,7 @@
 // JSON export / import / reset. Import merges and never overwrites existing attempts.
 
 import { db as defaultDb, type TrainerDB } from './db';
-import type { AttemptLog, DrillType, InputMethod, InversionErrorType, SessionRecord, UserSettings } from './schema';
+import type { AttemptLog, DrillType, GhostAttempt, InputMethod, InversionErrorType, SessionRecord, UserSettings } from './schema';
 import { isSquare } from '../engine/geometry';
 
 export const BACKUP_APP = 'blindfold-trainer';
@@ -14,13 +14,15 @@ export interface BackupFile {
   attempts: AttemptLog[];
   sessions: SessionRecord[];
   settings: UserSettings | null;
+  ghostAttempts?: GhostAttempt[];
 }
 
 export async function exportBackup(database: TrainerDB = defaultDb, now = Date.now()): Promise<BackupFile> {
-  const [attempts, sessions, settings] = await Promise.all([
+  const [attempts, sessions, settings, ghostAttempts] = await Promise.all([
     database.attempts.orderBy('timestamp').toArray(),
     database.sessions.toArray(),
     database.settings.get('default'),
+    database.ghostAttempts.orderBy('timestamp').toArray(),
   ]);
   return {
     app: BACKUP_APP,
@@ -29,6 +31,7 @@ export async function exportBackup(database: TrainerDB = defaultDb, now = Date.n
     attempts: attempts.map(({ id: _id, ...rest }) => rest),
     sessions,
     settings: settings ?? null,
+    ghostAttempts: ghostAttempts.map(({ id: _id, ...rest }) => rest),
   };
 }
 
@@ -64,6 +67,33 @@ export function isValidAttempt(x: unknown): x is AttemptLog {
   );
 }
 
+export function isValidGhostAttempt(x: unknown): x is GhostAttempt {
+  if (!isObj(x)) return false;
+  return (
+    isStr(x.sessionId) &&
+    isNum(x.timestamp) &&
+    isStr(x.puzzleId) &&
+    isNum(x.puzzleRating) &&
+    Array.isArray(x.themes) &&
+    x.themes.every(isStr) &&
+    isNum(x.plies) &&
+    (x.orientation === 'white' || x.orientation === 'black') &&
+    isStr(x.checkSquare) &&
+    isSquare(x.checkSquare) &&
+    isStr(x.checkExpected) &&
+    isStr(x.checkAnswer) &&
+    typeof x.checkCorrect === 'boolean' &&
+    isNum(x.checkLatencyMs) &&
+    isStr(x.expectedUci) &&
+    (x.userUci === null || isStr(x.userUci)) &&
+    isStr(x.userInput) &&
+    typeof x.moveCorrect === 'boolean' &&
+    isStr(x.moveReason) &&
+    isNum(x.moveLatencyMs) &&
+    METHODS.includes(x.inputMethod as InputMethod)
+  );
+}
+
 function isValidSession(x: unknown): x is SessionRecord {
   return (
     isObj(x) &&
@@ -83,12 +113,14 @@ function isValidSettings(x: unknown): x is UserSettings {
     (x.forceBlackRatio === 'auto' || isNum(x.forceBlackRatio)) &&
     typeof x.coordinateParityUnlocked === 'boolean' &&
     typeof x.soundEnabled === 'boolean' &&
-    isNum(x.sessionLengthReps)
+    isNum(x.sessionLengthReps) &&
+    (x.ghostMsPerPly === undefined || isNum(x.ghostMsPerPly)) &&
+    (x.ghostSpeak === undefined || typeof x.ghostSpeak === 'boolean')
   );
 }
 
 export type ParseResult =
-  | { ok: true; data: BackupFile; droppedAttempts: number; droppedSessions: number }
+  | { ok: true; data: BackupFile; droppedAttempts: number; droppedSessions: number; droppedGhostAttempts: number }
   | { ok: false; error: string };
 
 /** Validate a parsed JSON value. Bad entries are dropped and counted; a wrong file is rejected. */
@@ -99,8 +131,15 @@ export function parseBackup(json: unknown): ParseResult {
   if (!Array.isArray(json.attempts) || !Array.isArray(json.sessions)) {
     return { ok: false, error: 'Backup is missing attempts or sessions.' };
   }
+  if (json.ghostAttempts !== undefined && !Array.isArray(json.ghostAttempts)) {
+    return { ok: false, error: 'Backup ghostAttempts must be an array.' };
+  }
+  const rawGhostAttempts: unknown[] = json.ghostAttempts ?? [];
   const attempts = json.attempts.filter(isValidAttempt).map(({ id: _id, ...rest }) => rest as AttemptLog);
   const sessions = json.sessions.filter(isValidSession);
+  const ghostAttempts = rawGhostAttempts
+    .filter(isValidGhostAttempt)
+    .map(({ id: _id, ...rest }) => rest as GhostAttempt);
   return {
     ok: true,
     data: {
@@ -110,19 +149,24 @@ export function parseBackup(json: unknown): ParseResult {
       attempts,
       sessions,
       settings: isValidSettings(json.settings) ? json.settings : null,
+      ghostAttempts,
     },
     droppedAttempts: json.attempts.length - attempts.length,
     droppedSessions: json.sessions.length - sessions.length,
+    droppedGhostAttempts: rawGhostAttempts.length - ghostAttempts.length,
   };
 }
 
 const attemptKey = (a: AttemptLog) => `${a.sessionId}|${a.timestamp}|${a.drill}|${a.targetSquare}`;
+const ghostKey = (g: GhostAttempt) => `${g.puzzleId}|${g.timestamp}`;
 
 export interface ImportResult {
   added: number;
   skipped: number;
   sessionsAdded: number;
   settingsRestored: boolean;
+  ghostAdded?: number;
+  ghostSkipped?: number;
 }
 
 /**
@@ -130,7 +174,7 @@ export interface ImportResult {
  * Sessions are added only if their id is new. Settings are restored only when none are stored.
  */
 export async function importBackup(data: BackupFile, database: TrainerDB = defaultDb): Promise<ImportResult> {
-  return database.transaction('rw', database.attempts, database.sessions, database.settings, async () => {
+  return database.transaction('rw', database.attempts, database.sessions, database.settings, database.ghostAttempts, async () => {
     const existing = new Set((await database.attempts.toArray()).map(attemptKey));
     const fresh: AttemptLog[] = [];
     for (const a of data.attempts) {
@@ -148,20 +192,44 @@ export async function importBackup(data: BackupFile, database: TrainerDB = defau
       await database.settings.put(data.settings);
       settingsRestored = true;
     }
-    return {
+
+    const incomingGhost = data.ghostAttempts ?? [];
+    let ghostAdded = 0;
+    let ghostSkipped = 0;
+    if (incomingGhost.length > 0) {
+      const existingGhost = new Set((await database.ghostAttempts.toArray()).map(ghostKey));
+      const freshGhost: GhostAttempt[] = [];
+      for (const g of incomingGhost) {
+        const k = ghostKey(g);
+        if (existingGhost.has(k)) continue;
+        existingGhost.add(k);
+        freshGhost.push(g);
+      }
+      await database.ghostAttempts.bulkAdd(freshGhost);
+      ghostAdded = freshGhost.length;
+      ghostSkipped = incomingGhost.length - freshGhost.length;
+    }
+
+    const result: ImportResult = {
       added: fresh.length,
       skipped: data.attempts.length - fresh.length,
       sessionsAdded: newSessions.length,
       settingsRestored,
     };
+    if (incomingGhost.length > 0) {
+      result.ghostAdded = ghostAdded;
+      result.ghostSkipped = ghostSkipped;
+    }
+    return result;
   });
 }
 
 /** Delete every attempt and session. Settings are kept unless `includeSettings`. */
 export async function resetAll(database: TrainerDB = defaultDb, includeSettings = false): Promise<void> {
-  await database.transaction('rw', database.attempts, database.sessions, database.settings, async () => {
+  await database.transaction('rw', database.attempts, database.sessions, database.settings, database.ghostAttempts, async () => {
     await database.attempts.clear();
     await database.sessions.clear();
+    await database.ghostAttempts.clear();
     if (includeSettings) await database.settings.clear();
   });
 }

@@ -1,11 +1,12 @@
-import { ChevronRight, Settings as SettingsIcon, Timer } from 'lucide-react';
+import { ChevronRight, Ghost, Settings as SettingsIcon, Timer } from 'lucide-react';
 import { Link } from 'react-router';
 import { GateCard } from '../components/GateCard';
 import { NAV_ITEMS } from '../components/Layout';
 import type { DrillType } from '../db/schema';
 import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
-import { useRecentAttempts, useSettings } from '../hooks/useAttempts';
+import { currentLevel, ghostSummary } from '../engine/ghostLadder';
+import { useGhostAttempts, useRecentAttempts, useSettings } from '../hooks/useAttempts';
 
 const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
   { drill: 'color_parity', to: '/drill/color', title: 'Color Parity' },
@@ -52,6 +53,37 @@ function OrientationCard() {
         {fixed ? ' (fixed in settings)' : s.parityMet ? ' (parity reached: balanced)' : ' (auto until Black catches up)'}
       </div>
     </div>
+  );
+}
+
+function GhostCard() {
+  const history = useGhostAttempts(200);
+  if (!history) return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" />;
+  const level = currentLevel(history);
+  const recent20 = ghostSummary(history.slice(-20));
+  const full = ghostSummary(history);
+  const rateText = recent20.successRate === null ? '–' : `${Math.round(recent20.successRate * 100)}%`;
+  return (
+    <Link
+      to="/ghost"
+      data-testid="dashboard-ghost-card"
+      className="flex items-center gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 hover:border-zinc-600"
+    >
+      <Ghost className="h-7 w-7 shrink-0 text-sky-400" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">Ghost-Ply</span>
+          <span className="rounded-full bg-sky-950 px-2.5 py-0.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-700/60">
+            Level {level}
+          </span>
+        </div>
+        <div className="mt-0.5 text-sm text-zinc-400 tabular-nums">
+          Last 20: <strong className="text-zinc-200">{rateText}</strong> · Best level:{' '}
+          <strong className="text-zinc-200">{full.bestLevel ?? '–'}</strong>
+        </div>
+      </div>
+      <ChevronRight className="h-5 w-5 text-zinc-600" />
+    </Link>
   );
 }
 
@@ -109,6 +141,8 @@ export function Dashboard() {
       </div>
 
       <OrientationCard />
+
+      <GhostCard />
 
       <div>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">Drills</h2>

@@ -1,0 +1,507 @@
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { ChessBoard, type BoardMark } from '../components/ChessBoard';
+import { finishSessionRecord, logGhostAttempt, recentGhostAttempts, startSessionRecord } from '../db/db';
+import type { GhostAttempt, InputMethod, Square } from '../db/schema';
+import { createGhostSession, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
+import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
+import { pointerInputMethod } from '../engine/drill';
+import { currentLevel, pickPuzzle, ratingCenter } from '../engine/ghostLadder';
+import { buildGhostTask, formatLine, type Puzzle } from '../engine/ghostPly';
+import { playFeedbackTone } from '../engine/sound';
+import { speak, spokenSan } from '../engine/speech';
+import { useSettings } from '../hooks/useAttempts';
+import { useHotkeys } from '../hooks/useHotkeys';
+import { usePuzzles } from '../hooks/usePuzzles';
+
+// Same solid shape for both sides; colour carries the side (white glyph on dark button,
+// black glyph on light button). U+FE0E keeps the pawn from rendering as an emoji on Windows.
+const SOLID: Record<string, string> = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟︎' };
+const PIECE_GLYPHS: Record<PieceCode, string> = Object.fromEntries(
+  (['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'] as const).map((c) => [c, SOLID[c[1]!]!]),
+) as Record<PieceCode, string>;
+
+const WHITE_PIECES: readonly PieceCode[] = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP'];
+const BLACK_PIECES: readonly PieceCode[] = ['bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
+
+const PIECE_HOTKEYS: Record<string, PieceCode> = {
+  K: 'wK',
+  Q: 'wQ',
+  R: 'wR',
+  B: 'wB',
+  N: 'wN',
+  P: 'wP',
+  k: 'bK',
+  q: 'bQ',
+  r: 'bR',
+  b: 'bB',
+  n: 'bN',
+  p: 'bP',
+};
+
+function newSessionId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `g-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function nextTaskForHistory(puzzles: readonly Puzzle[], history: readonly GhostAttempt[]) {
+  const recent200 = history.slice(-200);
+  const level = currentLevel(recent200);
+  const center = ratingCenter(recent200);
+  const recentIds = new Set(history.slice(-300).map((a) => a.puzzleId));
+  const puzzle = pickPuzzle(puzzles, level, { recentIds, rng: Math.random, ratingCenter: center }) ?? puzzles[0]!;
+  return buildGhostTask(puzzle, level, Math.random);
+}
+
+function GhostTaskView({
+  initialState,
+  onCompleted,
+  onNext,
+}: {
+  initialState: GhostSessionState;
+  onCompleted: (state: GhostSessionState) => void;
+  onNext: () => void;
+}) {
+  const settings = useSettings();
+  const [state, dispatch] = useReducer(ghostReducer, initialState);
+  const [moveText, setMoveText] = useState('');
+  const checkShownAtRef = useRef<number | null>(null);
+  const moveShownAtRef = useRef<number | null>(null);
+  const lastSpokenPlyRef = useRef(0);
+  const loggedRef = useRef(false);
+  const boardInputRef = useRef<InputMethod>('pointer');
+  const moveInputElRef = useRef<HTMLInputElement>(null);
+
+  const { task, phase } = state;
+
+  // Measure paint times for check and initial entry to move phase.
+  useLayoutEffect(() => {
+    if (phase === 'check') {
+      checkShownAtRef.current = null;
+      const raf = requestAnimationFrame(() => {
+        checkShownAtRef.current = performance.now();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    if (phase === 'move') {
+      moveShownAtRef.current = null;
+      const raf = requestAnimationFrame(() => {
+        moveShownAtRef.current = performance.now();
+        moveInputElRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [phase]);
+
+  // Narration timer.
+  useEffect(() => {
+    if (phase !== 'narrate') return;
+    const ms = settings.ghostMsPerPly ?? 1500;
+    const id = setTimeout(() => dispatch({ type: 'advance_narration' }), ms);
+    return () => clearTimeout(id);
+  }, [phase, state.revealedPlies, settings.ghostMsPerPly]);
+
+  // Speech on newly revealed plies.
+  useEffect(() => {
+    if (phase !== 'narrate' || !settings.ghostSpeak) return;
+    if (state.revealedPlies <= lastSpokenPlyRef.current) return;
+    const ply = task.narration[state.revealedPlies - 1];
+    if (!ply) return;
+    lastSpokenPlyRef.current = state.revealedPlies;
+    speak(spokenSan(ply.san));
+  }, [phase, state.revealedPlies, settings.ghostSpeak, task.narration]);
+
+  // Persist & play sound once when feedback is reached.
+  useEffect(() => {
+    if (phase !== 'feedback' || loggedRef.current) return;
+    loggedRef.current = true;
+    if (settings.soundEnabled) {
+      playFeedbackTone(Boolean(state.checkCorrect && state.moveResult?.correct));
+    }
+    onCompleted(state);
+  }, [phase, state, settings.soundEnabled, onCompleted]);
+
+  const submitCheck = (answer: PieceCode | 'empty', timeStamp: number) => {
+    const shown = checkShownAtRef.current;
+    const latencyMs = shown === null ? 0 : Math.max(0, Math.round(timeStamp - shown));
+    dispatch({ type: 'answer_check', answer, latencyMs });
+  };
+
+  const currentMoveLatency = (timeStamp: number) => {
+    const shown = moveShownAtRef.current;
+    return shown === null ? 0 : Math.max(0, Math.round(timeStamp - shown));
+  };
+
+  // Phase hotkeys: study, narrate, feedback.
+  useHotkeys(
+    {
+      ' ': () => {
+        if (phase === 'study') dispatch({ type: 'start_narration' });
+        else if (phase === 'narrate') dispatch({ type: 'finish_narration' });
+        else if (phase === 'feedback') onNext();
+      },
+      Enter: () => {
+        if (phase === 'study') dispatch({ type: 'start_narration' });
+        else if (phase === 'narrate') dispatch({ type: 'finish_narration' });
+        else if (phase === 'feedback') onNext();
+      },
+      a: () => {
+        if (phase === 'narrate') dispatch({ type: 'show_all' });
+      },
+    },
+    phase === 'study' || phase === 'narrate' || phase === 'feedback',
+  );
+
+  // Case-sensitive hotkeys for check phase.
+  const checkHotkeys: Record<string, (e: KeyboardEvent) => void> = {
+    '-': (e) => submitCheck('empty', e.timeStamp),
+    '0': (e) => submitCheck('empty', e.timeStamp),
+  };
+  for (const [k, code] of Object.entries(PIECE_HOTKEYS)) {
+    checkHotkeys[k] = (e) => submitCheck(code, e.timeStamp);
+  }
+  useHotkeys(checkHotkeys, phase === 'check', { caseSensitive: true });
+
+  const startSide = sideToMove(task.startFen) === 'white' ? 'White' : 'Black';
+  const sideText = task.orientation === 'white' ? 'White' : 'Black';
+  const pillText =
+    phase === 'study'
+      ? `YOU ARE ${task.orientation.toUpperCase()} · ${startSide} to move`
+      : `YOU ARE ${task.orientation.toUpperCase()}`;
+
+  const boardMarks: Partial<Record<Square, BoardMark>> | undefined =
+    phase === 'move' && state.selectedSquare
+      ? { [state.selectedSquare]: 'selected' }
+      : phase === 'feedback'
+        ? { [task.check.square]: state.checkCorrect ? 'correct' : 'wrong' }
+        : undefined;
+
+  const expectedLastMove =
+    phase === 'feedback'
+      ? ([task.expected.uci.slice(0, 2) as Square, task.expected.uci.slice(2, 4) as Square] as const)
+      : undefined;
+
+  const visibleNarration = formatLine(task.narration.slice(0, state.revealedPlies));
+
+  return (
+    <section className="flex flex-col items-center gap-3" data-testid="ghost-page" data-phase={phase}>
+      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            className="rounded-full bg-sky-950 px-3 py-1 text-xs font-bold tracking-wider text-sky-300 ring-1 ring-sky-700/60"
+            data-testid="ghost-level-badge"
+          >
+            Ghost-Ply {task.plies}
+          </span>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-bold tracking-wider ${
+              task.orientation === 'white'
+                ? 'bg-zinc-100 text-zinc-900'
+                : 'bg-zinc-950 text-zinc-100 ring-1 ring-zinc-400'
+            }`}
+            data-testid="ghost-perspective-pill"
+          >
+            {pillText}
+          </span>
+        </div>
+      </div>
+
+      <div
+        className="w-full max-w-[min(92vw,52vh)]"
+        onPointerDownCapture={(e) => {
+          boardInputRef.current = pointerInputMethod(e.pointerType);
+        }}
+      >
+        <ChessBoard
+          fen={phase === 'feedback' ? task.futureFen : task.startFen}
+          orientation={task.orientation}
+          coordinates={false}
+          lastMove={expectedLastMove}
+          marks={boardMarks}
+          onSquareSelect={
+            phase === 'move'
+              ? (sq) =>
+                  dispatch({
+                    type: 'select_square',
+                    square: sq,
+                    latencyMs: currentMoveLatency(performance.now()),
+                    inputMethod: boardInputRef.current,
+                  })
+              : undefined
+          }
+          testId="ghost-board"
+        />
+      </div>
+
+      {phase === 'study' && (
+        <div className="flex flex-col items-center gap-2 py-2 text-center">
+          <p className="text-sm text-zinc-400">Study the starting position. The board stays frozen during narration.</p>
+          <button
+            type="button"
+            data-testid="ghost-start"
+            onClick={() => dispatch({ type: 'start_narration' })}
+            className="min-h-12 rounded-xl bg-sky-600 px-6 py-3 font-semibold text-white hover:bg-sky-500"
+          >
+            Start <span className="text-sky-200">(Space / Enter)</span>
+          </button>
+        </div>
+      )}
+
+      {phase === 'narrate' && (
+        <div className="flex w-full max-w-xl flex-col items-center gap-3 py-2 text-center">
+          <div className="font-mono text-2xl font-bold tracking-tight text-zinc-100 md:text-3xl" data-testid="ghost-narration">
+            {visibleNarration}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              data-testid="ghost-show-all"
+              onClick={() => dispatch({ type: 'show_all' })}
+              className="min-h-12 rounded-xl bg-zinc-800 px-4 py-2 text-sm font-semibold text-zinc-100 hover:bg-zinc-700"
+            >
+              {state.revealedPlies < task.narration.length ? 'Show all (A)' : 'Continue (A)'}
+            </button>
+            <button
+              type="button"
+              data-testid="ghost-skip-narration"
+              onClick={() => dispatch({ type: 'finish_narration' })}
+              className="min-h-12 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500"
+            >
+              Ready <span className="text-sky-200">(Space)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(phase === 'check' || phase === 'move') && (
+        <div className="font-mono text-lg text-zinc-400" data-testid="ghost-narration">
+          {formatLine(task.narration)}
+        </div>
+      )}
+
+      {phase === 'check' && (
+        <div className="flex w-full max-w-xl flex-col items-center gap-3">
+          <p className="text-lg font-semibold">
+            What is on{' '}
+            <strong className="font-mono text-sky-400" data-testid="ghost-check-square">
+              {task.check.square}
+            </strong>{' '}
+            now?
+          </p>
+          <div className="grid w-full grid-cols-6 gap-1.5">
+            {WHITE_PIECES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                data-testid={`check-btn-${code}`}
+                title={`${PIECE_NAMES[code]} (${code[1]})`}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.preventDefault();
+                  submitCheck(code, e.timeStamp);
+                }}
+                className="flex min-h-12 flex-col items-center justify-center rounded-xl border border-zinc-600 bg-zinc-800 text-2xl leading-none text-white hover:bg-zinc-700"
+              >
+                <span>{PIECE_GLYPHS[code]}</span>
+                <span className="text-[10px] font-mono text-zinc-400">{code[1]}</span>
+              </button>
+            ))}
+            {BLACK_PIECES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                data-testid={`check-btn-${code}`}
+                title={`${PIECE_NAMES[code]} (${code[1]!.toLowerCase()})`}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.preventDefault();
+                  submitCheck(code, e.timeStamp);
+                }}
+                className="flex min-h-12 flex-col items-center justify-center rounded-xl border border-zinc-400 bg-zinc-300 text-2xl leading-none text-zinc-950 hover:bg-zinc-200"
+              >
+                <span>{PIECE_GLYPHS[code]}</span>
+                <span className="text-[10px] font-mono text-zinc-600">{code[1]!.toLowerCase()}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-testid="check-btn-empty"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              submitCheck('empty', e.timeStamp);
+            }}
+            className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-200 hover:bg-zinc-800"
+          >
+            Empty <span className="font-mono text-zinc-400">(- / 0)</span>
+          </button>
+        </div>
+      )}
+
+      {phase === 'move' && (
+        <div className="flex w-full max-w-md flex-col items-center gap-2">
+          <p className="text-base font-semibold">Your move (you are {sideText})</p>
+          <form
+            className="flex w-full gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              dispatch({
+                type: 'submit_move',
+                input: moveText,
+                latencyMs: currentMoveLatency(e.timeStamp),
+                inputMethod: 'keyboard',
+              });
+            }}
+          >
+            <input
+              ref={moveInputElRef}
+              type="text"
+              value={moveText}
+              onChange={(e) => setMoveText(e.target.value)}
+              placeholder="e.g. Qxf7+ or click 2 squares"
+              data-testid="ghost-move-input"
+              className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              data-testid="ghost-move-submit"
+              className="min-h-12 rounded-xl bg-sky-600 px-4 font-semibold text-white hover:bg-sky-500"
+            >
+              Play
+            </button>
+          </form>
+          {state.moveError && (
+            <p className="text-sm text-red-400" data-testid="ghost-move-error">
+              {state.moveError}
+            </p>
+          )}
+          <div className="flex w-full items-center justify-between text-xs text-zinc-500">
+            <span>{state.selectedSquare ? `From ${state.selectedSquare} — click target` : 'Type SAN/UCI or click from → to'}</span>
+            <button
+              type="button"
+              data-testid="ghost-give-up"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                dispatch({
+                  type: 'give_up',
+                  latencyMs: currentMoveLatency(e.timeStamp),
+                  inputMethod: pointerInputMethod(e.pointerType),
+                });
+              }}
+              className="rounded-lg px-2 py-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              Give up
+            </button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'feedback' && (
+        <div className="flex w-full max-w-xl flex-col items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-center">
+          <div className="font-mono text-base text-zinc-200" data-testid="ghost-solution">
+            {formatLine(task.narration)}{' '}
+            <span className="font-bold text-sky-400">{task.expected.san}</span>
+          </div>
+          <div className="flex flex-wrap justify-center gap-4 text-sm">
+            <span data-testid="ghost-feedback-check" className={state.checkCorrect ? 'text-emerald-400' : 'text-red-400'}>
+              Check ({task.check.square}): {state.checkCorrect ? '✓' : '✗'}{' '}
+              {!state.checkCorrect && (
+                <span className="text-zinc-400">
+                  (was {task.check.answer === 'empty' ? 'empty' : PIECE_NAMES[task.check.answer]})
+                </span>
+              )}
+            </span>
+            <span data-testid="ghost-feedback-move" className={state.moveResult?.correct ? 'text-emerald-400' : 'text-red-400'}>
+              Move: {state.moveResult?.correct ? '✓' : '✗'}{' '}
+              {state.moveReason === 'alt_mate' && <span className="text-zinc-400">(alt mate)</span>}
+              {state.moveReason === 'gave_up' && <span className="text-zinc-400">(gave up)</span>}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid="ghost-next"
+            onClick={onNext}
+            className="min-h-12 rounded-xl bg-sky-600 px-6 py-2.5 font-semibold text-white hover:bg-sky-500"
+          >
+            Next <span className="text-sky-200">(Enter)</span>
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function GhostPly() {
+  const { puzzles, error } = usePuzzles();
+  const [taskState, setTaskState] = useState<GhostSessionState | null>(null);
+  const [taskKey, setTaskKey] = useState(0);
+
+  const historyRef = useRef<GhostAttempt[]>([]);
+  const sessionIdRef = useRef(newSessionId());
+  const sessionStartedRef = useRef(false);
+  const statsRef = useRef({ reps: 0, correct: 0 });
+
+  useEffect(() => {
+    if (!puzzles || puzzles.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const history = await recentGhostAttempts(300);
+      if (cancelled) return;
+      historyRef.current = history;
+      if (!sessionStartedRef.current) {
+        sessionStartedRef.current = true;
+        void startSessionRecord({
+          id: sessionIdRef.current,
+          kind: 'ghost_ply',
+          startedAt: Date.now(),
+          reps: 0,
+          correct: 0,
+        }).catch((e) => console.error('ghost startSessionRecord failed', e));
+      }
+      setTaskState(createGhostSession(nextTaskForHistory(puzzles, history)));
+      setTaskKey((k) => k + 1);
+    })().catch((e) => console.error('ghost load history failed', e));
+    return () => {
+      cancelled = true;
+    };
+  }, [puzzles]);
+
+  const handleCompleted = useCallback((finished: GhostSessionState) => {
+    const attempt = toGhostAttempt(finished, sessionIdRef.current);
+    historyRef.current = [...historyRef.current, attempt].slice(-300);
+    statsRef.current = {
+      reps: statsRef.current.reps + 1,
+      correct: statsRef.current.correct + (attempt.checkCorrect && attempt.moveCorrect ? 1 : 0),
+    };
+    void logGhostAttempt(attempt).catch((e) => console.error('logGhostAttempt failed', e));
+    void finishSessionRecord(sessionIdRef.current, statsRef.current).catch((e) =>
+      console.error('ghost finishSessionRecord failed', e),
+    );
+  }, []);
+
+  const handleNext = useCallback(() => {
+    if (!puzzles || puzzles.length === 0) return;
+    setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current)));
+    setTaskKey((k) => k + 1);
+  }, [puzzles]);
+
+  if (error) {
+    return (
+      <section className="py-16 text-center text-red-400" data-testid="ghost-error">
+        Failed to load puzzles: {error}
+      </section>
+    );
+  }
+
+  if (!puzzles || !taskState) {
+    return (
+      <p className="py-16 text-center text-zinc-500" data-testid="ghost-loading">
+        Loading Ghost-Ply puzzles…
+      </p>
+    );
+  }
+
+  return <GhostTaskView key={taskKey} initialState={taskState} onCompleted={handleCompleted} onNext={handleNext} />;
+}

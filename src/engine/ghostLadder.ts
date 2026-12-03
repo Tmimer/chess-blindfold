@@ -4,8 +4,8 @@
 // square check and the move are correct.
 
 import type { GhostAttempt } from '../db/schema';
-import type { Puzzle } from './ghostPly';
-import type { Rng } from './rng';
+import { GHOST_LEVELS, maxPlies, type Puzzle } from './ghostPly';
+import { pickWeighted, type Rng } from './rng';
 
 export const LADDER_UP = { window: 6, minSuccesses: 5 } as const;
 export const LADDER_DOWN = { window: 4, maxSuccesses: 1 } as const;
@@ -29,8 +29,33 @@ export function ghostSuccess(a: GhostAttempt): boolean {
  * - Otherwise L.
  */
 export function currentLevel(history: readonly GhostAttempt[]): number {
-  void history;
-  throw new Error('TODO(R7): currentLevel');
+  if (history.length === 0) return 1;
+  const lastPlies = history[history.length - 1]!.plies;
+  let idx = 0;
+  for (let i = 0; i < GHOST_LEVELS.length; i++) {
+    if (GHOST_LEVELS[i]! <= lastPlies) idx = i;
+  }
+  const level = GHOST_LEVELS[idx]!;
+
+  let runStart = history.length;
+  while (runStart > 0 && history[runStart - 1]!.plies === lastPlies) {
+    runStart--;
+  }
+  const run = history.slice(runStart);
+
+  if (
+    run.length >= LADDER_UP.window &&
+    run.slice(-LADDER_UP.window).filter(ghostSuccess).length >= LADDER_UP.minSuccesses
+  ) {
+    return GHOST_LEVELS[Math.min(GHOST_LEVELS.length - 1, idx + 1)]!;
+  }
+  if (
+    run.length >= LADDER_DOWN.window &&
+    run.slice(-LADDER_DOWN.window).filter(ghostSuccess).length <= LADDER_DOWN.maxSuccesses
+  ) {
+    return GHOST_LEVELS[Math.max(0, idx - 1)]!;
+  }
+  return level;
 }
 
 /**
@@ -38,8 +63,10 @@ export function currentLevel(history: readonly GhostAttempt[]): number {
  * 20 attempts: round(1500 + 700 * r), clamped to [1500, 2200].
  */
 export function ratingCenter(history: readonly GhostAttempt[]): number {
-  void history;
-  throw new Error('TODO(R7): ratingCenter');
+  if (history.length === 0) return 1800;
+  const win = history.slice(-20);
+  const r = win.filter(ghostSuccess).length / win.length;
+  return Math.min(2200, Math.max(1500, Math.round(1500 + 700 * r)));
 }
 
 export interface PickOptions {
@@ -55,10 +82,12 @@ export interface PickOptions {
  * Returns null when nothing is eligible.
  */
 export function pickPuzzle(puzzles: readonly Puzzle[], plies: number, options: PickOptions): Puzzle | null {
-  void puzzles;
-  void plies;
-  void options;
-  throw new Error('TODO(R7): pickPuzzle');
+  const eligible = puzzles.filter((p) => maxPlies(p) >= plies);
+  if (eligible.length === 0) return null;
+  const fresh = eligible.filter((p) => !options.recentIds.has(p.id));
+  const pool = fresh.length > 0 ? fresh : eligible;
+  const weights = pool.map((p) => (Math.abs(p.rating - options.ratingCenter) <= RATING_BAND ? IN_BAND_WEIGHT : 1));
+  return pickWeighted(options.rng, pool, weights);
 }
 
 export interface LevelStat {
@@ -80,6 +109,35 @@ export interface GhostSummary {
 }
 
 export function ghostSummary(history: readonly GhostAttempt[]): GhostSummary {
-  void history;
-  throw new Error('TODO(R7): ghostSummary');
+  if (history.length === 0) {
+    return {
+      attempts: 0,
+      successRate: null,
+      checkAccuracy: null,
+      moveAccuracy: null,
+      byLevel: [],
+      bestLevel: null,
+    };
+  }
+  const attempts = history.length;
+  const successRate = history.filter(ghostSuccess).length / attempts;
+  const checkAccuracy = history.filter((a) => a.checkCorrect).length / attempts;
+  const moveAccuracy = history.filter((a) => a.moveCorrect).length / attempts;
+
+  const byLevel: LevelStat[] = [];
+  for (const plies of GHOST_LEVELS) {
+    const xs = history.filter((a) => a.plies === plies);
+    if (xs.length > 0) {
+      byLevel.push({ plies, n: xs.length, successes: xs.filter(ghostSuccess).length });
+    }
+  }
+
+  let bestLevel: number | null = null;
+  for (const { plies, n, successes } of byLevel) {
+    if (n >= 3 && successes / n >= 0.6) {
+      bestLevel = plies;
+    }
+  }
+
+  return { attempts, successRate, checkAccuracy, moveAccuracy, byLevel, bestLevel };
 }

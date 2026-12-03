@@ -1,6 +1,7 @@
 import { saveSettings } from '../db/db';
 import { orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
+import { canSpeak } from '../engine/speech';
 import { useRecentAttempts, useSettings } from '../hooks/useAttempts';
 
 const fmtPct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
@@ -17,6 +18,8 @@ export function Settings() {
       ? Math.min(100, Math.max(0, Math.round((settings.forceBlackRatio * 100) / 5) * 5))
       : 70;
   const reps = Math.min(100, Math.max(10, settings.sessionLengthReps));
+  const sec = Math.min(3.0, Math.max(0.8, (settings.ghostMsPerPly ?? 1500) / 1000));
+  const speechAvailable = canSpeak();
 
   return (
     <section className="flex flex-col gap-6">
@@ -166,6 +169,62 @@ export function Settings() {
         >
           <span>{settings.soundEnabled ? 'On' : 'Off'}</span>
         </button>
+      </div>
+
+      <div
+        className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+        data-testid="settings-ghost"
+      >
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Ghost-Ply</h2>
+          <p className="mt-1 text-sm text-zinc-400">Narration cadence and spoken move readout.</p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <label htmlFor="ghost-speed-slider" className="text-zinc-300">
+              Narration speed
+            </label>
+            <span className="font-semibold tabular-nums text-white" data-testid="ghost-speed-value">
+              {sec.toFixed(1)}s / ply
+            </span>
+          </div>
+          <input
+            id="ghost-speed-slider"
+            type="range"
+            min={0.8}
+            max={3.0}
+            step={0.1}
+            value={sec}
+            data-testid="ghost-speed-slider"
+            onChange={(e) => void saveSettings({ ghostMsPerPly: Math.round(Number(e.target.value) * 1000) })}
+            className="h-2 w-full cursor-pointer accent-sky-500"
+          />
+        </div>
+
+        {speechAvailable && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-zinc-200">Speak moves</p>
+              <p className="text-xs text-zinc-400">Read narrated plies aloud via speech synthesis.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.ghostSpeak)}
+              aria-label="Speak moves"
+              data-testid="ghost-speak-toggle"
+              onClick={() => void saveSettings({ ghostSpeak: !settings.ghostSpeak })}
+              className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+                settings.ghostSpeak
+                  ? 'border-sky-500 bg-sky-600 text-white'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+              }`}
+            >
+              <span>{settings.ghostSpeak ? 'On' : 'Off'}</span>
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

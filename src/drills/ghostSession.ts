@@ -1,0 +1,177 @@
+import type { GhostAttempt, InputMethod, Square } from '../db/schema';
+import { pieceAt, type PieceCode } from '../engine/chess';
+import { gradeGhostMove, type GhostTask, type MoveGrade } from '../engine/ghostPly';
+
+export type GhostPhase = 'study' | 'narrate' | 'check' | 'move' | 'feedback';
+
+export interface GhostSessionState {
+  task: GhostTask;
+  phase: GhostPhase;
+  revealedPlies: number;
+  checkAnswer: PieceCode | 'empty' | null;
+  checkCorrect: boolean | null;
+  checkLatencyMs: number;
+  selectedSquare: Square | null;
+  moveResult: MoveGrade | null;
+  moveReason: string | null;
+  moveInput: string;
+  moveError: string | null;
+  moveLatencyMs: number;
+  moveInputMethod: InputMethod;
+}
+
+export type GhostAction =
+  | { type: 'start_narration' }
+  | { type: 'advance_narration' }
+  | { type: 'show_all' }
+  | { type: 'finish_narration' }
+  | { type: 'answer_check'; answer: PieceCode | 'empty'; latencyMs: number }
+  | { type: 'select_square'; square: Square; latencyMs: number; inputMethod: InputMethod }
+  | { type: 'submit_move'; input: string; latencyMs: number; inputMethod: InputMethod }
+  | { type: 'give_up'; latencyMs: number; inputMethod: InputMethod };
+
+export function createGhostSession(task: GhostTask): GhostSessionState {
+  return {
+    task,
+    phase: 'study',
+    revealedPlies: 0,
+    checkAnswer: null,
+    checkCorrect: null,
+    checkLatencyMs: 0,
+    selectedSquare: null,
+    moveResult: null,
+    moveReason: null,
+    moveInput: '',
+    moveError: null,
+    moveLatencyMs: 0,
+    moveInputMethod: 'keyboard',
+  };
+}
+
+function applyMoveGrade(
+  state: GhostSessionState,
+  grade: MoveGrade,
+  userInput: string,
+  latencyMs: number,
+  inputMethod: InputMethod,
+): GhostSessionState {
+  if (grade.reason === 'unparsed') {
+    return {
+      ...state,
+      selectedSquare: null,
+      moveError: 'Not a legal move in the future position',
+    };
+  }
+  return {
+    ...state,
+    phase: 'feedback',
+    selectedSquare: null,
+    moveResult: grade,
+    moveReason: grade.reason,
+    moveInput: userInput,
+    moveError: null,
+    moveLatencyMs: latencyMs,
+    moveInputMethod: inputMethod,
+  };
+}
+
+export function ghostReducer(state: GhostSessionState, action: GhostAction): GhostSessionState {
+  const totalPlies = state.task.narration.length;
+
+  switch (action.type) {
+    case 'start_narration':
+      if (state.phase !== 'study') return state;
+      return { ...state, phase: 'narrate', revealedPlies: Math.min(1, totalPlies) };
+
+    case 'advance_narration':
+      if (state.phase !== 'narrate') return state;
+      if (state.revealedPlies < totalPlies) {
+        return { ...state, revealedPlies: state.revealedPlies + 1 };
+      }
+      return { ...state, phase: 'check' };
+
+    case 'show_all':
+      if (state.phase !== 'narrate') return state;
+      if (state.revealedPlies < totalPlies) {
+        return { ...state, revealedPlies: totalPlies };
+      }
+      return { ...state, phase: 'check' };
+
+    case 'finish_narration':
+      if (state.phase !== 'narrate') return state;
+      return { ...state, phase: 'check', revealedPlies: totalPlies };
+
+    case 'answer_check': {
+      if (state.phase !== 'check') return state;
+      const checkCorrect = action.answer === state.task.check.answer;
+      return {
+        ...state,
+        phase: 'move',
+        checkAnswer: action.answer,
+        checkCorrect,
+        checkLatencyMs: action.latencyMs,
+      };
+    }
+
+    case 'select_square': {
+      if (state.phase !== 'move') return state;
+      if (state.selectedSquare === null) {
+        return { ...state, selectedSquare: action.square, moveError: null };
+      }
+      if (state.selectedSquare === action.square) {
+        return { ...state, selectedSquare: null };
+      }
+      const from = state.selectedSquare;
+      const to = action.square;
+      const piece = pieceAt(state.task.futureFen, from);
+      const isPromo = (piece === 'wP' && to[1] === '8') || (piece === 'bP' && to[1] === '1');
+      const uci = isPromo ? `${from}${to}q` : `${from}${to}`;
+      const grade = gradeGhostMove(state.task, uci);
+      return applyMoveGrade(state, grade, uci, action.latencyMs, action.inputMethod);
+    }
+
+    case 'submit_move': {
+      if (state.phase !== 'move') return state;
+      const grade = gradeGhostMove(state.task, action.input);
+      return applyMoveGrade(state, grade, action.input.trim(), action.latencyMs, action.inputMethod);
+    }
+
+    case 'give_up':
+      if (state.phase !== 'move') return state;
+      return {
+        ...state,
+        phase: 'feedback',
+        selectedSquare: null,
+        moveResult: { correct: false, reason: 'wrong', uci: null, san: null },
+        moveReason: 'gave_up',
+        moveInput: '',
+        moveError: null,
+        moveLatencyMs: action.latencyMs,
+        moveInputMethod: action.inputMethod,
+      };
+  }
+}
+
+export function toGhostAttempt(state: GhostSessionState, sessionId: string, now = Date.now()): GhostAttempt {
+  return {
+    sessionId,
+    timestamp: now,
+    puzzleId: state.task.puzzle.id,
+    puzzleRating: state.task.puzzle.rating,
+    themes: state.task.puzzle.themes,
+    plies: state.task.plies,
+    orientation: state.task.orientation,
+    checkSquare: state.task.check.square,
+    checkExpected: state.task.check.answer,
+    checkAnswer: state.checkAnswer ?? 'empty',
+    checkCorrect: state.checkCorrect ?? false,
+    checkLatencyMs: Math.max(0, Math.round(state.checkLatencyMs)),
+    expectedUci: state.task.expected.uci,
+    userUci: state.moveResult?.uci ?? null,
+    userInput: state.moveInput,
+    moveCorrect: state.moveResult?.correct ?? false,
+    moveReason: state.moveReason ?? 'gave_up',
+    moveLatencyMs: Math.max(0, Math.round(state.moveLatencyMs)),
+    inputMethod: state.moveInputMethod,
+  };
+}
