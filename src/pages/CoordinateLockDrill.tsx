@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { syncParityGate } from '../db/paritySync';
 import { coordinateLockDrill } from '../drills/coordinateLock';
 import { pointerInputMethod } from '../engine/drill';
+import { speak } from '../engine/speech';
+import { useSettings } from '../hooks/useAttempts';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
 
@@ -25,6 +27,15 @@ export function CoordinateLockView({
 }: CoordinateLockViewProps) {
   const session = useDrillSession(coordinateLockDrill, options);
   const { phase, prompt, last } = session;
+  const settings = useSettings();
+  const handsFree = settings.voiceHandsFree ?? false;
+  const voiceLang = settings.voiceLang ?? 'en-US';
+
+  useEffect(() => {
+    if (handsFree && phase === 'prompt' && prompt) {
+      speak(coordinateLockDrill.speak(prompt), voiceLang);
+    }
+  }, [handsFree, phase, prompt, voiceLang]);
 
   useHotkeys({ ' ': () => session.advance() }, phase === 'prompt' || phase === 'feedback');
 
@@ -60,6 +71,9 @@ export function CoordinateLockView({
           {showMiss
             ? `${last.grade.feedback ?? ''}${last.grade.ambiguous ? ' (also an adjacent slip)' : ''}`
             : ''}
+        </p>
+        <p className="text-xs text-zinc-500" data-testid="coord-voice-hint">
+          Voice input disabled (pointing drill — tap or click squares)
         </p>
       </div>
     </DrillShell>

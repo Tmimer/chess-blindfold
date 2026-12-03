@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { playFeedbackTone } from '../../engine/sound';
 import { useSettings } from '../../hooks/useAttempts';
 import type { DrillSession } from '../../hooks/useDrillSession';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import { SessionSummary } from './SessionSummary';
 
 export interface DrillShellProps {
@@ -13,15 +14,26 @@ export interface DrillShellProps {
   session: DrillSession<unknown, unknown>;
   /** Extra header controls (mode toggles). */
   toolbar?: ReactNode;
+  /** Optional voice bar rendered below the drill content. */
+  voiceBar?: ReactNode;
   /** Set false when embedded in a multi-stage runner (warmup) that renders its own summary. */
   showSummary?: boolean;
   children: ReactNode;
 }
 
-export function DrillShell({ title, subtitle, session, toolbar, showSummary = true, children }: DrillShellProps) {
+export function DrillShell({
+  title,
+  subtitle,
+  session,
+  toolbar,
+  voiceBar,
+  showSummary = true,
+  children,
+}: DrillShellProps) {
   const { phase, answered, total, correct, flash } = session;
   const settings = useSettings();
   const lastFlashIdRef = useRef<number | null>(null);
+  useWakeLock(phase === 'prompt' || phase === 'feedback');
 
   useEffect(() => {
     if (!flash || flash.id === lastFlashIdRef.current) return;
@@ -53,8 +65,9 @@ export function DrillShell({ title, subtitle, session, toolbar, showSummary = tr
       {phase === 'loading' && <p className="py-16 text-center text-zinc-500">Loading…</p>}
       {phase === 'complete' && showSummary && <SessionSummary attempts={session.attempts} onRestart={session.restart} />}
       {(phase === 'prompt' || phase === 'feedback') && (
-        <div className="relative rounded-2xl">
+        <div className="relative flex flex-col gap-3 rounded-2xl">
           {children}
+          {voiceBar}
           {flash && (
             <div
               key={flash.id}

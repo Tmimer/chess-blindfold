@@ -1,8 +1,11 @@
+import { useCallback } from 'react';
+import { VoiceBar } from '../components/VoiceBar';
 import { saveSettings } from '../db/db';
 import { orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
 import { canSpeak } from '../engine/speech';
 import { useRecentAttempts, useSettings } from '../hooks/useAttempts';
+import { useVoice } from '../hooks/useVoice';
 
 const fmtPct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`);
 const fmtGap = (x: number | null) => (x === null ? '–' : `${x > 0 ? '+' : ''}${Math.round(x)} ms`);
@@ -21,7 +24,18 @@ export function Settings() {
   const sec = Math.min(3.0, Math.max(0.8, (settings.ghostMsPerPly ?? 1500) / 1000));
   const blindElo = Math.min(2400, Math.max(1320, Math.round((settings.blindElo ?? 1500) / 20) * 20));
   const blindColor = settings.blindColor ?? 'random';
+  const handsFree = settings.voiceHandsFree ?? false;
+  const voiceLang = settings.voiceLang ?? 'en-US';
+  const keepAwake = settings.keepAwake ?? true;
   const speechAvailable = canSpeak();
+
+  const onVoiceTestResult = useCallback(() => {}, []);
+  const voice = useVoice({
+    enabled: true,
+    handsFree: false,
+    lang: voiceLang,
+    onResult: onVoiceTestResult,
+  });
 
   return (
     <section className="flex flex-col gap-6">
@@ -286,6 +300,124 @@ export function Settings() {
               );
             })}
           </div>
+        </div>
+      </div>
+
+      <div
+        className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+        data-testid="settings-voice"
+      >
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Voice</h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Voice input for moves and commands. Speech recognition requires an internet connection.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-zinc-200">Hands-free listening</p>
+            <p className="text-xs text-zinc-400">
+              Automatically listen again on your turn instead of push-to-talk.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={handsFree}
+            aria-label="Hands-free listening"
+            data-testid="voice-hands-free-toggle"
+            onClick={() => void saveSettings({ voiceHandsFree: !handsFree })}
+            className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+              handsFree
+                ? 'border-sky-500 bg-sky-600 text-white'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+            }`}
+          >
+            <span>{handsFree ? 'On' : 'Off'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-sm text-zinc-300">Language</span>
+          <div className="grid grid-cols-2 gap-2">
+            {(['en-US', 'en-GB'] as const).map((lang) => {
+              const active = voiceLang === lang;
+              const label = lang === 'en-US' ? 'English (US)' : 'English (UK)';
+              return (
+                <button
+                  key={lang}
+                  type="button"
+                  data-testid={`voice-lang-${lang}`}
+                  aria-pressed={active}
+                  onClick={() => void saveSettings({ voiceLang: lang })}
+                  className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                    active
+                      ? 'border-sky-500 bg-sky-600 text-white'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-zinc-200">Keep the screen awake</p>
+            <p className="text-xs text-zinc-400">
+              Prevent screen sleep while a drill, Ghost-Ply task, or blindfold game is running.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={keepAwake}
+            aria-label="Keep the screen awake"
+            data-testid="keep-awake-toggle"
+            onClick={() => void saveSettings({ keepAwake: !keepAwake })}
+            className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
+              keepAwake
+                ? 'border-sky-500 bg-sky-600 text-white'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+            }`}
+          >
+            <span>{keepAwake ? 'On' : 'Off'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-zinc-200">Test microphone</p>
+              <p className="text-xs text-zinc-400">Listen once and show the recognized transcript.</p>
+            </div>
+            <button
+              type="button"
+              data-testid="settings-voice-test"
+              disabled={!voice.supported}
+              aria-pressed={voice.listening}
+              onClick={() => (voice.listening ? voice.stop() : voice.start())}
+              className={`min-h-12 shrink-0 rounded-xl border px-4 text-sm font-semibold transition-colors disabled:opacity-40 ${
+                voice.listening
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-200 hover:border-zinc-600 hover:text-white'
+              }`}
+            >
+              {voice.listening ? 'Stop test' : 'Test microphone'}
+            </button>
+          </div>
+          <VoiceBar
+            supported={voice.supported}
+            listening={voice.listening}
+            error={voice.error}
+            heard={voice.lastHeard}
+            showUnsupportedHint
+            onStart={voice.start}
+            onStop={voice.stop}
+          />
         </div>
       </div>
     </section>

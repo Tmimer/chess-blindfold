@@ -68,12 +68,65 @@ export function canSpeak(): boolean {
   );
 }
 
-export function speak(text: string): void {
+export function speak(text: string, lang?: string): void {
   if (!canSpeak()) return;
   try {
     window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    const u = new SpeechSynthesisUtterance(text);
+    if (lang) u.lang = lang;
+    window.speechSynthesis.speak(u);
   } catch {
     // Ignore speech synthesis errors in restricted browser environments.
   }
+}
+
+/**
+ * Speak text, then invoke onEnd when synthesis finishes or hits a safety timeout
+ * (headless browsers often lack TTS voices so onend never fires). Returns cancel().
+ */
+export function speakThen(text: string, onEnd: () => void, lang?: string): () => void {
+  let done = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    onEnd();
+  };
+  const cancel = () => {
+    done = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (canSpeak()) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancellation errors.
+      }
+    }
+  };
+
+  if (!canSpeak() || !text.trim()) {
+    timer = setTimeout(finish, 0);
+    return cancel;
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if (lang) u.lang = lang;
+    u.onend = finish;
+    u.onerror = finish;
+    const timeoutMs = Math.min(2500, Math.max(350, text.length * 55));
+    timer = setTimeout(finish, timeoutMs);
+    window.speechSynthesis.speak(u);
+  } catch {
+    timer = setTimeout(finish, 0);
+  }
+  return cancel;
 }

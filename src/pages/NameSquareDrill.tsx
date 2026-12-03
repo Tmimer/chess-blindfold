@@ -7,7 +7,9 @@ import type { InputMethod, Square } from '../db/schema';
 import { nameSquareDrill } from '../drills/nameSquare';
 import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
+import { parseSpokenSquare } from '../engine/voice';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
+import { useDrillVoice } from '../hooks/useDrillVoice';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 export interface NameSquareViewProps {
@@ -27,6 +29,11 @@ export function NameSquareView({
 }: NameSquareViewProps) {
   const session = useDrillSession(nameSquareDrill, options);
   const { phase, prompt, last } = session;
+  const voiceBar = useDrillVoice({
+    def: nameSquareDrill,
+    session,
+    parse: parseSpokenSquare,
+  });
 
   const entryRef = useRef<EntryState>(EMPTY_ENTRY);
   const [entry, setEntry] = useState<EntryState>(EMPTY_ENTRY);
@@ -70,7 +77,7 @@ export function NameSquareView({
       : undefined;
 
   return (
-    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} showSummary={showSummary}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} voiceBar={voiceBar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-2">
         {shown && (
           <PerspectiveFrame orientation={shown.orientation} boardMaxWidth="min(92vw, 50vh)">

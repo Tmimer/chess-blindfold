@@ -6,7 +6,9 @@ import type { SquareColor } from '../db/schema';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { colorParityDrill } from '../drills/colorParity';
+import { LIGHT_DARK, parseSpokenChoice } from '../engine/voice';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
+import { useDrillVoice } from '../hooks/useDrillVoice';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 export interface ColorParityViewProps {
@@ -26,6 +28,11 @@ export function ColorParityView({
 }: ColorParityViewProps) {
   const session = useDrillSession(colorParityDrill, options);
   const { phase, prompt, last } = session;
+  const voiceBar = useDrillVoice({
+    def: colorParityDrill,
+    session,
+    parse: (t) => parseSpokenChoice(t, LIGHT_DARK),
+  });
 
   const answer = (color: SquareColor) => (e: KeyboardEvent) =>
     session.answer(color, { timeStamp: e.timeStamp, inputMethod: 'keyboard' });
@@ -44,7 +51,7 @@ export function ColorParityView({
   const shown = showMiss ? last.prompt : prompt;
 
   return (
-    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} showSummary={showSummary}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} voiceBar={voiceBar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-6 py-6">
         <div
           className={`font-mono text-8xl font-bold tracking-tight md:text-9xl ${showMiss ? 'text-red-400' : ''}`}

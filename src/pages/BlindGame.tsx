@@ -2,9 +2,11 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
 import { ReconstructionPanel } from '../components/ReconstructionPanel';
+import { VoiceBar } from '../components/VoiceBar';
 import { finishSessionRecord, saveBlindGame, saveSettings, startSessionRecord } from '../db/db';
 import type { BlindGameRecord, Orientation, ReconstructionRecord, Square } from '../db/schema';
 import { blindGameFromRecord, canResumeBlindGame, recordFromBlindGame } from '../drills/blindGameRecord';
+import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import {
   applyEngineMove,
   applyUserMove,
@@ -22,10 +24,13 @@ import {
 } from '../engine/blindGame';
 import { STAGE_ORDER, suggestedStage } from '../engine/blindStats';
 import { boardMoveToUci, legalDests } from '../engine/chess';
-import { speak, spokenSan } from '../engine/speech';
+import { speakThen, spokenSan } from '../engine/speech';
 import { getEngine } from '../engine/stockfishWorker';
+import { parseSpokenChoice, YES_NO } from '../engine/voice';
 import { useBlindGames, useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
+import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
+import { useWakeLock } from '../hooks/useWakeLock';
 
 type PlayPhase = 'setup' | 'starting' | 'error' | 'playing' | 'gameover';
 type ColorChoice = 'white' | 'black' | 'random';
@@ -68,6 +73,25 @@ export function BlindGame() {
 
   const sessionIdRef = useRef('');
   const moveInputElRef = useRef<HTMLInputElement>(null);
+  const lastSpokenPlyRef = useRef(-1);
+
+  const handsFree = settings.voiceHandsFree ?? false;
+  const voiceLang = settings.voiceLang ?? 'en-US';
+  const [voiceTurn, setVoiceTurn] = useState<VoiceTurnState>(IDLE);
+  const voiceTurnRef = useRef<VoiceTurnState>(IDLE);
+  const setVoiceTurnState = useCallback((s: VoiceTurnState) => {
+    voiceTurnRef.current = s;
+    setVoiceTurn(s);
+  }, []);
+
+  const [voiceResignPending, setVoiceResignPending] = useState(false);
+  const voiceResignRef = useRef(false);
+  const setVoiceResignState = useCallback((v: boolean) => {
+    voiceResignRef.current = v;
+    setVoiceResignPending(v);
+  }, []);
+
+  useWakeLock(phase === 'playing');
 
   const suggested = useMemo(() => (recentGames ? suggestedStage(recentGames) : 'disks'), [recentGames]);
   const lastGameRecord = recentGames && recentGames.length > 0 ? recentGames[recentGames.length - 1] : undefined;
@@ -110,6 +134,9 @@ export function BlindGame() {
       setRevealed(false);
       setCopiedPgn(false);
       setEngineError(null);
+      lastSpokenPlyRef.current = g.moves.length;
+      setVoiceTurnState(IDLE);
+      setVoiceResignState(false);
       setPhase('starting');
 
       try {
@@ -176,9 +203,6 @@ export function BlindGame() {
         if (lastMove) {
           const engineSide = next.userColor === 'white' ? 'Black' : 'White';
           setAnnouncement(`${engineSide}: ${lastMove.san}`);
-          if (settings.ghostSpeak) {
-            speak(spokenSan(lastMove.san));
-          }
         }
         setGame(next);
         persistGame(next, reconstructions, illegalAttempts);
@@ -195,7 +219,7 @@ export function BlindGame() {
     return () => {
       cancelled = true;
     };
-  }, [phase, game, reconstructions, illegalAttempts, settings.ghostSpeak, persistGame]);
+  }, [phase, game, reconstructions, illegalAttempts, persistGame]);
 
   const checkpointDue = game && phase === 'playing' ? dueCheckpoint(game) : null;
   const userTurn = Boolean(game && phase === 'playing' && isUserTurn(game));
@@ -246,9 +270,181 @@ export function BlindGame() {
     const ended = resign(game);
     setGame(ended);
     setResignConfirm(false);
+    setVoiceResignState(false);
+    setVoiceTurnState(IDLE);
     persistGame(ended, reconstructions, illegalAttempts);
     setPhase('gameover');
   };
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const fenNowRef = useRef(fenNow);
+  fenNowRef.current = fenNow;
+  const userTurnRef = useRef(userTurn);
+  userTurnRef.current = userTurn;
+  const checkpointDueRef = useRef(checkpointDue);
+  checkpointDueRef.current = checkpointDue;
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+  const reconstructionsRef = useRef(reconstructions);
+  reconstructionsRef.current = reconstructions;
+  const illegalAttemptsRef = useRef(illegalAttempts);
+  illegalAttemptsRef.current = illegalAttempts;
+
+  const submitUserMoveRef = useRef(submitUserMove);
+  submitUserMoveRef.current = submitUserMove;
+
+  const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+
+  const onVoiceResult = useCallback(
+    (event: VoiceResultEvent) => {
+      const g = gameRef.current;
+      if (phaseRef.current !== 'playing' || !g || !isUserTurn(g) || checkpointDueRef.current !== null) return;
+
+      if (voiceResignRef.current) {
+        for (const alt of event.alternatives) {
+          const choice = parseSpokenChoice(alt, YES_NO);
+          if (choice === 'yes') {
+            const ended = resign(g);
+            setGame(ended);
+            setResignConfirm(false);
+            setVoiceResignState(false);
+            setVoiceTurnState(IDLE);
+            persistGame(ended, reconstructionsRef.current, illegalAttemptsRef.current);
+            setPhase('gameover');
+            return;
+          }
+          if (choice === 'no') {
+            setVoiceResignState(false);
+            setVoiceTurnState(IDLE);
+            return;
+          }
+        }
+        return;
+      }
+
+      const top = event.alternatives[0] ?? '';
+      if (/\b(repeat|say again)\b/i.test(top)) {
+        const lastEngine = [...g.moves].reverse().find((m) => m.by === 'engine');
+        const msg = lastEngine ? spokenSan(lastEngine.san) : 'No engine move yet';
+        voiceRef.current?.stop();
+        speakThen(
+          msg,
+          () => {
+            if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current) {
+              voiceRef.current?.start();
+            }
+          },
+          voiceLang,
+        );
+        return;
+      }
+
+      if (/\b(move list|movelist|last moves)\b/i.test(top)) {
+        const lastSix = g.moves
+          .slice(-6)
+          .map((m) => spokenSan(m.san))
+          .join(', ');
+        voiceRef.current?.stop();
+        speakThen(
+          lastSix || 'No moves yet',
+          () => {
+            if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current) {
+              voiceRef.current?.start();
+            }
+          },
+          voiceLang,
+        );
+        return;
+      }
+
+      if (/\bresign\b/i.test(top)) {
+        setVoiceResignState(true);
+        setVoiceTurnState(IDLE);
+        voiceRef.current?.stop();
+        speakThen(
+          'Resign? Say yes',
+          () => {
+            if (phaseRef.current === 'playing' && userTurnRef.current) {
+              voiceRef.current?.start();
+            }
+          },
+          voiceLang,
+        );
+        return;
+      }
+
+      const base = voiceTurnRef.current.phase === 'confirm' ? voiceTurnRef.current : { phase: 'listening' as const };
+      const next = voiceTurnReducer(base, { type: 'heard', fen: fenNowRef.current, alternatives: event.alternatives });
+      setVoiceTurnState(next);
+
+      if (next.phase === 'accepted') {
+        if (!handsFreeRef.current) voiceRef.current?.stop();
+        submitUserMoveRef.current(next.move.san);
+        setVoiceTurnState(IDLE);
+      } else if (next.phase === 'confirm') {
+        const q = confirmPrompt(next.options);
+        voiceRef.current?.stop();
+        speakThen(
+          q,
+          () => {
+            if (phaseRef.current === 'playing' && userTurnRef.current) {
+              voiceRef.current?.start();
+            }
+          },
+          voiceLang,
+        );
+      }
+    },
+    [persistGame, setVoiceResignState, setVoiceTurnState, voiceLang],
+  );
+
+  const voice = useVoice({
+    enabled: phase === 'playing' && userTurn && checkpointDue === null,
+    handsFree,
+    lang: voiceLang,
+    onResult: onVoiceResult,
+  });
+  voiceRef.current = voice;
+
+  useEffect(() => {
+    setVoiceTurnState(IDLE);
+    setVoiceResignState(false);
+  }, [fenNow, phase, setVoiceTurnState, setVoiceResignState]);
+
+  useEffect(() => {
+    if (!game) {
+      lastSpokenPlyRef.current = -1;
+      return;
+    }
+    const plyCount = game.moves.length;
+    const lastMove = plyCount > 0 ? game.moves[plyCount - 1]! : null;
+    const canListen = phase === 'playing' && userTurn && checkpointDue === null && handsFree;
+
+    if ((phase === 'playing' || phase === 'gameover') && lastMove?.by === 'engine' && plyCount > lastSpokenPlyRef.current) {
+      lastSpokenPlyRef.current = plyCount;
+      if (settings.ghostSpeak) {
+        voiceRef.current?.stop();
+        return speakThen(
+          spokenSan(lastMove.san),
+          () => {
+            if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current && checkpointDueRef.current === null) {
+              voiceRef.current?.start();
+            }
+          },
+          voiceLang,
+        );
+      }
+    }
+
+    if (canListen) {
+      voiceRef.current?.start();
+    } else if (handsFree) {
+      voiceRef.current?.stop();
+    }
+  }, [phase, game, userTurn, checkpointDue, handsFree, settings.ghostSpeak, voiceLang]);
 
   if (phase === 'setup') {
     return (
@@ -492,6 +688,30 @@ export function BlindGame() {
               {illegalMsg}
             </p>
           )}
+          <VoiceBar
+            supported={voice.supported}
+            listening={voice.listening}
+            error={voice.error}
+            heard={voice.lastHeard}
+            confirm={
+              voiceResignPending
+                ? 'Resign? Say yes'
+                : voiceTurn.phase === 'confirm'
+                  ? confirmPrompt(voiceTurn.options)
+                  : null
+            }
+            hint={voiceTurn.phase === 'rejected' ? "Didn't catch a legal move" : null}
+            enabled={userTurn}
+            onStart={() => {
+              setVoiceResignState(false);
+              setVoiceTurnState({ phase: 'listening' });
+              voice.start();
+            }}
+            onStop={() => {
+              setVoiceTurnState(IDLE);
+              voice.stop();
+            }}
+          />
         </div>
       )}
 

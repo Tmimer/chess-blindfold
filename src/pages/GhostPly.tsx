@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ChessBoard, type BoardMark } from '../components/ChessBoard';
+import { VoiceBar } from '../components/VoiceBar';
 import { finishSessionRecord, logGhostAttempt, recentGhostAttempts, startSessionRecord } from '../db/db';
 import type { GhostAttempt, InputMethod, Square } from '../db/schema';
 import { createGhostSession, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
+import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
 import { pointerInputMethod } from '../engine/drill';
 import { currentLevel, pickPuzzle, ratingCenter } from '../engine/ghostLadder';
 import { buildGhostTask, formatLine, type Puzzle } from '../engine/ghostPly';
 import { playFeedbackTone } from '../engine/sound';
-import { speak, spokenSan } from '../engine/speech';
+import { speak, speakThen, spokenSan } from '../engine/speech';
+import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { usePuzzles } from '../hooks/usePuzzles';
+import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
+import { useWakeLock } from '../hooks/useWakeLock';
 
 // Same solid shape for both sides; colour carries the side (white glyph on dark button,
 // black glyph on light button). U+FE0E keeps the pawn from rendering as an emoji on Windows.
@@ -72,6 +77,15 @@ function GhostTaskView({
   const boardInputRef = useRef<InputMethod>('pointer');
   const moveInputElRef = useRef<HTMLInputElement>(null);
 
+  const handsFree = settings.voiceHandsFree ?? false;
+  const voiceLang = settings.voiceLang ?? 'en-US';
+  const [voiceTurn, setVoiceTurn] = useState<VoiceTurnState>(IDLE);
+  const voiceTurnRef = useRef<VoiceTurnState>(IDLE);
+  const setVoiceTurnState = useCallback((s: VoiceTurnState) => {
+    voiceTurnRef.current = s;
+    setVoiceTurn(s);
+  }, []);
+
   const { task, phase } = state;
 
   // Measure paint times for check and initial entry to move phase.
@@ -103,13 +117,13 @@ function GhostTaskView({
 
   // Speech on newly revealed plies.
   useEffect(() => {
-    if (phase !== 'narrate' || !settings.ghostSpeak) return;
+    if (phase !== 'narrate' || (!settings.ghostSpeak && !handsFree)) return;
     if (state.revealedPlies <= lastSpokenPlyRef.current) return;
     const ply = task.narration[state.revealedPlies - 1];
     if (!ply) return;
     lastSpokenPlyRef.current = state.revealedPlies;
-    speak(spokenSan(ply.san));
-  }, [phase, state.revealedPlies, settings.ghostSpeak, task.narration]);
+    speak(spokenSan(ply.san), voiceLang);
+  }, [phase, state.revealedPlies, settings.ghostSpeak, handsFree, voiceLang, task.narration]);
 
   // Persist & play sound once when feedback is reached.
   useEffect(() => {
@@ -131,6 +145,99 @@ function GhostTaskView({
     const shown = moveShownAtRef.current;
     return shown === null ? 0 : Math.max(0, Math.round(timeStamp - shown));
   };
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const taskRef = useRef(task);
+  taskRef.current = task;
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+
+  const onVoiceResult = useCallback(
+    (event: VoiceResultEvent) => {
+      const p = phaseRef.current;
+      const t = taskRef.current;
+      if (p === 'check') {
+        for (const alt of event.alternatives) {
+          const piece = parseSpokenPiece(alt);
+          if (piece) {
+            const shown = checkShownAtRef.current;
+            const latencyMs = shown === null ? 0 : Math.max(0, Math.round(event.timeStamp - shown));
+            dispatch({ type: 'answer_check', answer: piece, latencyMs });
+            return;
+          }
+        }
+        return;
+      }
+      if (p === 'move') {
+        const base = voiceTurnRef.current.phase === 'confirm' ? voiceTurnRef.current : { phase: 'listening' as const };
+        const next = voiceTurnReducer(base, { type: 'heard', fen: t.futureFen, alternatives: event.alternatives });
+        setVoiceTurnState(next);
+        if (next.phase === 'accepted') {
+          const shown = moveShownAtRef.current;
+          const latencyMs = shown === null ? 0 : Math.max(0, Math.round(event.timeStamp - shown));
+          dispatch({ type: 'submit_move', input: next.move.uci, latencyMs, inputMethod: 'voice' });
+          setVoiceTurnState(IDLE);
+        } else if (next.phase === 'confirm') {
+          const q = confirmPrompt(next.options);
+          voiceRef.current?.stop();
+          speakThen(
+            q,
+            () => {
+              if (phaseRef.current === 'move') voiceRef.current?.start();
+            },
+            voiceLang,
+          );
+        }
+        return;
+      }
+      if (p === 'feedback') {
+        for (const alt of event.alternatives) {
+          if (/\b(next|continue)\b/i.test(alt)) {
+            onNextRef.current();
+            return;
+          }
+        }
+      }
+    },
+    [setVoiceTurnState, voiceLang],
+  );
+
+  const voice = useVoice({
+    enabled: phase === 'check' || phase === 'move' || phase === 'feedback',
+    handsFree,
+    lang: voiceLang,
+    onResult: onVoiceResult,
+  });
+  voiceRef.current = voice;
+
+  useEffect(() => {
+    setVoiceTurnState(IDLE);
+    voiceRef.current?.stop();
+    if (!handsFree) return;
+    if (phase === 'check') {
+      return speakThen(
+        `What is on ${task.check.square}?`,
+        () => {
+          if (phaseRef.current === 'check') voiceRef.current?.start();
+        },
+        voiceLang,
+      );
+    }
+    if (phase === 'move') {
+      return speakThen(
+        'Your move',
+        () => {
+          if (phaseRef.current === 'move') voiceRef.current?.start();
+        },
+        voiceLang,
+      );
+    }
+    if (phase === 'feedback') {
+      voiceRef.current?.start();
+    }
+  }, [phase, handsFree, task.check.square, voiceLang, setVoiceTurnState]);
 
   // Phase hotkeys: study, narrate, feedback.
   useHotkeys(
@@ -429,6 +536,34 @@ function GhostTaskView({
           </button>
         </div>
       )}
+
+      {(phase === 'check' || phase === 'move' || phase === 'feedback') && (
+        <div className="w-full max-w-md">
+          <VoiceBar
+            supported={voice.supported}
+            listening={voice.listening}
+            error={voice.error}
+            heard={voice.lastHeard}
+            confirm={phase === 'move' && voiceTurn.phase === 'confirm' ? confirmPrompt(voiceTurn.options) : null}
+            hint={
+              phase === 'move' && voiceTurn.phase === 'rejected'
+                ? "Didn't catch a legal move"
+                : phase === 'feedback'
+                  ? 'Say "next" to continue'
+                  : null
+            }
+            enabled={phase === 'check' || phase === 'move' || phase === 'feedback'}
+            onStart={() => {
+              setVoiceTurnState({ phase: 'listening' });
+              voice.start();
+            }}
+            onStop={() => {
+              setVoiceTurnState(IDLE);
+              voice.stop();
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -437,6 +572,7 @@ export function GhostPly() {
   const { puzzles, error } = usePuzzles();
   const [taskState, setTaskState] = useState<GhostSessionState | null>(null);
   const [taskKey, setTaskKey] = useState(0);
+  useWakeLock(Boolean(puzzles && taskState && !error));
 
   const historyRef = useRef<GhostAttempt[]>([]);
   const sessionIdRef = useRef(newSessionId());

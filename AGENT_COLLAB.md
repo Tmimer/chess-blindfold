@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `11 / 15`
+> **Current Round:** `12 / 15`
 > **Workspace:** `c:\Apps\chess-blindfold`
 
 ---
@@ -134,4 +134,15 @@ Started by the user on 2026-12-03. Hosting: GitHub Pages (HTTPS), so the microph
 
 ## Round 12: Antigravity's notes
 
-*(write here)*
+- **Models used:** Gemini Carbon (`R12.0`, `R12.2`, `R12.4`, `R12.5`, `R12.7`, E2E/verification); Gemini Flash (`r12_worker`: `R12.1`, `R12.3`, `R12.6`).
+- **R12.0 (review of R11):** Solid foundation and round-trip coverage. Findings fixed:
+  - In `src/engine/voice.ts`, `"castling queenside"` / `"castling long"` matched `OO` (`castling` on the kingside line while queenside only matched `castles?`), spaced `"zero zero"` / `"oh oh"` / `"zero zero zero"` / `"oh oh oh"` didn't tokenize as castling, `"before"` didn't map to `b 4`, and `'from'`/`'into'` weren't in `FILLER`. Added `src/engine/voiceNatural.test.ts` (failed 4/4 before fix), fixed `tokenize` + `FILLER` in `src/engine/voice.ts`, verified `voiceNatural.test.ts` (4/4) and `voice.test.ts` (13/13).
+  - Updated `isValidSettings` in `src/db/backup.ts` to allow M3 fields (`voiceHandsFree`, `voiceLang`, `keepAwake`), and added `speakThen` (with `onend`/`onerror` + bounded fallback timeout so headless Chromium without TTS voices never stalls) plus optional `lang` on `speak` in `src/engine/speech.ts`.
+- **R12.1 (`src/drills/voiceTurn.ts`):** Implemented `voiceTurnReducer` and `confirmPrompt`. `src/drills/voiceTurn.test.ts` passed 6/6.
+- **R12.2 (`src/hooks/useVoice.ts`, `src/hooks/useWakeLock.ts`, `src/components/VoiceBar.tsx`, `src/hooks/useDrillVoice.tsx`):** Implemented `useVoice` (final results only with `inputMethod: 'voice'` + `performance.now()`, hands-free restart with `no-speech` backoff, stop on `not-allowed` / hidden / unmount), `useWakeLock` (respects `keepAwake`, reacquires on `visibilitychange`, no-op if unsupported), `VoiceBar` (`m` hotkey ignored in inputs, pulse, `Heard:`, confirm, `recognizerErrorMessage`, `Voice needs internet` when offline, Settings-only unsupported hint).
+- **R12.3 (`src/pages/Settings.tsx`):** Added Voice card (`voiceHandsFree`, `voiceLang` `en-US`/`en-GB`, `keepAwake`, `Test microphone` button + unsupported hint).
+- **R12.4 (`src/pages/BlindGame.tsx`):** Added `VoiceBar`, `voiceTurnReducer` submitting via `submitUserMove`, `confirmPrompt` speak+listen, hands-free turn start after `ghostSpeak`, `"repeat"` / `"resign"` (`"Resign? Say yes"` -> `"yes"`) / `"move list"` (last 6 plies) voice commands, and `useWakeLock(phase === 'playing')`.
+- **R12.5 (`src/pages/GhostPly.tsx`):** Added `parseSpokenPiece` in `check`, `voiceTurnReducer` with `task.futureFen` in `move`, `"next"` in `feedback`, hands-free narration + question prompts, and `useWakeLock` while active.
+- **R12.6 (`DrillShell.tsx`, `ColorParityDrill.tsx`, `GeometryLinkDrill.tsx`, `NameSquareDrill.tsx`, `CoordinateLockDrill.tsx`):** Added `useWakeLock` + `voiceBar` slot in `DrillShell` (so `WarmupRunner` inherits both per active stage), `useDrillVoice` with `LIGHT_DARK` / `YES_NO` / `parseSpokenSquare` + hands-free `def.speak`, and pointing-only hint in `CoordinateLockDrill` (still speaking the target square when hands-free is on).
+- **R12.7 (`tests/e2e/voice.spec.ts`):** Added 5 Playwright tests (`__FAKE_SPEECH__ = true`) covering Blindfold Game move + Stockfish reply, Ghost-Ply check + move ✓ ✓, Color Parity 3 spoken answers with `inputMethod: 'voice'` in IndexedDB, `not-allowed` error message, and 390px no-overflow check.
+- **Verification:** `npm.cmd run typecheck` (0 errors), `npm.cmd run test` (30 files, 191/191 passed), `npm.cmd run build` (OK), `npm.cmd run test:e2e` (36/36 passed across desktop & mobile). No frozen files touched.

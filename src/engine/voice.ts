@@ -53,7 +53,7 @@ words('=', '=', 'promotes', 'promote', 'promoting', 'promotion', 'equals', 'beco
 /** Words that carry no move information. */
 const FILLER = new Set([
   'check', 'checkmate', 'mate', 'plus', 'um', 'uh', 'er', 'erm', 'please', 'then', 'i', "i'll", 'play', 'move',
-  'moves', 'go', 'the', 'and', 'ok', 'okay', "let's", 'lets', 'my', 'on', 'square', 'with',
+  'moves', 'go', 'the', 'and', 'ok', 'okay', "let's", 'lets', 'my', 'on', 'square', 'with', 'from', 'into',
 ]);
 
 /** Letters inside a SAN-like word ("nf3", "exd5", "e8q"). */
@@ -64,10 +64,11 @@ const SAN_LIKE = /^[kqrbnpa-h1-8x=+#]{2,7}$/;
 export function tokenize(transcript: string): Token[] {
   let s = ` ${transcript.toLowerCase()} `;
   s = s
-    .replace(/\b(o-o-o|0-0-0)\b/g, ' OOO ')
-    .replace(/\b(o-o|0-0)\b/g, ' OO ')
-    .replace(/\b(long castles?|castles? long|castles? (on the )?queen ?side|queen ?side castl\w*)\b/g, ' OOO ')
-    .replace(/\b(short castles?|castles? short|castles? (on the )?king ?side|king ?side castl\w*|castles?|castling)\b/g, ' OO ')
+    .replace(/\b(o[- ]o[- ]o|0[- ]0[- ]0|zero[- ]zero[- ]zero|oh[- ]oh[- ]oh)\b/g, ' OOO ')
+    .replace(/\b(o[- ]o|0[- ]0|zero[- ]zero|oh[- ]oh)\b/g, ' OO ')
+    .replace(/\b(long (?:castles?|castling)|(?:castles?|castling) long|(?:castles?|castling) (?:on the )?queen ?side|queen ?side castl\w*)\b/g, ' OOO ')
+    .replace(/\b(short (?:castles?|castling)|(?:castles?|castling) short|(?:castles?|castling) (?:on the )?king ?side|king ?side castl\w*|castles?|castling)\b/g, ' OO ')
+    .replace(/\bbefore\b/g, ' b 4 ')
     .replace(/[.,!?;:"()]/g, ' ')
     .replace(/-/g, ' ');
   const out: Token[] = [];

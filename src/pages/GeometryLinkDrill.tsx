@@ -5,7 +5,9 @@ import { PIECE_GLYPH, SquareGrid, type SquareMark } from '../components/SquareGr
 import type { Square } from '../db/schema';
 import { createGeometryDrill, type GeometryAnswer, type GeometryMode } from '../drills/geometryLink';
 import { raysFrom } from '../engine/geometry';
+import { YES_NO, parseSpokenChoice } from '../engine/voice';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
+import { useDrillVoice } from '../hooks/useDrillVoice';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 const MODES: readonly { id: GeometryMode; label: string }[] = [
@@ -36,6 +38,11 @@ export function GeometryLinkView({
   const def = useMemo(() => createGeometryDrill(mode), [mode]);
   const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
+  const voiceBar = useDrillVoice({
+    def,
+    session,
+    parse: (t) => parseSpokenChoice(t, YES_NO),
+  });
 
   const answer = (val: GeometryAnswer) => (e: KeyboardEvent) =>
     session.answer(val, { timeStamp: e.timeStamp, inputMethod: 'keyboard' });
@@ -90,7 +97,7 @@ export function GeometryLinkView({
   );
 
   return (
-    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={effectiveToolbar} showSummary={showSummary}>
+    <DrillShell title={title} subtitle={subtitle} session={session} toolbar={effectiveToolbar} voiceBar={voiceBar} showSummary={showSummary}>
       <div className="flex flex-col items-center gap-6 py-4">
         {shown && (
           <div className="flex flex-col items-center gap-1 text-center">
