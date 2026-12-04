@@ -152,6 +152,8 @@ export interface ReplaySession {
   title: string;
   /** Plies played through. */
   pliesPlayed: number;
+  /** Board peeks during playback (R14; optional, not indexed, so no Dexie version change). */
+  peeks?: number;
   audits: {
     /** 0-based ply index after which the audit happened. */
     ply: number;

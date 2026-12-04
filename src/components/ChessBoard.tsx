@@ -15,7 +15,7 @@ import { sideToMove } from '../engine/chess';
 /** How much of the position is drawn. Pillar 3 fades from normal to empty. */
 export type Visibility = 'normal' | 'disks' | 'pawns' | 'empty';
 
-export type BoardMark = 'selected' | 'correct' | 'wrong' | 'target';
+export type BoardMark = 'selected' | 'correct' | 'wrong' | 'target' | 'zone';
 
 export interface ChessBoardProps {
   fen: string;

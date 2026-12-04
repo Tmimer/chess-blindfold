@@ -16,7 +16,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Other libraries:** chess.js (for M2/M3), lucide-react, and vitest + fake-indexeddb for tests.
 - **M1 board:** a custom SVG `SquareGrid`. No chessground in M1. It comes in M2, when pieces appear (licence GPL-3.0, fine for personal use).
 - **PWA:** `vite-plugin-pwa` arrives in Round 4.
-- **Hosting:** none yet. M1 is used on desktop. Phone use needs HTTPS hosting, which will be decided before M3.
+- **Hosting:** GitHub Pages (HTTPS), https://tmimer.github.io/chess-blindfold/, decided before M3.
 
 ## Architecture rules (keep these; M2/M3 depend on them)
 1. **Drills are pure.** A `DrillDefinition<Prompt, Answer>` (`src/engine/drill.ts`) makes prompts and grades answers. It has no DOM, timers or storage.
@@ -100,7 +100,9 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
    - Reconstruction checkpoints at moves 12/22/32, graded per square.
    - chessground arrives here.
 
-## Milestone 3 (proposed; plan in `AGENT_ROADMAP.md`)
-- **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock.
+## Milestone 3 (done 2026-12-04)
+- **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock. Push-to-talk and hands-free in every drill, Ghost-Ply, games and Replay.
 - **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.
-- **New pillars:** Pillar 1 (Ray-Casting) and Pillar 4 (PGN/repertoire audio replay).
+- **Pillar 1, Ray-Casting `/drill/ray`:** a sparse position as a piece list (no board), then one spatial question (defended, attacks, attacker count, hanging, can check, pinned) with an exact answer; missed types come up more often; graduation gate ≥ 90% and median < 6 s.
+- **Pillar 4, Replay `/replay`:** a PGN library (bundled classics, upload or paste), audio playback at a set pace with no board, a quadrant audit every N moves, and candidate-move prompts graded by Stockfish (best / good / inaccuracy / mistake).
+- **Performance:** routes load on demand; the main bundle is 391 kB (126 kB gzip), and every chunk is precached for offline use.

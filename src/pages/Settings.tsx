@@ -247,6 +247,55 @@ export function Settings() {
 
       <div
         className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+        data-testid="settings-replay"
+      >
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Replay</h2>
+          <p className="mt-1 text-sm text-zinc-400">Pace of replayed games and how often you rebuild a quadrant.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <label htmlFor="replay-pace-slider" className="text-zinc-300">
+              Seconds per move
+            </label>
+            <span className="font-semibold tabular-nums text-white" data-testid="replay-pace-value">
+              {(settings.replaySecondsPerMove ?? 3).toFixed(1)}s
+            </span>
+          </div>
+          <input
+            id="replay-pace-slider"
+            type="range"
+            min={1}
+            max={10}
+            step={0.5}
+            value={Math.min(10, Math.max(1, settings.replaySecondsPerMove ?? 3))}
+            data-testid="replay-pace-slider"
+            onChange={(e) => void saveSettings({ replaySecondsPerMove: Number(e.target.value) })}
+            className="h-2 w-full cursor-pointer accent-sky-500"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <label htmlFor="replay-audit-select" className="text-zinc-300">
+            Audit every
+          </label>
+          <select
+            id="replay-audit-select"
+            data-testid="replay-audit-select"
+            value={settings.replayAuditEvery ?? 5}
+            onChange={(e) => void saveSettings({ replayAuditEvery: Number(e.target.value) })}
+            className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2"
+          >
+            {[0, 3, 5, 8, 10].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? 'Never' : `${n} moves`}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div
+        className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
         data-testid="settings-blind"
       >
         <div>

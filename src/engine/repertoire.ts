@@ -1,8 +1,9 @@
 // Pillar 4 - repertoire / master-game audio replay, pure parts.
-// TODO(R14, Antigravity): implement every function. Spec: repertoire.test.ts.
 
+import { Chess } from 'chess.js';
 import type { Square } from '../db/schema';
-import type { Placement, ReconstructionGrade } from './reconstruct';
+import { START_FEN } from './blindGame';
+import { gradeReconstruction, placementFromFen, placementToFen, type Placement, type ReconstructionGrade } from './reconstruct';
 
 export interface ReplayMove {
   uci: string;
@@ -18,16 +19,79 @@ export interface ParsedGame {
   moves: ReplayMove[];
 }
 
+const TAG_RE = /^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]$/;
+const RESULT_RE = /^(1-0|0-1|1\/2-1\/2|\*)$/;
+
+/** Remove {comments}, ;line comments, $NAGs and (nested) variations from PGN movetext. */
+export function stripMovetext(text: string): string {
+  let s = text.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ').replace(/\$\d+/g, ' ');
+  // Peel innermost variations until none are left; an unbalanced "(" drops the rest.
+  for (let prev = ''; prev !== s; ) {
+    prev = s;
+    s = s.replace(/\([^()]*\)/g, ' ');
+  }
+  return s.replace(/[()]/g, ' ');
+}
+
+function playMovetext(startFen: string, movetext: string): ReplayMove[] | null {
+  let chess: Chess;
+  try {
+    chess = new Chess(startFen);
+  } catch {
+    return null;
+  }
+  const tokens = stripMovetext(movetext)
+    .replace(/\d+\.(\.\.)?/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const moves: ReplayMove[] = [];
+  for (const raw of tokens) {
+    if (RESULT_RE.test(raw)) break;
+    const san = raw.replace(/[!?]+$/, '').replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+    if (!san) continue;
+    try {
+      const m = chess.move(san);
+      moves.push({ uci: `${m.from}${m.to}${m.promotion ?? ''}`, san: m.san });
+    } catch {
+      return null;
+    }
+  }
+  return moves;
+}
+
 /**
  * Parse a PGN file that may hold several games.
- * - Games are separated by a blank line before the next "[Event" (or any first tag) block.
- * - Strip {comments}, ;line comments, $NAGs and (variations, nested) before handing the
- *   movetext to chess.js `loadPgn`; keep only the main line.
- * - A game that fails to parse is skipped (do not throw); the result lists only good games.
+ * - A new game starts at a tag line that follows movetext.
+ * - Comments, NAGs and (nested) variations are stripped; only the main line is kept.
+ * - A game that fails to parse, or has no moves, is skipped (never throws).
  */
 export function parsePgnGames(text: string): ParsedGame[] {
-  void text;
-  throw new Error('TODO(R14): parsePgnGames');
+  const raw: { tags: string[]; moves: string[] }[] = [];
+  let cur: { tags: string[]; moves: string[] } | null = null;
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    const t = line.trim();
+    if (!t) continue;
+    if (t.startsWith('[') && TAG_RE.test(t)) {
+      if (!cur || cur.moves.length > 0) raw.push((cur = { tags: [], moves: [] }));
+      cur.tags.push(t);
+    } else {
+      if (!cur) raw.push((cur = { tags: [], moves: [] }));
+      cur.moves.push(line);
+    }
+  }
+
+  const games: ParsedGame[] = [];
+  for (const g of raw) {
+    const headers: Record<string, string> = {};
+    for (const t of g.tags) {
+      const m = TAG_RE.exec(t);
+      if (m) headers[m[1]!] = m[2]!.replace(/\\(.)/g, '$1');
+    }
+    const startFen = headers.FEN?.trim() || START_FEN;
+    const moves = playMovetext(startFen, g.moves.join('\n'));
+    if (moves && moves.length > 0) games.push({ headers, startFen, moves });
+  }
+  return games;
 }
 
 /**
@@ -36,12 +100,16 @@ export function parsePgnGames(text: string): ParsedGame[] {
  * the final move). everyMoves <= 0 -> [].
  */
 export function auditSchedule(totalPlies: number, everyMoves: number): number[] {
-  void totalPlies;
-  void everyMoves;
-  throw new Error('TODO(R14): auditSchedule');
+  if (!(everyMoves > 0)) return [];
+  const step = Math.round(everyMoves * 2);
+  const out: number[] = [];
+  for (let p = step - 1; p < totalPlies - 1; p += step) out.push(p);
+  return out;
 }
 
 export type Quadrant = 'white_queenside' | 'white_kingside' | 'black_queenside' | 'black_kingside';
+
+export const QUADRANTS: readonly Quadrant[] = ['white_queenside', 'white_kingside', 'black_queenside', 'black_kingside'];
 
 export const QUADRANT_LABELS: Record<Quadrant, string> = {
   white_queenside: "White's queenside (a–d, ranks 1–4)",
@@ -52,8 +120,17 @@ export const QUADRANT_LABELS: Record<Quadrant, string> = {
 
 /** The 16 squares of a quadrant, in a1..h8 order. */
 export function quadrantSquares(q: Quadrant): Square[] {
-  void q;
-  throw new Error('TODO(R14): quadrantSquares');
+  const files = q.endsWith('queenside') ? 'abcd' : 'efgh';
+  const ranks = q.startsWith('white') ? [1, 2, 3, 4] : [5, 6, 7, 8];
+  return ranks.flatMap((r) => [...files].map((f) => `${f}${r}` as Square));
+}
+
+function restrict(p: Placement, squares: Set<Square>): Placement {
+  const out: Placement = {};
+  for (const [sq, piece] of Object.entries(p) as [Square, Placement[Square]][]) {
+    if (piece && squares.has(sq)) out[sq] = piece;
+  }
+  return out;
 }
 
 /**
@@ -61,10 +138,25 @@ export function quadrantSquares(q: Quadrant): Square[] {
  * count, and placed pieces outside it are ignored. Same result shape and pairing rules.
  */
 export function gradeQuadrant(actualFen: string, placed: Placement, q: Quadrant): ReconstructionGrade {
-  void actualFen;
-  void placed;
-  void q;
-  throw new Error('TODO(R14): gradeQuadrant');
+  const squares = new Set(quadrantSquares(q));
+  const actual = restrict(placementFromFen(actualFen), squares);
+  return gradeReconstruction(placementToFen(actual), restrict(placed, squares));
+}
+
+/** The quadrant with the most pieces; ties go to the followed side's quadrants, then queenside first. */
+export function busiestQuadrant(fen: string, follow: 'w' | 'b'): Quadrant {
+  const placed = placementFromFen(fen);
+  const own = (q: Quadrant) => (q.startsWith('white') ? 'w' : 'b') === follow;
+  let best: Quadrant = follow === 'w' ? 'white_queenside' : 'black_queenside';
+  let bestN = -1;
+  for (const q of [...QUADRANTS].sort((a, b) => Number(own(b)) - Number(own(a)))) {
+    const n = quadrantSquares(q).filter((s) => placed[s]).length;
+    if (n > bestN) {
+      best = q;
+      bestN = n;
+    }
+  }
+  return best;
 }
 
 /** Stockfish score from the mover's point of view, as used by candidate grading. */
@@ -76,8 +168,14 @@ export interface EngineScore {
 
 /** Mate scores become huge centipawn values: sign(m) * (100000 - |m| * 100). cp passes through; neither -> 0. */
 export function scoreToCp(s: EngineScore): number {
-  void s;
-  throw new Error('TODO(R14): scoreToCp');
+  if (s.mate !== undefined) return Math.sign(s.mate) * (100000 - Math.abs(s.mate) * 100);
+  return s.cp ?? 0;
+}
+
+/** Negate a score (the opponent's point of view after a move). */
+export function negateScore(s: EngineScore): EngineScore {
+  if (s.mate !== undefined) return { mate: -s.mate };
+  return { cp: -(s.cp ?? 0) };
 }
 
 export type CandidateGrade = 'best' | 'good' | 'inaccuracy' | 'mistake';
@@ -87,7 +185,7 @@ export type CandidateGrade = 'best' | 'good' | 'inaccuracy' | 'mistake';
  * the mover's point of view (clamped at 0). <= 30 best, <= 80 good, <= 200 inaccuracy, else mistake.
  */
 export function gradeCandidate(best: EngineScore, played: EngineScore): { loss: number; grade: CandidateGrade } {
-  void best;
-  void played;
-  throw new Error('TODO(R14): gradeCandidate');
+  const loss = Math.max(0, scoreToCp(best) - scoreToCp(played));
+  const grade: CandidateGrade = loss <= 30 ? 'best' : loss <= 80 ? 'good' : loss <= 200 ? 'inaccuracy' : 'mistake';
+  return { loss, grade };
 }

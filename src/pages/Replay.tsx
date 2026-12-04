@@ -1,0 +1,629 @@
+// Pillar 4: Repertoire Replay. Listen to a game move by move with no board, rebuild the
+// busiest quadrant at intervals, and predict the followed side's move before it is revealed.
+
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Eye, Headphones, Pause, Play, Repeat, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChessBoard } from '../components/ChessBoard';
+import { ReconstructionPanel } from '../components/ReconstructionPanel';
+import { VoiceBar } from '../components/VoiceBar';
+import { deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySession, startSessionRecord } from '../db/db';
+import type { PgnLibraryEntry, ReplaySession, Square } from '../db/schema';
+import { moveListText, pendingStop, replayPlan, type Side } from '../drills/replay';
+import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
+import { gradeCandidateMove, type CandidateResult } from '../engine/candidate';
+import { boardMoveToUci, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
+import { QUADRANT_LABELS, busiestQuadrant, parsePgnGames, type ParsedGame } from '../engine/repertoire';
+import { speak, speakThen, spokenSan } from '../engine/speech';
+import { getEngine } from '../engine/stockfishWorker';
+import { useSettings } from '../hooks/useAttempts';
+import { useHotkeys } from '../hooks/useHotkeys';
+import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
+import { useWakeLock } from '../hooks/useWakeLock';
+
+const BUILTIN_ID = 'builtin-classics';
+const PEEK_MS = 2000;
+
+const newId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+let seeding: Promise<void> | null = null;
+/** Put the bundled classics into the library once (idempotent). */
+function seedClassics(): Promise<void> {
+  seeding ??= (async () => {
+    const existing = await listPgns();
+    if (existing.some((e) => e.id === BUILTIN_ID)) return;
+    const res = await fetch(`${import.meta.env.BASE_URL}pgn/classics.pgn`);
+    if (!res.ok) throw new Error(`classics.pgn: ${res.status}`);
+    await savePgn({ id: BUILTIN_ID, name: 'Classic games', pgn: await res.text(), addedAt: 0, builtIn: true });
+  })().catch((e) => {
+    seeding = null;
+    console.error('seed classics failed', e);
+  });
+  return seeding;
+}
+
+interface ActiveReplay {
+  entry: PgnLibraryEntry;
+  gameIndex: number;
+  game: ParsedGame;
+  follow: Side;
+}
+
+const gameTitle = (g: ParsedGame) => `${g.headers.White ?? '?'} – ${g.headers.Black ?? '?'}`;
+
+export function Replay() {
+  const [active, setActive] = useState<ActiveReplay | null>(null);
+  if (active) return <ReplayRun key={`${active.entry.id}:${active.gameIndex}:${active.follow}`} {...active} onExit={() => setActive(null)} />;
+  return <ReplayLibrary onStart={setActive} />;
+}
+
+// ---------------------------------------------------------------- library
+
+function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
+  const entries = useLiveQuery(() => listPgns(), []);
+  const [paste, setPaste] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void seedClassics();
+  }, []);
+
+  const parsed = useMemo(
+    () => (entries ?? []).map((entry) => ({ entry, games: parsePgnGames(entry.pgn) })),
+    [entries],
+  );
+
+  const addPgn = async (name: string, pgn: string) => {
+    const games = parsePgnGames(pgn);
+    if (games.length === 0) {
+      setMessage(`No playable games found in ${name}.`);
+      return;
+    }
+    await savePgn({ id: newId(), name, pgn, addedAt: Date.now() });
+    setMessage(`Added ${games.length} game${games.length === 1 ? '' : 's'} from ${name}.`);
+  };
+
+  return (
+    <section className="flex flex-col gap-4">
+      <header>
+        <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <Headphones className="h-6 w-6" /> Replay
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Listen to a game with no board. Rebuild a quadrant now and then, and guess the next move.
+        </p>
+      </header>
+
+      {entries === undefined ? (
+        <p className="text-zinc-400">Loading library…</p>
+      ) : (
+        <div className="flex flex-col gap-3" data-testid="replay-library">
+          {parsed.map(({ entry, games }) => (
+            <div key={entry.id} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="min-w-0 truncate font-semibold">{entry.name}</h2>
+                {!entry.builtIn && (
+                  <button
+                    type="button"
+                    data-testid={`replay-delete-${entry.id}`}
+                    onClick={() => void deletePgn(entry.id)}
+                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
+                  >
+                    <Trash2 className="h-4 w-4" /> Delete
+                  </button>
+                )}
+              </div>
+              <ul className="flex flex-col gap-2">
+                {games.map((g, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-950 p-2"
+                    data-testid="replay-game"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">{gameTitle(g)}</div>
+                      <div className="truncate text-xs text-zinc-500">
+                        {g.headers.Event ?? ''} · {Math.ceil(g.moves.length / 2)} moves
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {(['w', 'b'] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          data-testid={`replay-start-${side}`}
+                          onClick={() => onStart({ entry, gameIndex: i, game: g, follow: side })}
+                          className="min-h-10 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-600"
+                        >
+                          Follow {side === 'w' ? 'White' : 'Black'}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3">
+        <h2 className="text-sm font-semibold">Add games</h2>
+        <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700">
+          <Upload className="h-4 w-4" /> Upload .pgn
+          <input
+            type="file"
+            accept=".pgn,text/plain"
+            multiple
+            className="hidden"
+            data-testid="replay-upload"
+            onChange={async (e) => {
+              for (const f of Array.from(e.target.files ?? [])) await addPgn(f.name, await f.text());
+              e.target.value = '';
+            }}
+          />
+        </label>
+        <textarea
+          value={paste}
+          onChange={(e) => setPaste(e.target.value)}
+          placeholder="…or paste PGN here"
+          rows={4}
+          data-testid="replay-paste"
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 font-mono text-xs"
+        />
+        <button
+          type="button"
+          data-testid="replay-paste-add"
+          disabled={!paste.trim()}
+          onClick={async () => {
+            await addPgn('Pasted games', paste);
+            setPaste('');
+          }}
+          className="min-h-10 w-fit rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700 disabled:opacity-40"
+        >
+          Add pasted PGN
+        </button>
+        {message && <p className="text-xs text-zinc-400" data-testid="replay-message">{message}</p>}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- playback
+
+interface RunProps extends ActiveReplay {
+  onExit: () => void;
+}
+
+function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
+  const settings = useSettings();
+  const secs = settings.replaySecondsPerMove ?? 3;
+  const auditEvery = settings.replayAuditEvery ?? 5;
+  const speakOn = Boolean(settings.ghostSpeak);
+  const lang = settings.voiceLang ?? 'en-US';
+
+  const plan = useMemo(() => replayPlan(game, follow, auditEvery), [game, follow, auditEvery]);
+  const total = game.moves.length;
+  const orientation = follow === 'w' ? 'white' : 'black';
+
+  const [revealed, setRevealed] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [peeking, setPeeking] = useState(false);
+  const [done, setDone] = useState({ audits: new Set<number>(), candidates: new Set<number>() });
+  const [record, setRecord] = useState<ReplaySession>(() => ({
+    id: newId(),
+    startedAt: Date.now(),
+    libraryId: entry.id,
+    gameIndex,
+    title: gameTitle(game),
+    pliesPlayed: 0,
+    peeks: 0,
+    audits: [],
+    candidates: [],
+  }));
+
+  const stop = pendingStop(plan, revealed, done);
+  const finished = revealed >= total;
+  useWakeLock(!paused && !finished);
+
+  // Session row + persistence.
+  useEffect(() => {
+    void startSessionRecord({ id: record.id, kind: 'replay', startedAt: record.startedAt, reps: 0, correct: 0 }).catch((e) =>
+      console.error('replay startSessionRecord failed', e),
+    );
+  }, []);
+
+  const persist = useCallback((r: ReplaySession) => {
+    void saveReplaySession(r).catch((e) => console.error('saveReplaySession failed', e));
+    const reps = r.audits.length + r.candidates.length;
+    const correct =
+      r.audits.filter((a) => !a.skipped && a.accuracy === 1).length +
+      r.candidates.filter((c) => c.grade === 'best' || c.grade === 'good').length;
+    void finishSessionRecord(r.id, { reps, correct }).catch((e) => console.error('replay finishSessionRecord failed', e));
+  }, []);
+
+  const update = useCallback(
+    (fn: (r: ReplaySession) => ReplaySession) => {
+      setRecord((prev) => {
+        const next = fn(prev);
+        persist(next);
+        return next;
+      });
+    },
+    [persist],
+  );
+
+  // Timer: reveal the next move unless paused, stopped, or done.
+  useEffect(() => {
+    if (paused || stop || finished) return;
+    const t = window.setTimeout(() => setRevealed((r) => r + 1), Math.max(100, secs * 1000));
+    return () => window.clearTimeout(t);
+  }, [paused, stop, finished, revealed, secs]);
+
+  // Speak each move as it is revealed.
+  useEffect(() => {
+    if (revealed === 0 || !speakOn) return;
+    speak(spokenSan(game.moves[revealed - 1]!.san), lang);
+  }, [revealed, speakOn, game, lang]);
+
+  useEffect(() => {
+    if (finished) update((r) => ({ ...r, pliesPlayed: total, endedAt: Date.now() }));
+  }, [finished, total, update]);
+
+  const peek = () => {
+    if (peeking) return;
+    setPeeking(true);
+    setRecord((r) => ({ ...r, peeks: (r.peeks ?? 0) + 1 }));
+    window.setTimeout(() => setPeeking(false), PEEK_MS);
+  };
+  const repeatLast = () => {
+    if (revealed > 0) speak(spokenSan(game.moves[revealed - 1]!.san), lang);
+  };
+
+  useHotkeys(
+    {
+      ' ': () => setPaused((p) => !p),
+      r: repeatLast,
+      p: peek,
+    },
+    !stop && !finished,
+  );
+
+  const lastSan = revealed > 0 ? game.moves[revealed - 1]!.san : null;
+
+  return (
+    <section className="flex flex-col gap-4" data-testid="replay-run">
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-bold">{gameTitle(game)}</h1>
+          <p className="text-xs text-zinc-400">
+            Following {follow === 'w' ? 'White' : 'Black'} · move {Math.ceil(revealed / 2)} of {Math.ceil(total / 2)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            update((r) => ({ ...r, pliesPlayed: revealed, endedAt: Date.now() }));
+            onExit();
+          }}
+          className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-sm hover:bg-zinc-700"
+          data-testid="replay-exit"
+        >
+          Library
+        </button>
+      </header>
+
+      <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${(revealed / total) * 100}%` }} />
+      </div>
+
+      {stop?.kind === 'audit' ? (
+        (() => {
+          const fen = plan.fens[stop.ply + 1]!;
+          const quadrant = busiestQuadrant(fen, follow);
+          return (
+            <ReconstructionPanel
+              key={`audit-${stop.ply}`}
+              fen={fen}
+              move={Math.floor(stop.ply / 2) + 1}
+              orientation={orientation}
+              quadrant={quadrant}
+              title={`Audit · ${QUADRANT_LABELS[quadrant].split(' (')[0]}`}
+              onDone={(rec) => {
+                setDone((d) => ({ ...d, audits: new Set(d.audits).add(stop.ply) }));
+                update((r) => ({
+                  ...r,
+                  pliesPlayed: revealed,
+                  audits: [
+                    ...r.audits,
+                    {
+                      ply: stop.ply,
+                      quadrant,
+                      accuracy: rec.accuracy,
+                      correct: rec.correct,
+                      missing: rec.missing,
+                      displaced: rec.displaced,
+                      wrong: rec.wrong,
+                      phantom: rec.phantom,
+                      skipped: rec.skipped,
+                    },
+                  ],
+                }));
+              }}
+            />
+          );
+        })()
+      ) : stop?.kind === 'candidate' ? (
+        <CandidatePrompt
+          key={`cand-${stop.ply}`}
+          fen={plan.fens[stop.ply]!}
+          gameMove={game.moves[stop.ply]!}
+          orientation={orientation}
+          lang={lang}
+          speakOn={speakOn}
+          onDone={(res) => {
+            setDone((d) => ({ ...d, candidates: new Set(d.candidates).add(stop.ply) }));
+            update((r) => ({
+              ...r,
+              pliesPlayed: revealed,
+              candidates: [
+                ...r.candidates,
+                {
+                  ply: stop.ply,
+                  played: res?.played ?? null,
+                  best: res?.best ?? null,
+                  gameMove: game.moves[stop.ply]!.uci,
+                  loss: res?.loss ?? null,
+                  grade: res?.grade ?? null,
+                },
+              ],
+            }));
+          }}
+        />
+      ) : finished ? (
+        <ReplaySummary record={record} onExit={onExit} />
+      ) : (
+        <div className="flex flex-col items-center gap-4">
+          <div className="font-mono text-5xl font-bold" data-testid="replay-last-move">
+            {lastSan ?? '…'}
+          </div>
+          {peeking && (
+            <div style={{ width: 'min(80vw, 320px)' }} data-testid="replay-peek-board">
+              <ChessBoard fen={plan.fens[revealed]!} orientation={orientation} />
+            </div>
+          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              data-testid="replay-pause"
+              onClick={() => setPaused((p) => !p)}
+              className="flex min-h-12 items-center gap-2 rounded-xl bg-sky-700 px-4 font-semibold text-white hover:bg-sky-600"
+            >
+              {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+              {paused ? 'Resume' : 'Pause'} <span className="hidden text-xs opacity-60 md:inline">(Space)</span>
+            </button>
+            <button
+              type="button"
+              data-testid="replay-repeat"
+              onClick={repeatLast}
+              className="flex min-h-12 items-center gap-2 rounded-xl bg-zinc-800 px-4 hover:bg-zinc-700"
+            >
+              <Repeat className="h-4 w-4" /> Repeat <span className="hidden text-xs opacity-60 md:inline">(R)</span>
+            </button>
+            <button
+              type="button"
+              data-testid="replay-peek"
+              onClick={peek}
+              className="flex min-h-12 items-center gap-2 rounded-xl bg-zinc-800 px-4 hover:bg-zinc-700"
+            >
+              <Eye className="h-4 w-4" /> Peek ({record.peeks ?? 0})
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className="break-words rounded-xl bg-zinc-900 p-3 font-mono text-sm leading-relaxed text-zinc-300" data-testid="replay-moves">
+        {moveListText(game, revealed) || 'Starting…'}
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- candidate move
+
+interface CandidateProps {
+  fen: string;
+  gameMove: { uci: string; san: string };
+  orientation: 'white' | 'black';
+  lang: string;
+  speakOn: boolean;
+  onDone: (res: CandidateResult | null) => void;
+}
+
+function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: CandidateProps) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [result, setResult] = useState<CandidateResult | null>(null);
+  const [turn, setTurn] = useState<VoiceTurnState>(IDLE);
+  const turnRef = useRef(turn);
+  turnRef.current = turn;
+  const mover = sideToMove(fen);
+  const dests = useMemo(() => legalDests(fen), [fen]);
+  const busy = thinking || result !== null;
+
+  const submit = useCallback(
+    async (uci: string) => {
+      if (thinking || result) return;
+      setThinking(true);
+      setError(null);
+      try {
+        const engine = await getEngine();
+        await engine.setStrength(null);
+        setResult(await gradeCandidateMove(engine, fen, uci));
+      } catch (e) {
+        console.error('candidate grading failed', e);
+        setError('The engine is unavailable. Skip this one.');
+      } finally {
+        setThinking(false);
+      }
+    },
+    [fen, thinking, result],
+  );
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+
+  const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+  const onVoice = useCallback(
+    (event: VoiceResultEvent) => {
+      const base = turnRef.current.phase === 'confirm' ? turnRef.current : { phase: 'listening' as const };
+      const next = voiceTurnReducer(base, { type: 'heard', fen, alternatives: event.alternatives });
+      setTurn(next);
+      if (next.phase === 'accepted') {
+        voiceRef.current?.stop();
+        void submitRef.current(next.move.uci);
+      } else if (next.phase === 'confirm') {
+        voiceRef.current?.stop();
+        speakThen(confirmPrompt(next.options), () => voiceRef.current?.start(), lang);
+      }
+    },
+    [fen, lang],
+  );
+  const voice = useVoice({ enabled: !busy, handsFree: false, lang, onResult: onVoice });
+  voiceRef.current = voice;
+
+  useEffect(() => {
+    if (speakOn) speak('What would you play here?', lang);
+  }, [speakOn, lang]);
+
+  const submitText = () => {
+    const m = parseMoveInput(fen, text);
+    if (!m) {
+      setError(`"${text}" is not a legal move here.`);
+      return;
+    }
+    void submit(m.uci);
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-3" data-testid="candidate-prompt">
+      <h2 className="text-lg font-bold">What would you play here?</h2>
+      <p className="text-xs text-zinc-400">
+        {mover === 'white' ? 'White' : 'Black'} to move. Type, say, or play it on the blank board.
+      </p>
+      <div style={{ width: 'min(80vw, 300px)' }}>
+        <ChessBoard
+          fen={fen}
+          orientation={orientation}
+          visibility={result ? 'normal' : 'empty'}
+          movable={busy ? undefined : { color: mover, dests: dests as ReadonlyMap<Square, readonly Square[]> }}
+          onMove={(from, to) => void submit(boardMoveToUci(fen, from, to))}
+          testId="candidate-board"
+        />
+      </div>
+
+      {!result && (
+        <form
+          className="flex w-full max-w-sm gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitText();
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={busy}
+            placeholder="e.g. Nf3"
+            autoCapitalize="off"
+            autoComplete="off"
+            data-testid="candidate-input"
+            className="min-h-12 min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 font-mono"
+          />
+          <button
+            type="submit"
+            disabled={busy || !text.trim()}
+            data-testid="candidate-submit"
+            className="min-h-12 rounded-xl bg-sky-600 px-4 font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
+          >
+            Submit
+          </button>
+        </form>
+      )}
+
+      {thinking && <p className="text-sm text-zinc-400">Engine thinking…</p>}
+      {error && <p className="text-sm text-red-300" data-testid="candidate-error">{error}</p>}
+
+      {result && (
+        <div className="w-full max-w-sm rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-sm" data-testid="candidate-result">
+          <div className="text-xl font-bold capitalize" data-testid="candidate-grade">
+            {result.grade}
+          </div>
+          <div className="text-zinc-300">
+            You: <span className="font-mono">{result.playedSan}</span> · loss {result.loss} cp
+          </div>
+          <div className="text-zinc-300">
+            Engine: <span className="font-mono">{result.bestSan ?? '—'}</span> · Game: <span className="font-mono">{gameMove.san}</span>
+          </div>
+        </div>
+      )}
+
+      {!result && (
+        <VoiceBar
+          supported={voice.supported}
+          listening={voice.listening}
+          error={voice.error}
+          heard={voice.lastHeard}
+          hint={turn.phase === 'rejected' ? 'Try again' : undefined}
+          enabled={!busy}
+          onStart={() => {
+            setTurn(voiceTurnReducer(IDLE, { type: 'listen' }));
+            voice.start();
+          }}
+          onStop={voice.stop}
+        />
+      )}
+
+      <button
+        type="button"
+        data-testid={result ? 'candidate-continue' : 'candidate-skip'}
+        disabled={thinking}
+        onClick={() => onDone(result)}
+        className="min-h-12 rounded-xl bg-zinc-800 px-6 font-semibold hover:bg-zinc-700 disabled:opacity-40"
+      >
+        {result ? 'Continue' : 'Skip'}
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- summary
+
+function ReplaySummary({ record, onExit }: { record: ReplaySession; onExit: () => void }) {
+  const graded = record.audits.filter((a) => !a.skipped);
+  const acc = graded.length ? graded.reduce((s, a) => s + a.accuracy, 0) / graded.length : null;
+  const grades = record.candidates.reduce<Record<string, number>>((m, c) => {
+    const k = c.grade ?? 'skipped';
+    m[k] = (m[k] ?? 0) + 1;
+    return m;
+  }, {});
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4" data-testid="replay-summary">
+      <h2 className="text-xl font-bold">Game over</h2>
+      <p className="text-sm text-zinc-300">
+        Audits: {acc === null ? '—' : `${Math.round(acc * 100)}% average`} ({graded.length} of {record.audits.length})
+      </p>
+      <p className="text-sm text-zinc-300">
+        Candidates:{' '}
+        {Object.keys(grades).length ? Object.entries(grades).map(([k, n]) => `${n} ${k}`).join(' · ') : '—'}
+      </p>
+      <p className="text-sm text-zinc-400">Peeks: {record.peeks ?? 0}</p>
+      <button type="button" onClick={onExit} className="min-h-12 rounded-xl bg-sky-600 px-6 font-semibold text-white hover:bg-sky-500">
+        Back to library
+      </button>
+    </div>
+  );
+}

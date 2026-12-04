@@ -1,0 +1,34 @@
+// Spoken answers for the Ray-Casting drill: yes/no, a count (0-5), or a square / "none".
+
+import type { RayAnswer, RayAnswerKind } from './rayCast';
+import { YES_NO, parseSpokenChoice, parseSpokenSquare } from './voice';
+
+const NUMBER_WORDS: Record<string, number> = {
+  zero: 0, none: 0, nothing: 0, no: 0, nil: 0,
+  one: 1, won: 1,
+  two: 2, to: 2, too: 2,
+  three: 3, tree: 3,
+  four: 4, for: 4,
+  five: 5,
+};
+
+/** A single spoken count 0-5, or null. "none"/"zero" are 0. */
+export function parseSpokenCount(transcript: string): number | null {
+  const words = transcript.toLowerCase().replace(/[.,!?]/g, ' ').split(/\s+/).filter(Boolean);
+  const hits = new Set<number>();
+  for (const w of words) {
+    if (/^[0-5]$/.test(w)) hits.add(Number(w));
+    else if (w in NUMBER_WORDS) hits.add(NUMBER_WORDS[w]!);
+  }
+  return hits.size === 1 ? [...hits][0]! : null;
+}
+
+const NONE_RE = /\b(none|nothing|no piece|no one|nobody|zero)\b/i;
+
+export function parseSpokenRayAnswer(transcript: string, kind: RayAnswerKind): RayAnswer | null {
+  if (kind === 'yesno') return parseSpokenChoice(transcript, YES_NO);
+  if (kind === 'count') return parseSpokenCount(transcript);
+  const sq = parseSpokenSquare(transcript);
+  if (sq) return sq;
+  return NONE_RE.test(transcript) ? 'none' : null;
+}

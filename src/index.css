@@ -67,6 +67,9 @@ body {
 .bt-board cg-board square.bt-selected {
   background-color: rgb(250 204 21 / 0.45);
 }
+.bt-board cg-board square.bt-zone {
+  background-color: rgb(250 204 21 / 0.16);
+}
 .bt-board cg-board square.bt-target {
   background-color: rgb(56 189 248 / 0.45);
 }

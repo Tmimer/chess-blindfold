@@ -1,12 +1,13 @@
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSettings, recentAttempts, recentBlindGames, recentGhostAttempts } from '../db/db';
+import { db, getSettings, recentAttempts, recentBlindGames, recentGhostAttempts, recentReplaySessions } from '../db/db';
 import {
   DEFAULT_SETTINGS,
   type AttemptLog,
   type BlindGameRecord,
   type DrillType,
   type GhostAttempt,
+  type ReplaySession,
   type UserSettings,
 } from '../db/schema';
 
@@ -41,6 +42,10 @@ export function useBlindGames(limit: number): BlindGameRecord[] | undefined {
 /** Every blindfold game (oldest first), live. For Diagnostics. */
 export function useAllBlindGames(): BlindGameRecord[] | undefined {
   return useLiveQuery(() => db.blindGames.orderBy('startedAt').toArray(), []);
+}
+
+export function useReplaySessions(limit: number): ReplaySession[] | undefined {
+  return useLiveQuery(() => recentReplaySessions(limit), [limit]);
 }
 
 export function useSettings(): UserSettings {

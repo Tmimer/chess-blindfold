@@ -22,7 +22,9 @@ import {
   perSquareStats,
   perspectiveGap,
 } from '../engine/stats';
-import { useAllAttempts, useAllBlindGames, useAllGhostAttempts } from '../hooks/useAttempts';
+import { useAllAttempts, useAllBlindGames, useAllGhostAttempts, useReplaySessions } from '../hooks/useAttempts';
+import { CANDIDATE_GRADES, RAY_TYPE_LABELS, auditAccuracy, candidateDistribution, rayAccuracyByType } from '../engine/replayStats';
+import type { RayQuestionType } from '../engine/rayCast';
 
 type Metric = 'accuracy' | 'latency';
 type Perspective = Orientation | 'all';
@@ -246,6 +248,10 @@ export function Diagnostics() {
         </Card>
       )}
 
+      <RayCastSection />
+
+      <ReplaySection />
+
       <GhostSection />
 
       <BlindGamesSection />
@@ -396,6 +402,98 @@ function BlindGamesSection() {
   );
 }
 
+function Bar({ label, n, of, testId }: { label: string; n: number; of: number; testId?: string }) {
+  const pct = of > 0 ? Math.round((n / of) * 100) : 0;
+  return (
+    <li className="grid grid-cols-[7.5rem_1fr_5rem] items-center gap-2 text-sm tabular-nums" data-testid={testId}>
+      <span className="truncate text-zinc-300">{label}</span>
+      <span className="h-3 overflow-hidden rounded bg-zinc-800">
+        <span className="block h-full bg-sky-500" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="text-right text-zinc-400">{of > 0 ? `${n}/${of} (${pct}%)` : '–'}</span>
+    </li>
+  );
+}
+
+function RayCastSection() {
+  const all = useAllAttempts('ray_cast');
+  const byType = useMemo(() => rayAccuracyByType(all ?? []), [all]);
+  return (
+    <Card title="Ray-Casting" testId="ray-diagnostics">
+      {all === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : all.length === 0 ? (
+        <p className="text-sm text-zinc-500">No Ray-Casting answers logged yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {(Object.keys(RAY_TYPE_LABELS) as RayQuestionType[]).map((t) => (
+            <Bar key={t} label={RAY_TYPE_LABELS[t]} n={byType[t].correct} of={byType[t].n} testId={`ray-type-${t}`} />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ReplaySection() {
+  const sessions = useReplaySessions(50);
+  const dist = useMemo(() => candidateDistribution(sessions ?? []), [sessions]);
+  const totalCandidates = CANDIDATE_GRADES.reduce((s, g) => s + dist[g], 0);
+  const recent = [...(sessions ?? [])].reverse();
+  return (
+    <Card title="Replay" testId="replay-diagnostics">
+      {sessions === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : sessions.length === 0 ? (
+        <p className="text-sm text-zinc-500">No replays yet.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">Audit accuracy over sessions</div>
+            <div className="flex h-16 items-end gap-1" data-testid="replay-audit-trend">
+              {sessions.map((s) => {
+                const a = auditAccuracy(s);
+                return (
+                  <span
+                    key={s.id}
+                    title={`${s.title}: ${a === null ? 'no audits' : fmtPct(a)}`}
+                    className={`w-3 rounded-t ${a === null ? 'bg-zinc-800' : 'bg-sky-500'}`}
+                    style={{ height: `${a === null ? 8 : Math.max(8, a * 100)}%` }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">Candidate moves</div>
+            <ul className="flex flex-col gap-1.5">
+              {CANDIDATE_GRADES.map((g) => (
+                <Bar key={g} label={g[0]!.toUpperCase() + g.slice(1)} n={dist[g]} of={totalCandidates} />
+              ))}
+            </ul>
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">Recent sessions</div>
+            <ul className="divide-y divide-zinc-800 text-sm">
+              {recent.slice(0, 10).map((s) => {
+                const a = auditAccuracy(s);
+                return (
+                  <li key={s.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <span className="min-w-0 truncate">{s.title}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-zinc-400">
+                      {new Date(s.startedAt).toLocaleDateString()} · audits {a === null ? '–' : fmtPct(a)} · {s.candidates.length} cand.
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function GhostSection() {
   const ghostAll = useAllGhostAttempts();
   const summary = useMemo(() => ghostSummary(ghostAll ?? []), [ghostAll]);
@@ -503,9 +601,17 @@ function BackupCard() {
       const r = await importBackup(parsed.data);
       await syncParityGate();
       const dropped =
-        parsed.droppedAttempts + parsed.droppedSessions + parsed.droppedGhostAttempts + parsed.droppedBlindGames;
+        parsed.droppedAttempts +
+        parsed.droppedSessions +
+        parsed.droppedGhostAttempts +
+        parsed.droppedBlindGames +
+        (parsed.droppedPgns ?? 0) +
+        (parsed.droppedReplaySessions ?? 0);
       const ghostPart = r.ghostAdded ? `, ${r.ghostAdded} Ghost-Ply` : '';
-      const blindPart = r.blindGamesAdded ? `, ${r.blindGamesAdded} games` : '';
+      const blindPart =
+        (r.blindGamesAdded ? `, ${r.blindGamesAdded} games` : '') +
+        (r.replaySessionsAdded ? `, ${r.replaySessionsAdded} replays` : '') +
+        (r.pgnsAdded ? `, ${r.pgnsAdded} PGN files` : '');
       setMessage(
         `Imported ${r.added} attempts${ghostPart}${blindPart} (${r.skipped} already here)${
           dropped ? `, ${dropped} invalid entries ignored` : ''

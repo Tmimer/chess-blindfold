@@ -8,7 +8,9 @@ import type {
   GhostAttempt,
   InputMethod,
   InversionErrorType,
+  PgnLibraryEntry,
   ReconstructionRecord,
+  ReplaySession,
   SessionRecord,
   UserSettings,
 } from './schema';
@@ -26,15 +28,20 @@ export interface BackupFile {
   settings: UserSettings | null;
   ghostAttempts?: GhostAttempt[];
   blindGames?: BlindGameRecord[];
+  /** User-added PGN entries (built-in classics are not exported). */
+  pgnLibrary?: PgnLibraryEntry[];
+  replaySessions?: ReplaySession[];
 }
 
 export async function exportBackup(database: TrainerDB = defaultDb, now = Date.now()): Promise<BackupFile> {
-  const [attempts, sessions, settings, ghostAttempts, blindGames] = await Promise.all([
+  const [attempts, sessions, settings, ghostAttempts, blindGames, pgnLibrary, replaySessions] = await Promise.all([
     database.attempts.orderBy('timestamp').toArray(),
     database.sessions.toArray(),
     database.settings.get('default'),
     database.ghostAttempts.orderBy('timestamp').toArray(),
     database.blindGames.orderBy('startedAt').toArray(),
+    database.pgnLibrary.orderBy('addedAt').toArray(),
+    database.replaySessions.orderBy('startedAt').toArray(),
   ]);
   return {
     app: BACKUP_APP,
@@ -45,6 +52,8 @@ export async function exportBackup(database: TrainerDB = defaultDb, now = Date.n
     settings: settings ?? null,
     ghostAttempts: ghostAttempts.map(({ id: _id, ...rest }) => rest),
     blindGames,
+    pgnLibrary: pgnLibrary.filter((e) => !e.builtIn),
+    replaySessions,
   };
 }
 
@@ -147,6 +156,49 @@ export function isValidBlindGame(x: unknown): x is BlindGameRecord {
   );
 }
 
+export function isValidPgnEntry(x: unknown): x is PgnLibraryEntry {
+  return isObj(x) && isStr(x.id) && isStr(x.name) && isStr(x.pgn) && isNum(x.addedAt) && x.builtIn !== true;
+}
+
+const isAudit = (x: unknown) =>
+  isObj(x) &&
+  isNum(x.ply) &&
+  isStr(x.quadrant) &&
+  isNum(x.accuracy) &&
+  isNum(x.correct) &&
+  isNum(x.missing) &&
+  isNum(x.displaced) &&
+  isNum(x.wrong) &&
+  isNum(x.phantom) &&
+  typeof x.skipped === 'boolean';
+
+const isCandidate = (x: unknown) =>
+  isObj(x) &&
+  isNum(x.ply) &&
+  (x.played === null || isStr(x.played)) &&
+  (x.best === null || isStr(x.best)) &&
+  isStr(x.gameMove) &&
+  (x.loss === null || isNum(x.loss)) &&
+  (x.grade === null || isStr(x.grade));
+
+export function isValidReplaySession(x: unknown): x is ReplaySession {
+  return (
+    isObj(x) &&
+    isStr(x.id) &&
+    isNum(x.startedAt) &&
+    (x.endedAt === undefined || isNum(x.endedAt)) &&
+    isStr(x.libraryId) &&
+    isNum(x.gameIndex) &&
+    isStr(x.title) &&
+    isNum(x.pliesPlayed) &&
+    (x.peeks === undefined || isNum(x.peeks)) &&
+    Array.isArray(x.audits) &&
+    x.audits.every(isAudit) &&
+    Array.isArray(x.candidates) &&
+    x.candidates.every(isCandidate)
+  );
+}
+
 function isValidSession(x: unknown): x is SessionRecord {
   return (
     isObj(x) &&
@@ -185,6 +237,8 @@ export type ParseResult =
       droppedSessions: number;
       droppedGhostAttempts: number;
       droppedBlindGames: number;
+      droppedPgns?: number;
+      droppedReplaySessions?: number;
     }
   | { ok: false; error: string };
 
@@ -202,6 +256,13 @@ export function parseBackup(json: unknown): ParseResult {
   if (json.blindGames !== undefined && !Array.isArray(json.blindGames)) {
     return { ok: false, error: 'Backup blindGames must be an array.' };
   }
+  for (const key of ['pgnLibrary', 'replaySessions'] as const) {
+    if (json[key] !== undefined && !Array.isArray(json[key])) return { ok: false, error: `Backup ${key} must be an array.` };
+  }
+  const rawPgns: unknown[] = (json.pgnLibrary as unknown[] | undefined) ?? [];
+  const rawReplays: unknown[] = (json.replaySessions as unknown[] | undefined) ?? [];
+  const pgnLibrary = rawPgns.filter(isValidPgnEntry);
+  const replaySessions = rawReplays.filter(isValidReplaySession);
   const rawGhostAttempts: unknown[] = json.ghostAttempts ?? [];
   const rawBlindGames: unknown[] = json.blindGames ?? [];
   const attempts = json.attempts.filter(isValidAttempt).map(({ id: _id, ...rest }) => rest as AttemptLog);
@@ -221,7 +282,11 @@ export function parseBackup(json: unknown): ParseResult {
       settings: isValidSettings(json.settings) ? json.settings : null,
       ghostAttempts,
       blindGames,
+      pgnLibrary,
+      replaySessions,
     },
+    droppedPgns: rawPgns.length - pgnLibrary.length,
+    droppedReplaySessions: rawReplays.length - replaySessions.length,
     droppedAttempts: json.attempts.length - attempts.length,
     droppedSessions: json.sessions.length - sessions.length,
     droppedGhostAttempts: rawGhostAttempts.length - ghostAttempts.length,
@@ -241,6 +306,21 @@ export interface ImportResult {
   ghostSkipped?: number;
   blindGamesAdded?: number;
   blindGamesSkipped?: number;
+  pgnsAdded?: number;
+  replaySessionsAdded?: number;
+}
+
+/** bulkAdd the rows whose `id` is new; returns how many were added. */
+async function addNewById<T extends { id: string }>(table: { toCollection(): { primaryKeys(): Promise<string[]> }; bulkAdd(rows: T[]): Promise<unknown> }, rows: readonly T[]): Promise<number> {
+  const known = new Set(await table.toCollection().primaryKeys());
+  const fresh: T[] = [];
+  for (const r of rows) {
+    if (known.has(r.id)) continue;
+    known.add(r.id);
+    fresh.push(r);
+  }
+  await table.bulkAdd(fresh);
+  return fresh.length;
 }
 
 /**
@@ -250,7 +330,15 @@ export interface ImportResult {
 export async function importBackup(data: BackupFile, database: TrainerDB = defaultDb): Promise<ImportResult> {
   return database.transaction(
     'rw',
-    [database.attempts, database.sessions, database.settings, database.ghostAttempts, database.blindGames],
+    [
+      database.attempts,
+      database.sessions,
+      database.settings,
+      database.ghostAttempts,
+      database.blindGames,
+      database.pgnLibrary,
+      database.replaySessions,
+    ],
     async () => {
       const existing = new Set((await database.attempts.toArray()).map(attemptKey));
       const fresh: AttemptLog[] = [];
@@ -317,17 +405,22 @@ export async function importBackup(data: BackupFile, database: TrainerDB = defau
         result.blindGamesAdded = blindGamesAdded;
         result.blindGamesSkipped = blindGamesSkipped;
       }
+      const pgns = (data.pgnLibrary ?? []).filter((e) => !e.builtIn);
+      if (pgns.length > 0) result.pgnsAdded = await addNewById(database.pgnLibrary, pgns);
+      const replays = data.replaySessions ?? [];
+      if (replays.length > 0) result.replaySessionsAdded = await addNewById(database.replaySessions, replays);
       return result;
     },
   );
 }
 
-/** Delete every attempt and session. Settings are kept unless `includeSettings`. */
+/** Delete every attempt, session, game and replay. The PGN library is kept; settings too unless `includeSettings`. */
 export async function resetAll(database: TrainerDB = defaultDb, includeSettings = false): Promise<void> {
   await database.transaction(
     'rw',
-    [database.attempts, database.sessions, database.settings, database.ghostAttempts, database.blindGames],
+    [database.attempts, database.sessions, database.settings, database.ghostAttempts, database.blindGames, database.replaySessions],
     async () => {
+      await database.replaySessions.clear();
       await database.attempts.clear();
       await database.sessions.clear();
       await database.ghostAttempts.clear();

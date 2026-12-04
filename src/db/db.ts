@@ -136,6 +136,10 @@ export async function listPgns(database: TrainerDB = db): Promise<PgnLibraryEntr
   return database.pgnLibrary.orderBy('addedAt').toArray();
 }
 
+export async function deletePgn(id: string, database: TrainerDB = db): Promise<void> {
+  await database.pgnLibrary.delete(id);
+}
+
 export async function saveReplaySession(session: ReplaySession, database: TrainerDB = db): Promise<void> {
   await database.replaySessions.put(session);
 }

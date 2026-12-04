@@ -54,17 +54,17 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 ---
 
-# Milestone 3 roadmap: proposal (written by Claude at the end of M2, 2026-12-03)
+# Milestone 3 roadmap (written by Claude at the end of M2, 2026-12-03)
 
-**Started 2026-12-03.** Hands-free mobile training.
+**Started 2026-12-03, done 2026-12-04.** Hands-free mobile training. Log: `docs/collab-m3.md`.
 
 | Round | Builder | Scope | Model hint (Antigravity) |
 |---|---|---|---|
 | R11 ✅ | Claude | **Voice parser (pure):** spoken text → legal move, constrained to `chess.moves()`. Covers homophones ("night"/"knight", "be"/"b", "for"/"4", "takes"/"x", "castles short"), NATO/phonetic files ("alpha"…"hotel"), and edit-distance ranking against the spoken forms of every legal move, with a confidence threshold and "did you mean". Built on `spokenSan`. Plus a `speechRecognition.ts` transport (Web Speech API; feature-detected; online-only in Chrome). Specs for R12 | n/a |
 | R12 ✅ | Antigravity | **Voice everywhere:** a push-to-talk button and hands-free mode (`continuous` + restart) for Blindfold Game moves, Ghost-Ply answers ("knight", "empty", the move) and Coordinate Lock / Name the Square ("e four"). Spoken prompts and feedback (TTS). Screen Wake Lock while training. `inputMethod: 'voice'` is logged, and the gates already exclude it. Mic permission and offline states. e2e with a fake recognizer | Carbon for the parser wiring and state; Neon for UI |
 | R13 ✅ | Claude | **Pillar 1, ray-casting (pure):** sparse boardless positions (5–8 pieces) generated from puzzle positions, plus questions with exact answers from chess.js: "Is the knight on f5 defended?", "Which pieces attack e6?", "Is the e-file open?", "Is the bishop on b2 pinned?". Grading and an adaptive mix. Specs for R14 | n/a |
-| R14 ▶ | Antigravity | **Pillar 1 UI and Pillar 4:** a voice-first ray-casting drill. **Repertoire/master-game replay:** PGN upload (parse with chess.js; variations flattened to the main line), audio playback at a set pace, a quadrant audit every N moves ("What's on the kingside?" → reconstruction panel limited to a quadrant), candidate-move prompts graded with Stockfish. e2e | Carbon for PGN replay and audits; Neon for the drill UI |
-| R15 | Claude | Final review, a performance pass on the phone (bundle splitting: chessground, chess.js and Stockfish load per route), commit. M3 done | n/a |
+| R14 ✅ | Claude (role swap; Antigravity was out of quota) | **Pillar 1 UI and Pillar 4:** a voice-first ray-casting drill. **Repertoire/master-game replay:** PGN upload (parse with chess.js; variations flattened to the main line), audio playback at a set pace, a quadrant audit every N moves ("What's on the kingside?" → reconstruction panel limited to a quadrant), candidate-move prompts graded with Stockfish. e2e | Carbon for PGN replay and audits; Neon for the drill UI |
+| R15 ✅ | Claude | Final review, a performance pass on the phone (bundle splitting: chessground, chess.js and Stockfish load per route), commit. M3 done. Main bundle 620.75 → 390.89 kB (gzip 192.30 → 125.59 kB) | n/a |
 
 **Hosting decided 2026-12-03: GitHub Pages** at https://tmimer.github.io/chess-blindfold/ (public repo, GPL-3.0). The options considered were: voice and installing the app on the phone need HTTPS. Options:
 1. **GitHub Pages** from a new GitHub repo. Free, but the repo and the app URL are public; the app itself stores nothing on a server.

@@ -4,6 +4,7 @@ import type { Orientation, ReconstructionRecord, Square } from '../db/schema';
 import { createEditor, editorReducer, pieceCounts } from '../drills/placementEditor';
 import { PIECE_NAMES, type PieceCode } from '../engine/chess';
 import { gradeReconstruction, placementToFen, type ReconstructionGrade } from '../engine/reconstruct';
+import { QUADRANT_LABELS, gradeQuadrant, quadrantSquares, type Quadrant } from '../engine/repertoire';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { ChessBoard, type BoardMark } from './ChessBoard';
 
@@ -32,9 +33,13 @@ export interface ReconstructionPanelProps {
   move?: number;
   orientation?: Orientation;
   onDone: (record: ReconstructionRecord) => void;
+  /** Replay audits: grade only this quadrant (gradeQuadrant), highlight it, ignore placements outside it. */
+  quadrant?: Quadrant;
+  /** Heading override, e.g. "Audit · after 10. Nxb5". */
+  title?: string;
 }
 
-export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onDone }: ReconstructionPanelProps) {
+export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onDone, quadrant, title }: ReconstructionPanelProps) {
   const [editor, dispatch] = useReducer(editorReducer, undefined, () => createEditor('wP'));
   const [grade, setGrade] = useState<ReconstructionGrade | null>(null);
   const [submittedLatency, setSubmittedLatency] = useState(0);
@@ -45,7 +50,7 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
   const handleSubmit = () => {
     if (grade !== null) return;
     setSubmittedLatency(Math.max(0, Math.round(performance.now() - startedAtRef.current)));
-    setGrade(gradeReconstruction(fen, editor.placed));
+    setGrade(quadrant ? gradeQuadrant(fen, editor.placed, quadrant) : gradeReconstruction(fen, editor.placed));
   };
 
   const handleSkip = () => {
@@ -109,6 +114,7 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
   const marks: Partial<Record<Square, BoardMark>> | undefined = grade
     ? (() => {
         const m: Partial<Record<Square, BoardMark>> = {};
+        if (quadrant) for (const sq of quadrantSquares(quadrant)) m[sq] = 'zone';
         for (const sq of grade.correct) m[sq] = 'correct';
         for (const w of grade.wrong) m[w.square] = 'wrong';
         for (const miss of grade.missing) m[miss.square] = 'wrong';
@@ -116,7 +122,9 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
         for (const p of grade.phantom) m[p.square] = 'target';
         return m;
       })()
-    : undefined;
+    : quadrant
+      ? Object.fromEntries(quadrantSquares(quadrant).map((sq) => [sq, 'zone' as const]))
+      : undefined;
 
   const renderBrush = (code: PieceCode, lightButton: boolean) => {
     const active = editor.brush === code;
@@ -148,11 +156,13 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
     <div className="flex w-full flex-col items-center gap-3" data-testid="reconstruction-panel">
       <div className="text-center">
         <h2 className="text-lg font-bold">
-          {grade === null ? `Checkpoint · Move ${move}` : `Checkpoint · Move ${move} Review`}
+          {title ?? (grade === null ? `Checkpoint · Move ${move}` : `Checkpoint · Move ${move} Review`)}
         </h2>
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-zinc-400" data-testid="reconstruct-instructions">
           {grade === null
-            ? 'Rebuild the current position from memory, then submit.'
+            ? quadrant
+              ? `Rebuild ${QUADRANT_LABELS[quadrant]} from memory (highlighted), then submit.`
+              : 'Rebuild the current position from memory, then submit.'
             : 'Green = right piece · Red = missing, wrong, or displaced · Blue = extra'}
         </p>
       </div>

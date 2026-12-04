@@ -1,6 +1,6 @@
-import { BarChart3, Crosshair, EyeOff, Ghost, Home, Palette, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
-import type { ComponentType } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { BarChart3, Crosshair, EyeOff, Ghost, Headphones, Home, Palette, ScanLine, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
+import { Suspense, useEffect, useRef, type ComponentType } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 interface NavItem {
   to: string;
@@ -15,8 +15,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/drill/coordinates', label: 'Coordinate Lock', short: 'Coords', icon: Crosshair },
   { to: '/drill/name', label: 'Name the Square', short: 'Name', icon: Type },
   { to: '/drill/geometry', label: 'Diagonal & Knight', short: 'Links', icon: Spline },
+  { to: '/drill/ray', label: 'Ray-Casting', short: 'Rays', icon: ScanLine },
   { to: '/ghost', label: 'Ghost-Ply', short: 'Ghost', icon: Ghost },
   { to: '/play', label: 'Blindfold Game', short: 'Play', icon: EyeOff },
+  { to: '/replay', label: 'Replay', short: 'Replay', icon: Headphones },
   { to: '/stats', label: 'Diagnostics', short: 'Stats', icon: BarChart3 },
 ];
 
@@ -26,6 +28,14 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function Layout() {
+  const { pathname } = useLocation();
+  const mobileNavRef = useRef<HTMLElement>(null);
+  // The phone nav scrolls sideways (10 items); keep the current page's tab in view.
+  useEffect(() => {
+    const active = mobileNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [pathname]);
+
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r border-zinc-800 p-3 md:flex">
@@ -46,18 +56,23 @@ export function Layout() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-4 md:py-8">
-          <Outlet />
+          <Suspense fallback={<p className="py-8 text-center text-sm text-zinc-500" data-testid="page-loading">Loading…</p>}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
-      <nav className="grid shrink-0 grid-cols-8 border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav
+        ref={mobileNavRef}
+        data-testid="mobile-nav"
+        className="flex shrink-0 overflow-x-auto border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV_ITEMS.map(({ to, short, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] ${
+              `flex min-h-14 min-w-[3.25rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] ${
                 isActive ? 'text-white' : 'text-zinc-500'
               }`
             }
