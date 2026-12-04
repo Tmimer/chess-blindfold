@@ -71,3 +71,11 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 2. **Netlify / Cloudflare Pages** with a private repo. Free tier; the URL is public but unlisted.
 3. **Local only:** Chrome on the phone over USB with `adb reverse` (works for testing, not for daily use).
 
+
+---
+
+# Round 16: review round (2026-12-04)
+
+| Round | Builder | Scope | Status |
+|---|---|---|---|
+| R16 | Antigravity reviews, Claude closes | Independent review of Claude's R14 + R15 (built in one unattended run after a quota gap), small fixes with tests, Dashboard heading, reveal-board coordinates | ▶ |
