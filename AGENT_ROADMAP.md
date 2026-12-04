@@ -78,4 +78,4 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 | Round | Builder | Scope | Status |
 |---|---|---|---|
-| R16 | Antigravity reviews, Claude closes | Independent review of Claude's R14 + R15 (built in one unattended run after a quota gap), small fixes with tests, Dashboard heading, reveal-board coordinates | ▶ |
+| R16 | Antigravity reviews, Claude closes | Independent review of Claude's R14 + R15 (built in one unattended run after a quota gap), small fixes with tests, Dashboard heading, reveal-board coordinates | ✅ |

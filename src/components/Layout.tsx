@@ -1,6 +1,7 @@
 import { BarChart3, Crosshair, EyeOff, Ghost, Headphones, Home, Palette, ScanLine, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
 import { Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
+import { ChunkErrorBoundary } from './ChunkErrorBoundary';
 
 interface NavItem {
   to: string;
@@ -23,7 +24,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
     isActive ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
   }`;
 
@@ -56,14 +57,17 @@ export function Layout() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-4 md:py-8">
-          <Suspense fallback={<p className="py-8 text-center text-sm text-zinc-500" data-testid="page-loading">Loading…</p>}>
-            <Outlet />
-          </Suspense>
+          <ChunkErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<p className="py-8 text-center text-sm text-zinc-500" data-testid="page-loading">Loading…</p>}>
+              <Outlet />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       </main>
 
       <nav
         ref={mobileNavRef}
+        aria-label="Primary"
         data-testid="mobile-nav"
         className="flex shrink-0 overflow-x-auto border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAV_ITEMS.map(({ to, short, icon: Icon }) => (
@@ -72,7 +76,7 @@ export function Layout() {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex min-h-14 min-w-[3.25rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] ${
+              `flex min-h-14 min-w-[3.25rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                 isActive ? 'text-white' : 'text-zinc-500'
               }`
             }

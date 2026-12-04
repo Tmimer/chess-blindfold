@@ -14,7 +14,7 @@ import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../d
 import { gradeCandidateMove, type CandidateResult } from '../engine/candidate';
 import { boardMoveToUci, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
 import { QUADRANT_LABELS, busiestQuadrant, parsePgnGames, type ParsedGame } from '../engine/repertoire';
-import { speak, speakThen, spokenSan } from '../engine/speech';
+import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
 import { getEngine } from '../engine/stockfishWorker';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -224,10 +224,38 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
     audits: [],
     candidates: [],
   }));
+  const recordRef = useRef(record);
+  const peekTimerRef = useRef<number | null>(null);
 
   const stop = pendingStop(plan, revealed, done);
   const finished = revealed >= total;
   useWakeLock(!paused && !finished);
+
+  // Clear peek timer and active TTS on unmount; close active peek if a stop opens.
+  useEffect(() => {
+    return () => {
+      if (peekTimerRef.current !== null) {
+        window.clearTimeout(peekTimerRef.current);
+        peekTimerRef.current = null;
+      }
+      if (canSpeak()) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore synthesis errors on unmount.
+        }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!stop) return;
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
+    setPeeking(false);
+  }, [stop]);
 
   // Session row + persistence.
   useEffect(() => {
@@ -247,11 +275,10 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
 
   const update = useCallback(
     (fn: (r: ReplaySession) => ReplaySession) => {
-      setRecord((prev) => {
-        const next = fn(prev);
-        persist(next);
-        return next;
-      });
+      const next = fn(recordRef.current);
+      recordRef.current = next;
+      setRecord(next);
+      persist(next);
     },
     [persist],
   );
@@ -276,8 +303,13 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
   const peek = () => {
     if (peeking) return;
     setPeeking(true);
-    setRecord((r) => ({ ...r, peeks: (r.peeks ?? 0) + 1 }));
-    window.setTimeout(() => setPeeking(false), PEEK_MS);
+    const next = { ...recordRef.current, peeks: (recordRef.current.peeks ?? 0) + 1 };
+    recordRef.current = next;
+    setRecord(next);
+    peekTimerRef.current = window.setTimeout(() => {
+      peekTimerRef.current = null;
+      setPeeking(false);
+    }, PEEK_MS);
   };
   const repeatLast = () => {
     if (revealed > 0) speak(spokenSan(game.moves[revealed - 1]!.san), lang);
@@ -306,7 +338,14 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
         <button
           type="button"
           onClick={() => {
-            update((r) => ({ ...r, pliesPlayed: revealed, endedAt: Date.now() }));
+            const cur = recordRef.current;
+            if (cur.audits.length > 0 || cur.candidates.length > 0 || finished) {
+              update((r) => ({ ...r, pliesPlayed: revealed, endedAt: Date.now() }));
+            } else {
+              void finishSessionRecord(cur.id, { reps: 0, correct: 0 }).catch((e) =>
+                console.error('replay finishSessionRecord failed', e),
+              );
+            }
             onExit();
           }}
           className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-sm hover:bg-zinc-700"
@@ -451,24 +490,37 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
   const [turn, setTurn] = useState<VoiceTurnState>(IDLE);
   const turnRef = useRef(turn);
   turnRef.current = turn;
+  const mountedRef = useRef(true);
+  const cancelSpeakRef = useRef<(() => void) | null>(null);
   const mover = sideToMove(fen);
   const dests = useMemo(() => legalDests(fen), [fen]);
   const busy = thinking || result !== null;
 
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      cancelSpeakRef.current?.();
+      cancelSpeakRef.current = null;
+    };
+  }, []);
+
   const submit = useCallback(
     async (uci: string) => {
       if (thinking || result) return;
+      cancelSpeakRef.current?.();
+      cancelSpeakRef.current = null;
       setThinking(true);
       setError(null);
       try {
         const engine = await getEngine();
         await engine.setStrength(null);
-        setResult(await gradeCandidateMove(engine, fen, uci));
+        const res = await gradeCandidateMove(engine, fen, uci);
+        if (mountedRef.current) setResult(res);
       } catch (e) {
         console.error('candidate grading failed', e);
-        setError('The engine is unavailable. Skip this one.');
+        if (mountedRef.current) setError('The engine is unavailable. Skip this one.');
       } finally {
-        setThinking(false);
+        if (mountedRef.current) setThinking(false);
       }
     },
     [fen, thinking, result],
@@ -487,7 +539,14 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
         void submitRef.current(next.move.uci);
       } else if (next.phase === 'confirm') {
         voiceRef.current?.stop();
-        speakThen(confirmPrompt(next.options), () => voiceRef.current?.start(), lang);
+        cancelSpeakRef.current?.();
+        cancelSpeakRef.current = speakThen(
+          confirmPrompt(next.options),
+          () => {
+            if (mountedRef.current) voiceRef.current?.start();
+          },
+          lang,
+        );
       }
     },
     [fen, lang],
@@ -577,6 +636,7 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
           listening={voice.listening}
           error={voice.error}
           heard={voice.lastHeard}
+          confirm={turn.phase === 'confirm' ? confirmPrompt(turn.options) : null}
           hint={turn.phase === 'rejected' ? 'Try again' : undefined}
           enabled={!busy}
           onStart={() => {

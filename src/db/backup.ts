@@ -225,7 +225,9 @@ function isValidSettings(x: unknown): x is UserSettings {
     (x.blindColor === undefined || x.blindColor === 'white' || x.blindColor === 'black' || x.blindColor === 'random') &&
     (x.voiceHandsFree === undefined || typeof x.voiceHandsFree === 'boolean') &&
     (x.voiceLang === undefined || isStr(x.voiceLang)) &&
-    (x.keepAwake === undefined || typeof x.keepAwake === 'boolean')
+    (x.keepAwake === undefined || typeof x.keepAwake === 'boolean') &&
+    (x.replaySecondsPerMove === undefined || isNum(x.replaySecondsPerMove)) &&
+    (x.replayAuditEvery === undefined || isNum(x.replayAuditEvery))
   );
 }
 

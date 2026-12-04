@@ -79,9 +79,45 @@ body {
 .bt-board cg-board square.bt-wrong {
   background-color: rgb(239 68 68 / 0.6);
 }
-.bt-board coords {
+.bt-board .cg-wrap coords {
   color: #0f172a;
+  font-size: 10px;
   font-weight: 700;
+  line-height: 1;
+  opacity: 0.9;
+}
+.bt-board .cg-wrap coords.ranks {
+  top: 0;
+  left: 2px;
+  width: auto;
+}
+.bt-board .cg-wrap coords.ranks coord {
+  transform: none;
+  display: flex;
+  align-items: flex-start;
+  padding-top: 2px;
+}
+.bt-board .cg-wrap coords.files {
+  bottom: 1px;
+  left: 0;
+  width: 100%;
+  height: auto;
+  text-align: right;
+}
+.bt-board .cg-wrap coords.files coord {
+  padding-right: 3px;
+}
+.bt-board .cg-wrap.orientation-white .ranks :nth-child(odd),
+.bt-board .cg-wrap.orientation-white .files :nth-child(even),
+.bt-board .cg-wrap.orientation-black .ranks :nth-child(even),
+.bt-board .cg-wrap.orientation-black .files :nth-child(odd) {
+  color: #0f172a;
+}
+.bt-board .cg-wrap.orientation-white .ranks :nth-child(even),
+.bt-board .cg-wrap.orientation-white .files :nth-child(odd),
+.bt-board .cg-wrap.orientation-black .ranks :nth-child(odd),
+.bt-board .cg-wrap.orientation-black .files :nth-child(even) {
+  color: #f8fafc;
 }
 
 /* Pillar 3 visibility stages */

@@ -81,6 +81,14 @@ export function speak(text: string, lang?: string): void {
 }
 
 /**
+ * Safety timeout for SpeechSynthesisUtterance when voices are present, long enough for
+ * multi-sentence Ray-Casting prompts without hanging forever if an OS browser swallows onend.
+ */
+export function speechFallbackMs(text: string): number {
+  return Math.min(18_000, Math.max(400, text.length * 90));
+}
+
+/**
  * Speak text, then invoke onEnd when synthesis finishes or hits a safety timeout
  * (headless browsers often lack TTS voices so onend never fires). Returns cancel().
  */
@@ -122,7 +130,8 @@ export function speakThen(text: string, onEnd: () => void, lang?: string): () =>
     if (lang) u.lang = lang;
     u.onend = finish;
     u.onerror = finish;
-    const timeoutMs = Math.min(2500, Math.max(350, text.length * 55));
+    const hasVoices = typeof window.speechSynthesis.getVoices === 'function' && window.speechSynthesis.getVoices().length > 0;
+    const timeoutMs = hasVoices ? speechFallbackMs(text) : Math.min(600, Math.max(150, text.length * 10));
     timer = setTimeout(finish, timeoutMs);
     window.speechSynthesis.speak(u);
   } catch {

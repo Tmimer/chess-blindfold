@@ -1,5 +1,5 @@
 import { Eraser, RotateCcw, Trash2 } from 'lucide-react';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Orientation, ReconstructionRecord, Square } from '../db/schema';
 import { createEditor, editorReducer, pieceCounts } from '../drills/placementEditor';
 import { PIECE_NAMES, type PieceCode } from '../engine/chess';
@@ -44,6 +44,7 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
   const [grade, setGrade] = useState<ReconstructionGrade | null>(null);
   const [submittedLatency, setSubmittedLatency] = useState(0);
   const startedAtRef = useRef(performance.now());
+  const quadrantSet = useMemo(() => (quadrant ? new Set(quadrantSquares(quadrant)) : null), [quadrant]);
 
   const counts = pieceCounts(editor.placed);
 
@@ -173,7 +174,14 @@ export function ReconstructionPanel({ fen, move = 12, orientation = 'white', onD
           orientation={orientation}
           coordinates={false}
           marks={marks}
-          onSquareSelect={grade === null ? (sq) => dispatch({ type: 'tap', square: sq }) : undefined}
+          onSquareSelect={
+            grade === null
+              ? (sq) => {
+                  if (quadrantSet && !quadrantSet.has(sq)) return;
+                  dispatch({ type: 'tap', square: sq });
+                }
+              : undefined
+          }
           testId="reconstruct-board"
         />
       </div>

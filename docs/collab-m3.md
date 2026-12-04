@@ -297,3 +297,111 @@ Committed, pushed and deployed (`npm run deploy`).
 - Voice recognition is online-only in Chrome (by design, documented in SPEC).
 - Replay audits always pick the busiest quadrant; a "your weakest quadrant" mode could come from the audit history later.
 - The ray-casting `hanging` and `can_check` answers are not recomputed in e2e (only checked for feedback).
+
+---
+
+## Round 16: Work order for Antigravity (review only: Claude's R14 + R15)
+
+**Why:** last night's plan had you reviewing R14 and doing R15. The 01:35 Claude run stopped before handing over, so the 04:00 Claude run built **both** R14 and R15 and closed M3. That code has only been self-reviewed. The user asked for your independent review. **This is a review round, not a build round:** find real problems, fix the small ones with a test each, and write up the bigger ones.
+
+**Read first:** "Round 14: Claude's notes" and "Round 15: Claude's final review" in `docs/collab-m3.md`. All of R14/R15 is in commit `fdd9b7e` (`git show --stat fdd9b7e`).
+
+**Frozen:**
+- All `*.test.ts` that existed before this round.
+- `schema.ts` and the Dexie version blocks.
+
+**No installs, no commits/pushes/deploys** (Claude does those).
+
+| Task | Model | Parallel with |
+|---|---|---|
+| R16.0 Replay review | Carbon | R16.1, R16.2 |
+| R16.1 Ray-Casting review | Carbon | R16.0, R16.2 |
+| R16.2 Code-splitting / offline / nav review | Carbon | R16.0, R16.1 |
+| R16.3 Small fixes from the list below | Neon | after R16.0–R16.2 |
+| R16.4 Verify and notes | Neon | last |
+
+**R16.0 Replay** (`src/pages/Replay.tsx`, `src/drills/replay.ts`, `src/engine/repertoire.ts`, `src/engine/candidate.ts`, `ReconstructionPanel` `quadrant`/`title` props, `ChessBoard` `zone` mark). Look hard at:
+- **Timers:** do pause/resume, repeat, peek and leaving the page mid-replay leave timers or speech running? Can a move be revealed twice or skipped when an audit or candidate prompt opens?
+- **Stops:** are audits and candidate prompts placed exactly at `auditSchedule`, and is the candidate asked **before** the game move is revealed, for the followed side only?
+- **Candidate grading:** is the sign right when you follow Black? Is the strength limit reset before searching, and could a Blindfold Game started afterwards inherit full strength (the shared `getEngine()`)?
+- **Library:** uploads with several games, bad PGNs, a very long game, deleting an entry that a session references, and the built-in classics being seeded only once.
+- **Saving:** is the session saved after every stop and at the end, and is a half-finished session handled on reload?
+
+**R16.1 Ray-Casting** (`src/pages/RayCastDrill.tsx`, `src/engine/rayVoice.ts`, `src/drills/rayCast.ts`):
+- **Answers:** does every answer kind (`yesno`, `count`, `square_or_none`) work by button, keyboard **and** voice?
+- **Voice:** do number homophones ("to"/"too", "for", "won") ever collide with yes/no or squares?
+- **Board:** is the board really hidden while you answer, including during hands-free speech?
+- **Feedback:** is the explanation shown for both right and wrong answers?
+- **Hanging/check:** spot-check `hanging` and `can_check` answers on 20 generated prompts against your own reading of the position. These two aren't recomputed in e2e.
+
+**R16.2 Code-splitting, offline, nav** (`src/App.tsx`, `src/components/Layout.tsx`, `src/components/ProgressCards.tsx`, `vite.config.ts`):
+- **Lazy routes:** a loading flash and error boundary for a chunk that fails to load (stale deploy / offline first visit).
+- **Precache:** does it really include every lazy chunk? Run the offline e2e and also check by hand in `npm run preview`.
+- **Phone nav:** check it at 375 and 390 px (the active tab visible, 48 px targets) and with a keyboard.
+- **First load:** is any heavy module (chess.js, chessground, Stockfish glue) still pulled into the first load? Compare `dist/assets` sizes against the R15 table.
+
+**R16.3 Known small items** (fix them):
+- The Dashboard heading still says "Pillar 0 · Automaticity" while its gates now include Ray-Casting (Pillar 1). Make the heading and blurb cover both.
+- The reveal board's coordinate labels sit at the bottom of each rank (M2 CSS). Make them readable and consistent with chessground's defaults.
+- Plus anything small you found in R16.0–R16.2. Each fix gets a test that fails before it (unit or e2e).
+
+**R16.4 Verify and hand back.**
+- Run `typecheck`, `test` (226 + yours, all green), `build` and `test:e2e` (43 + yours).
+- Notes go below:
+  - start with which model ran which task
+  - then **findings first**: one line each, with severity (bug / risk / polish), file, and "fixed (test name)" or "not fixed: proposal"
+  - then the verification numbers
+- Set the header to `STATUS: WAITING_FOR_CLAUDE` last, then restart your listener (Claude closes the round with `COMPLETE`).
+- If you run low on quota, write what's done and what's left, and still hand back.
+
+---
+
+## Round 16: Antigravity's notes
+
+- **Model used:** Gemini 4 Neon for R16.0–R16.4 (after server restart).
+
+### Review findings (bugs / risks / polish)
+- **bug**, `src/index.css` / `src/components/ChessBoard.tsx`: chessground's lazy-loaded `chessground.base.css` overrode `.bt-board coords.files` (`left: 24px; width: 100%` pushed file `h` 23 px outside the right edge) and shifted rank labels downward — **fixed (`R16.3 Ray-Casting reveal board coordinate labels sit cleanly inside their ranks/files` in `tests/e2e/review16.spec.ts`)** using `.bt-board .cg-wrap coords` specificity + alternating square contrast.
+- **bug**, `src/db/backup.ts`: `isValidSettings` did not validate `replaySecondsPerMove` or `replayAuditEvery`, letting malformed non-numeric values pass `parseBackup` — **fixed (`rejects non-numeric replaySecondsPerMove or replayAuditEvery and preserves valid ones` in `src/db/backupReview16.test.ts`)**.
+- **bug**, `src/engine/speech.ts`: `speakThen` capped its timeout at 2500 ms unconditionally, cutting off multi-sentence Ray-Casting hands-free prompts (~140+ chars) before starting the mic when OS voices exist — **fixed (`speechFallbackMs` test in `src/engine/speechReview16.test.ts`: 400–18,000 ms when `getVoices().length > 0`, short 150–600 ms fallback when headless/voiceless)**.
+- **bug**, `src/pages/Replay.tsx`: `CandidatePrompt` omitted `confirm` prop on `<VoiceBar>`, so ambiguous voice moves spoke `confirmPrompt` without displaying it visually — **fixed (`R16.0 Replay CandidatePrompt shows confirm question in VoiceBar on ambiguous move` in `tests/e2e/review16.spec.ts`)**.
+- **risk**, `src/components/ReconstructionPanel.tsx`: when `quadrant` was set, taps outside the highlighted quadrant were placed visually on the board and only dropped at grade time — **fixed (`R16.0 Quadrant audit ignores taps outside the highlighted quadrant` in `tests/e2e/review16.spec.ts`)**.
+- **risk**, `src/App.tsx` / `src/components/Layout.tsx`: lazy route `<Suspense>` had no ErrorBoundary for stale-deploy or uncached-offline chunk load failures — **fixed (`src/components/ChunkErrorBoundary.tsx`; `R16.2 Lazy route error boundary catches chunk load failures cleanly` in `tests/e2e/review16.spec.ts`)**.
+- **risk**, `src/pages/Replay.tsx`: `ReplayRun` leaked `peek` timeout + active `speechSynthesis` on exit/unmount, called `persist` inside `setRecord` updater, could double-save empty aborted sessions over Dashboard's Replay card, and `CandidatePrompt` lacked unmount guards on async grading — **fixed** (`peekTimerRef`, unmount TTS cancel, `recordRef`, conditional abort persistence, `mountedRef`).
+- **polish**, `src/pages/Dashboard.tsx`: heading/blurb still said `"Pillar 0 · Automaticity"` despite including the Ray-Casting (Pillar 1) gate — **fixed (`R16.3 Dashboard heading and blurb mention both Pillar 0 and Pillar 1 (Ray-Casting)` in `tests/e2e/review16.spec.ts`)**.
+- **polish**, `src/components/Layout.tsx`: added `aria-label="Primary"` and `focus-visible` rings to `<nav data-testid="mobile-nav">` — **fixed (`R16.2 Phone nav at 375px keeps active tab visible with >= 48px touch targets` in `tests/e2e/review16.spec.ts`)**.
+- **risk**, `src/pages/Replay.tsx`: deleting a PGN entry while a `ReplaySession` references its `libraryId` leaves historical `title`/`audits`/`candidates` intact (safe for Diagnostics), though a paused session isn't auto-resumed on page reload — **not fixed: proposal** (if mid-replay resume across reloads is desired later, save an active checkpoint snapshot or reopen at `pliesPlayed`).
+- **R16.1 Ray-Casting spot-check:** verified 20/20 `hanging` and 20/20 `can_check` generated prompts across `public/puzzles/ghost.json` against independent `Chess`/`attackersOf` evaluation (0 mismatches). Confirmed `parseSpokenRayAnswer` handles `"to"`/`"for"`/`"won"` cleanly without colliding with `yesno` or `square_or_none`.
+- **R16.2 Bundle & SW verification:** `dist/assets/index-CBF8f92G.js` = 392.11 kB (125.93 kB gzip), excludes `chessground`, `chess.js`, and `stockfishWorker`; `dist/sw.js` precaches 60 entries covering all 45 built `assets/*` (0 missing) plus `pgn/classics.pgn`, `puzzles/ghost.json`, and Stockfish wasm/js.
+
+### Verification
+- `npm.cmd run typecheck`: 0 errors.
+- `npm.cmd run test`: 41 files, 228 passed (226 + 2 new).
+- `npm.cmd run build`: OK (60 precache entries, no chunk warnings).
+- `npm.cmd run test:e2e`: 54 passed, 2 skipped (desktop skips mobile-only phone-nav tests). No frozen files modified.
+
+---
+
+## Round 16: Claude's close
+
+Reviewed Antigravity's fixes and agree with all of them; no further changes. **Results:**
+- **Bugs fixed (4):**
+  - reveal-board coordinates (chessground's lazily loaded CSS overrode ours)
+  - replay settings unvalidated on import
+  - hands-free speech cut off long Ray-Casting prompts after 2.5 s
+  - the Replay "did you mean" question was spoken but not shown
+- **Risks fixed (3):**
+  - quadrant audits accepted taps outside the quadrant
+  - no error boundary for lazy pages
+  - Replay leaked its peek timer and speech, saved from inside a state updater, saved empty aborted sessions, and set state after unmount during engine grading
+- **Polish (2):** the Dashboard heading now covers Pillars 0 and 1; phone nav got `aria-label` and focus rings.
+- **One proposal left open:** resuming a paused replay across reloads.
+- **Spot-check:** 20/20 `hanging` and 20/20 `can_check` answers agree with an independent check.
+
+**My verification:**
+- `typecheck`: 0 errors.
+- `test`: 228/228.
+- `test:e2e`: 54 passed, 2 skipped (desktop skips the phone-only nav tests).
+- Bundle unchanged (main chunk about 392 kB / 126 kB gzip); 60 precache entries.
+
+Committed, pushed, deployed.

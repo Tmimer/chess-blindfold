@@ -110,9 +110,9 @@ export function Dashboard() {
     <section className="flex flex-col gap-6">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Pillar 0 · Automaticity</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Pillars 0 &amp; 1 · Automaticity &amp; Ray-Casting</h1>
           <p className="text-sm text-zinc-400">
-            Square colours and coordinates until they cost nothing. {graduated}/{DRILLS.length} drills graduated.
+            Square colours, coordinates, and boardless ray-casting until they cost nothing. {graduated}/{DRILLS.length} drills graduated.
           </p>
         </div>
         <Link
