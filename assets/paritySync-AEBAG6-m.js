@@ -1,0 +1,1 @@
+import{E as e,I as t,_ as n,x as r}from"./index-CBF8f92G.js";async function i(){try{let[i,a]=await Promise.all([n(),r(`coordinate_lock`,200)]),o=t(a,i.forceBlackRatio,i.coordinateParityUnlocked);o.parityMet!==i.coordinateParityUnlocked&&await e({coordinateParityUnlocked:o.parityMet})}catch(e){console.error(`syncParityGate failed`,e)}}export{i as t};
