@@ -1,6 +1,7 @@
 // Knight Route drill (M4): two squares, no board -> the fewest knight moves between them.
 // Distances you miss come up more often, and so do the trap pairs (touching squares,
-// and a corner with its diagonal neighbour) once you miss one of those.
+// and a corner with its diagonal neighbour) once you miss one of those. Corner pairs only
+// grow after a corner miss (there are just 4 of them, so they are easy to memorise).
 
 import type { AttemptLog, Square } from '../db/schema';
 import type { DrillDefinition } from '../engine/drill';
@@ -53,10 +54,21 @@ export function knightTrapShare(history: Hist): number {
   return Math.min(TRAP_SHARE.max, TRAP_SHARE.base + TRAP_SHARE.missStep * misses);
 }
 
+/**
+ * Of the trap prompts, the share that is a corner-diagonal pair. Only 4 such pairs exist, so
+ * they are recognised rather than calculated if asked often: `base`, plus `missStep` per
+ * corner-diagonal miss in the last 50 (adjacent misses don't count), capped at `max`.
+ */
+export const CORNER_SHARE = { base: 0.15, missStep: 0.15, max: 0.5 } as const;
+
+export function cornerTrapShare(history: Hist): number {
+  const misses = history.slice(-50).filter((a) => !a.isCorrect && a.meta?.trap === 'corner_diagonal').length;
+  return Math.min(CORNER_SHARE.max, CORNER_SHARE.base + CORNER_SHARE.missStep * misses);
+}
+
 function pickPair(history: Hist, rng: Rng): [Square, Square] {
   if (rng() < knightTrapShare(history)) {
-    // Corner-diagonal pairs are only 8 of the ~420 touching pairs: give them a third of the trap share.
-    return trapPair(rng, rng() < 1 / 3 ? 'corner_diagonal' : 'adjacent');
+    return trapPair(rng, rng() < cornerTrapShare(history) ? 'corner_diagonal' : 'adjacent');
   }
   const w = knightDistanceWeights(history);
   const ds = Array.from({ length: KNIGHT_MAX_DISTANCE }, (_, i) => i + 1);
@@ -66,7 +78,8 @@ function pickPair(history: Hist, rng: Rng): [Square, Square] {
 export function createKnightRouteDrill(): DrillDefinition<KnightRoutePrompt, KnightRouteAnswer> {
   return {
     id: 'knight_route',
-    version: 1,
+    // v2 (R19): corner-diagonal share driven by corner misses only; no reversed repeats.
+    version: 2,
     title: 'Knight Route',
 
     nextPrompt({ history, previous, rng }) {
@@ -74,7 +87,11 @@ export function createKnightRouteDrill(): DrillDefinition<KnightRoutePrompt, Kni
       for (let i = 0; i < 10; i++) {
         const [a, b] = pickPair(history, rng);
         prompt = { key: `${a}-${b}`, a, b, distance: knightDistance(a, b), trap: classifyKnightPair(a, b) };
-        if (prompt.key !== previous?.key) break;
+        // b-a right after a-b is the same question, so it counts as a repeat too.
+        const repeat = previous !== null && previous !== undefined && (
+          (previous.a === a && previous.b === b) || (previous.a === b && previous.b === a)
+        );
+        if (!repeat) break;
       }
       return prompt!;
     },

@@ -1,5 +1,6 @@
-// Pillar 4: Repertoire Replay. Listen to a game move by move with no board, rebuild the
-// busiest quadrant at intervals, and predict the followed side's move before it is revealed.
+// Pillar 4: Repertoire Replay. Listen to a game move by move with no board, rebuild a
+// quadrant at intervals (your weakest lately, or the busiest; see Settings), and predict the
+// followed side's move before it is revealed. A replay left mid-game can be resumed (R19).
 
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Eye, Headphones, Pause, Play, Repeat, Trash2, Upload } from 'lucide-react';
@@ -10,6 +11,14 @@ import { VoiceBar } from '../components/VoiceBar';
 import { db, deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySession, startSessionRecord } from '../db/db';
 import type { PgnLibraryEntry, ReplaySession, Square } from '../db/schema';
 import { chooseAuditQuadrant, moveListText, pendingStop, replayPlan, type AuditReason, type Side } from '../drills/replay';
+import {
+  clearCheckpoint,
+  readCheckpoint,
+  resumeState,
+  writeCheckpoint,
+  type ReplayCheckpoint,
+  type ResumeState,
+} from '../drills/replayResume';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { gradeCandidateMove, type CandidateResult } from '../engine/candidate';
 import { boardMoveToUci, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
@@ -50,6 +59,8 @@ interface ActiveReplay {
   gameIndex: number;
   game: ParsedGame;
   follow: Side;
+  /** Set when picking up a replay left mid-game. */
+  resume?: ResumeState;
 }
 
 const gameTitle = (g: ParsedGame) => `${g.headers.White ?? '?'} – ${g.headers.Black ?? '?'}`;
@@ -66,6 +77,12 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
   const entries = useLiveQuery(() => listPgns(), []);
   const [paste, setPaste] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [checkpoint, setCheckpoint] = useState<ReplayCheckpoint | null>(readCheckpoint);
+  // null = no stored row yet (left before the first stop); undefined = still loading.
+  const storedForCheckpoint = useLiveQuery(
+    async () => (checkpoint ? ((await db.replaySessions.get(checkpoint.sessionId)) ?? null) : null),
+    [checkpoint?.sessionId],
+  );
 
   useEffect(() => {
     void seedClassics();
@@ -75,6 +92,30 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
     () => (entries ?? []).map((entry) => ({ entry, games: parsePgnGames(entry.pgn) })),
     [entries],
   );
+
+  const offer = useMemo(() => {
+    if (!checkpoint || storedForCheckpoint === undefined) return null;
+    const found = parsed.find((p) => p.entry.id === checkpoint.libraryId);
+    const game = found?.games[checkpoint.gameIndex];
+    if (!found || !game) return null;
+    const state = resumeState(
+      checkpoint,
+      storedForCheckpoint ?? undefined,
+      { totalPlies: game.moves.length, title: gameTitle(game) },
+      Date.now(),
+    );
+    return state ? { entry: found.entry, game, state } : null;
+  }, [checkpoint, storedForCheckpoint, parsed]);
+
+  const discardOffer = () => {
+    clearCheckpoint();
+    setCheckpoint(null);
+    if (storedForCheckpoint && storedForCheckpoint.endedAt === undefined) {
+      void saveReplaySession({ ...storedForCheckpoint, endedAt: Date.now() }).catch((e) =>
+        console.error('saveReplaySession failed', e),
+      );
+    }
+  };
 
   const addPgn = async (name: string, pgn: string) => {
     const games = parsePgnGames(pgn);
@@ -96,6 +137,48 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
           Listen to a game with no board. Rebuild a quadrant now and then, and guess the next move.
         </p>
       </header>
+
+      {offer && checkpoint && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-800 bg-sky-950/40 p-3"
+          data-testid="replay-resume"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wider text-sky-300">Unfinished replay</div>
+            <div className="truncate text-sm font-medium">{gameTitle(offer.game)}</div>
+            <div className="text-xs text-zinc-400" data-testid="replay-resume-where">
+              Following {checkpoint.follow === 'w' ? 'White' : 'Black'} · move {Math.ceil(offer.state.revealed / 2)} of{' '}
+              {Math.ceil(offer.game.moves.length / 2)}
+            </div>
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              data-testid="replay-resume-go"
+              onClick={() =>
+                onStart({
+                  entry: offer.entry,
+                  gameIndex: checkpoint.gameIndex,
+                  game: offer.game,
+                  follow: checkpoint.follow,
+                  resume: offer.state,
+                })
+              }
+              className="min-h-12 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-500"
+            >
+              Resume
+            </button>
+            <button
+              type="button"
+              data-testid="replay-resume-discard"
+              onClick={discardOffer}
+              className="min-h-12 rounded-lg bg-zinc-800 px-4 text-sm text-zinc-300 hover:bg-zinc-700"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       {entries === undefined ? (
         <p className="text-zinc-400">Loading library…</p>
@@ -198,7 +281,7 @@ interface RunProps extends ActiveReplay {
   onExit: () => void;
 }
 
-function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
+function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps) {
   const settings = useSettings();
   const secs = settings.replaySecondsPerMove ?? 3;
   const auditEvery = settings.replayAuditEvery ?? 5;
@@ -209,11 +292,12 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
   const total = game.moves.length;
   const orientation = follow === 'w' ? 'white' : 'black';
 
-  const [revealed, setRevealed] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [revealed, setRevealed] = useState(resume?.revealed ?? 0);
+  // A resumed replay starts paused so you can get ready before the next move is read.
+  const [paused, setPaused] = useState(Boolean(resume));
   const [peeking, setPeeking] = useState(false);
-  const [done, setDone] = useState({ audits: new Set<number>(), candidates: new Set<number>() });
-  const [record, setRecord] = useState<ReplaySession>(() => ({
+  const [done, setDone] = useState(() => resume?.done ?? { audits: new Set<number>(), candidates: new Set<number>() });
+  const [record, setRecord] = useState<ReplaySession>(() => resume?.record ?? ({
     id: newId(),
     startedAt: Date.now(),
     libraryId: entry.id,
@@ -269,10 +353,30 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
 
   // Session row + persistence.
   useEffect(() => {
+    if (resume) return; // the session row exists from the first visit
     void startSessionRecord({ id: record.id, kind: 'replay', startedAt: record.startedAt, reps: 0, correct: 0 }).catch((e) =>
       console.error('replay startSessionRecord failed', e),
     );
   }, []);
+
+  // Resume checkpoint (R19): rewritten on every revealed move, cleared at the end.
+  useEffect(() => {
+    if (finished) {
+      clearCheckpoint();
+      return;
+    }
+    if (revealed === 0) return;
+    writeCheckpoint({
+      sessionId: record.id,
+      startedAt: record.startedAt,
+      libraryId: entry.id,
+      gameIndex,
+      follow,
+      revealed,
+      peeks: record.peeks ?? 0,
+      savedAt: Date.now(),
+    });
+  }, [finished, revealed, record.id, record.startedAt, record.peeks, entry.id, gameIndex, follow]);
 
   const persist = useCallback((r: ReplaySession) => {
     void saveReplaySession(r).catch((e) => console.error('saveReplaySession failed', e));
@@ -349,6 +453,7 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
           type="button"
           onClick={() => {
             const cur = recordRef.current;
+            clearCheckpoint(); // leaving on purpose ends the replay; only reloads/navigation resume
             if (cur.audits.length > 0 || cur.candidates.length > 0 || finished) {
               update((r) => ({ ...r, pliesPlayed: revealed, endedAt: Date.now() }));
             } else {

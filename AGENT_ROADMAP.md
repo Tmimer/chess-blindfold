@@ -90,8 +90,8 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 | Round | Builder | Scope | Model hint (Antigravity) |
 |---|---|---|---|
-| R17 | Claude | **Pure foundations:** Knight Route engine + drill (`knight_route`, gate ≥ 90% / < 5 s); boardless Ghost-Ply helpers (`describeGhostStart`, `pieceCount`, `maxPieces` in `pickPuzzle`, separate ladders via `ghostHistoryFor`, `GhostAttempt.boardless`); `weakestQuadrant` + `replayAuditMode` setting; `trends.ts` (daily trend, week over week, Ghost-Ply per day, training streak); R18 work order | n/a |
-| R18 | Antigravity | **UI:** Knight Route page `/drill/knight` (+ nav, Dashboard card); Ghost-Ply "No board" mode; Replay uses `weakestQuadrant` (Settings toggle); Diagnostics "Progress" section (daily charts, week over week) and a Dashboard streak; e2e; short review of R17 | Carbon for Ghost-Ply mode and Progress; Neon for the drill page, settings, cards |
-| R19 | Claude | Review R18; resume a paused replay across reloads (R16 proposal); Knight Route in the Daily Warmup (changes `planWarmup` and its frozen spec, so Claude does it); commit, deploy | n/a |
+| R17 ✅ | Claude | **Pure foundations:** Knight Route engine + drill (`knight_route`, gate ≥ 90% / < 5 s); boardless Ghost-Ply helpers (`describeGhostStart`, `pieceCount`, `maxPieces` in `pickPuzzle`, separate ladders via `ghostHistoryFor`, `GhostAttempt.boardless`); `weakestQuadrant` + `replayAuditMode` setting; `trends.ts` (daily trend, week over week, Ghost-Ply per day, training streak); R18 work order | n/a |
+| R18 ✅ | Antigravity | **UI:** Knight Route page `/drill/knight` (+ nav, Dashboard card); Ghost-Ply "No board" mode; Replay uses `weakestQuadrant` (Settings toggle); Diagnostics "Progress" section (daily charts, week over week) and a Dashboard streak; e2e; short review of R17 | Carbon for Ghost-Ply mode and Progress; Neon for the drill page, settings, cards |
+| R19 ✅ | Claude | Review R18; resume a paused replay across reloads (R16 proposal); Knight Route in the Daily Warmup (changes `planWarmup` and its frozen spec, so Claude does it); commit, deploy | n/a |
 | R20 | Antigravity | Review round of R19 + phone polish at 375/390 px | Carbon |
 | R21 | Claude | Close M4: final review, performance check, archive the log, deploy | n/a |

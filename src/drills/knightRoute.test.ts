@@ -7,8 +7,10 @@ import { seededRng } from '../engine/rng';
 import { makeCtx } from '../test/drillContext';
 import { makeAttempt, makeRun } from '../test/factories';
 import {
+  CORNER_SHARE,
   KNIGHT_DISTANCE_WEIGHTS,
   TRAP_SHARE,
+  cornerTrapShare,
   createKnightRouteDrill,
   knightDistanceWeights,
   knightTrapShare,
@@ -81,6 +83,44 @@ describe('knight route drill', () => {
     expect(knightTrapShare(trapMisses)).toBeCloseTo(TRAP_SHARE.base + 3 * TRAP_SHARE.missStep);
     const many = Array.from({ length: 30 }, () => trapMisses[0]!);
     expect(knightTrapShare(many)).toBe(TRAP_SHARE.max);
+  });
+
+  // R19 (from Antigravity's R17 review): b-a right after a-b is the same question.
+  it('never asks the reverse of the previous pair', () => {
+    const rng = seededRng(11);
+    const cornerMisses = Array.from({ length: 30 }, () =>
+      makeAttempt({ drill: 'knight_route', isCorrect: false, meta: { distance: 4, trap: 'corner_diagonal' } }),
+    );
+    const previous: KnightRoutePrompt = { key: 'b2-a1', a: 'b2', b: 'a1', distance: 4, trap: 'corner_diagonal' };
+    for (let i = 0; i < 2000; i++) {
+      const p = d.nextPrompt(makeCtx<KnightRoutePrompt>({ rng, previous, history: cornerMisses }));
+      expect(`${p.a}-${p.b}`).not.toBe('a1-b2');
+      expect(p.key).not.toBe('b2-a1');
+    }
+  });
+
+  // R19 (from Antigravity's R17 review): there are only 4 corner-diagonal pairs, so they
+  // stay rare unless you actually miss one; adjacent-trap misses must not flood them.
+  it('keeps corner-diagonal traps rare unless a corner pair was missed', () => {
+    const share = (history: ReturnType<typeof makeAttempt>[], seed: number) => {
+      const rng = seededRng(seed);
+      let corner = 0;
+      const N = 4000;
+      for (let i = 0; i < N; i++) {
+        if (d.nextPrompt(makeCtx<KnightRoutePrompt>({ rng, history })).trap === 'corner_diagonal') corner++;
+      }
+      return corner / N;
+    };
+    const miss = (trap: string) =>
+      Array.from({ length: 30 }, () => makeAttempt({ drill: 'knight_route', isCorrect: false, meta: { distance: 2, trap } }));
+    const fresh = share([], 3);
+    expect(fresh).toBeGreaterThan(0.01);
+    expect(fresh).toBeLessThan(0.04);
+    expect(share(miss('adjacent'), 4)).toBeLessThan(0.09);
+    expect(share(miss('corner_diagonal'), 5)).toBeGreaterThan(0.15);
+    expect(cornerTrapShare([])).toBe(CORNER_SHARE.base);
+    expect(cornerTrapShare(miss('adjacent'))).toBe(CORNER_SHARE.base);
+    expect(cornerTrapShare(miss('corner_diagonal'))).toBe(CORNER_SHARE.max);
   });
 
   it('has a gate: 90% over 40 reps with a median under 5 s', () => {

@@ -11,6 +11,7 @@ import { useHotkeys } from '../hooks/useHotkeys';
 import { ColorParityView } from './ColorParityDrill';
 import { CoordinateLockView } from './CoordinateLockDrill';
 import { GeometryLinkView } from './GeometryLinkDrill';
+import { KnightRouteView } from './KnightRouteDrill';
 import { NameSquareView } from './NameSquareDrill';
 
 const DRILL_TITLES: Record<DrillType, string> = {
@@ -139,7 +140,7 @@ export function WarmupRunner() {
         <header>
           <h1 className="text-2xl font-bold tracking-tight">3-Minute Daily Warmup</h1>
           <p className="text-sm text-zinc-400">
-            {totalReps} reps across all four drills. Graduated drills drop to maintenance reps.
+            {totalReps} reps across {stages.length} drills. Graduated drills drop to maintenance reps.
           </p>
         </header>
         <ul className="flex flex-col gap-2">
@@ -210,6 +211,10 @@ export function WarmupRunner() {
         return <NameSquareView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
       case 'geometry_link':
         return <GeometryLinkView key={stageKey} mode="mixed" options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
+      case 'knight_route':
+        return <KnightRouteView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
+      case 'ray_cast':
+        return null; // not a warmup stage
     }
   }
 
@@ -222,7 +227,7 @@ export function WarmupRunner() {
     <section className="flex flex-col gap-6" data-testid="warmup-summary">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Warmup Complete</h1>
-        <p className="text-sm text-zinc-400">All four stages finished and saved.</p>
+        <p className="text-sm text-zinc-400">All {stages.length} stages finished and saved.</p>
       </header>
 
       <div className="grid grid-cols-3 gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-center">

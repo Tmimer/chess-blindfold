@@ -48,9 +48,16 @@ export function useReplaySessions(limit: number): ReplaySession[] | undefined {
   return useLiveQuery(() => recentReplaySessions(limit), [limit]);
 }
 
-/** Every attempt across all drills (oldest first), live. For Diagnostics Progress. */
-export function useAllAttemptsAnyDrill(): AttemptLog[] | undefined {
-  return useLiveQuery(() => db.attempts.orderBy('timestamp').toArray(), []);
+/**
+ * Attempts across all drills from the last `days` days (plus one day of slack for the local
+ * calendar), oldest first, live. For Diagnostics Progress, which only charts 14 days, so it
+ * doesn't load a whole training history (R19).
+ */
+export function useRecentAttemptsAllDrills(days: number): AttemptLog[] | undefined {
+  return useLiveQuery(
+    () => db.attempts.where('timestamp').aboveOrEqual(Date.now() - (days + 1) * 86_400_000).sortBy('timestamp'),
+    [days],
+  );
 }
 
 /** Timestamps from all training tables for computing the daily training streak. */

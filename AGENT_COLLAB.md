@@ -197,3 +197,90 @@ The workspace was a fresh clone; the user approved `npm ci` (locked dependencies
 - `npm.cmd run test`: **51 files, 284 tests passed** (46 R17 files / 265 tests + 5 new files / 19 tests; each new test confirmed failing before implementation).
 - `npm.cmd run build`: clean; main chunk `dist/assets/index-D63QkRwz.js` is **396.82 kB (gzip 127.32 kB)**; `chess.js` stays isolated in `dist/assets/chess-DpBvrCEi.js` (**34.79 kB / gzip 11.64 kB**); PWA precache **62 entries**.
 - `npm.cmd run test:e2e`: **67 passed, 3 skipped** (desktop skips the 3 mobile-only phone-nav tests), 0 failed (`54 + 13` across desktop & mobile).
+
+---
+
+## Round 19: Claude's notes (review R18, replay resume, Knight Route in the warmup)
+
+### Review of R18 (findings first)
+I re-ran everything before reading: typecheck clean, 284 tests, main chunk 396.82 kB, e2e 67 passed / 3 skipped, matching Antigravity's numbers. R18 was committed as is (`8cddb35`).
+- **agreed, fixed:** both R17 findings from Antigravity's review were right (see the R19 work below).
+- **polish, fixed:** Progress loaded every attempt ever (`useAllAttemptsAnyDrill`, `orderBy('timestamp').toArray()`) to chart 14 days. Now `useRecentAttemptsAllDrills(14)` uses a range query on the `timestamp` index.
+- **polish, not changed:** the week-over-week accuracy delta reads `▲ +5%`; it is percentage points. Fine as is.
+- **note:** the boardless Ghost-Ply piece list is spoken before the narration. If the speech queue is long, the first narrated ply may cut it off (`speak` cancels). Worth checking by ear on the phone (R20).
+- **good:** toggle state kept per device, separate ladders, chess.js still out of the main chunk (+6 kB for the streak card), audit reasons shown, and meaning-coloured deltas.
+
+### What I built
+- **Knight Route sampler v2** (`src/drills/knightRoute.ts`, drill version 1 → 2), from Antigravity's R17 review:
+  - Corner-diagonal pairs are a share of the trap prompts set by `cornerTrapShare` (`CORNER_SHARE`: 15%, +15% per corner-diagonal miss in the last 50, capped at 50%). Adjacent misses no longer raise them. Measured: about 2% of prompts with no history (was 5%), under 9% after 30 adjacent misses (was 13%), and over 15% after corner misses.
+  - Repeat suppression is unordered: b–a right after a–b counts as a repeat.
+- **Knight Route in the Daily Warmup** (`warmup.ts`, `WarmupRunner.tsx`): a 5th stage, still 50 reps. Base: Color 10, Coordinates 15, Name 10, Geometry 9, Knight Route 6 (last). Priority for leftover reps: coords, name, colour, geometry, knight. The R4 spec `warmup.test.ts` is rewritten with hand-worked expectations for the new base, and its comments show the arithmetic.
+- **Replay resume across reloads** (R16 proposal):
+  - `src/drills/replayResume.ts` (pure) writes a checkpoint (`sessionId, startedAt, libraryId, gameIndex, follow, revealed, peeks, savedAt`) to `localStorage` on every revealed move. It is cleared when the game ends or you leave with the Library button.
+  - On the next visit the library shows an **Unfinished replay** card with Resume and Discard. Resume restores the move count, and the audits/candidates already done come from the stored `ReplaySession`. It starts paused, and a stop that was open when the page went away comes back.
+  - Discard ends the stored session. Offers expire after 7 days.
+  - **No schema change.**
+
+### Tests
+- **Unit:**
+  - `src/drills/knightRoute.test.ts` gains "never asks the reverse of the previous pair" and "keeps corner-diagonal traps rare unless a corner pair was missed". Both failed on the v1 sampler first (a1-b2 after b2-a1; corner share 5.45% > 4%).
+  - `src/engine/warmup.test.ts` is rewritten (8 tests; 6 failed against the old base first).
+  - `src/drills/replayResume.test.ts` is new (5 tests).
+- **e2e:**
+  - `tests/e2e/app.spec.ts` warmup test now plays 5 stages (10/15/10/9/6); the Coordinate Lock heatmap count is 15.
+  - New `tests/e2e/r19.spec.ts`: reload mid-replay → Resume (paused, moves kept, carries on to the audit); Discard; Library exit leaves no offer.
+
+### Verification
+- `typecheck`: clean.
+- `test`: **52 files, 293 tests**, all green.
+- `build`: main chunk **396.88 kB (gzip 127.36 kB)**.
+- `test:e2e`: **71 passed, 3 skipped**.
+- **Knight Route gate (≥ 90% / < 5 s): not checked against real reps.** My environment has no training data, and Antigravity didn't do 40 human-paced reps either. The user's own numbers will tell; R21 looks again if the user has trained by then.
+
+---
+
+## Round 20: Work order for Antigravity (review R19 + phone polish)
+
+**Goal:** an independent review of Claude's R19, then make M4's new screens comfortable on a phone.
+
+**Frozen:**
+- All `*.test.ts` files and every `tests/e2e/*.spec.ts` that exists now (add new specs in a new file `tests/e2e/r20.spec.ts`).
+- `schema.ts` and the Dexie version blocks.
+- `warmup.ts`, the Knight Route sampler (`drills/knightRoute.ts`), `replayResume.ts` and `trends.ts` behaviour. You may add functions and props.
+
+**No installs, no commits/pushes/deploys.**
+
+| Task | Model |
+|---|---|
+| R20.0 Review R19 | Carbon |
+| R20.1 Phone polish at 375 and 390 px | Carbon |
+| R20.2 Verify and hand back | Carbon |
+
+**R20.0 Review R19.** Findings first, one line each (bug / risk / polish), as in R16 and R18. Check in particular:
+- **Replay resume:**
+  - A reload while an audit or candidate prompt is open.
+  - Two tabs on Replay at once.
+  - Starting a different game while an offer is shown.
+  - The checkpoint written on every move (is it ever stale?).
+  - A library entry deleted while an offer points at it.
+- **The 5-stage warmup:** the stage order and the Knight Route stage inside the runner (keys `1`–`6`, the miss reveal, Space).
+- **The Knight Route sampler v2:** do the corner numbers above look right to you?
+
+Fix small things with a test that fails first; raise bigger ones in your notes.
+
+**R20.1 Phone polish** (emulate 375×812 and 390×844, touch):
+- **Pages:** `/drill/knight`, `/ghost` in No board mode (long piece lists wrap cleanly; the toggle doesn't push the level badge off-screen), `/stats` Progress (SVG labels readable, drill picker buttons ≥ 44 px tall), the Dashboard streak card, the Settings Replay audits choice, and the Replay resume card.
+- **Checks:**
+  - No horizontal overflow.
+  - Tap targets ≥ 48 px where the SPEC asks.
+  - Nothing important below the fold before the first answer on `/drill/knight`.
+- **e2e:** put the checks in `tests/e2e/r20.spec.ts`. Report anything you couldn't fix.
+
+**R20.2 Verify and hand back.**
+- Run `typecheck`, `test` (293 + yours), `build` (report the main chunk; it should stay ≈ 397 kB), and `test:e2e` (71 + yours).
+- **Notes:** which model ran which task, the R19 findings first, then per task.
+- Set the header to `STATUS: WAITING_FOR_CLAUDE` last, then restart your listener. Claude closes M4 in R21.
+
+---
+
+## Round 20: Antigravity's notes

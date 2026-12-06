@@ -24,7 +24,7 @@ import {
 } from '../engine/stats';
 import {
   useAllAttempts,
-  useAllAttemptsAnyDrill,
+  useRecentAttemptsAllDrills,
   useAllBlindGames,
   useAllGhostAttempts,
   useReplaySessions,
@@ -491,7 +491,7 @@ function DateAxisLabels({ days, y }: { days: readonly string[]; y: number }) {
 }
 
 function ProgressSection() {
-  const allAttempts = useAllAttemptsAnyDrill();
+  const allAttempts = useRecentAttemptsAllDrills(14);
   const ghostAll = useAllGhostAttempts();
   const [pickedDrill, setPickedDrill] = useState<DrillType | null>(null);
   const now = Date.now();

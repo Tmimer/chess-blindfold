@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Square } from '../../src/db/schema';
+import { knightDistance } from '../../src/engine/knightRoute';
 
 async function waitForPaint(page: Page): Promise<void> {
   await page.evaluate(
@@ -76,6 +78,14 @@ async function answerGeometryRep(page: Page, expectedCorrect: boolean): Promise<
   const linked = isGeometryLinked(piece, a, b);
   const pickYes = expectedCorrect ? linked : !linked;
   await page.getByTestId(pickYes ? 'answer-yes' : 'answer-no').click();
+}
+
+async function answerKnightRep(page: Page): Promise<void> {
+  await waitForPaint(page);
+  const prompt = page.getByTestId('knight-prompt');
+  const a = (await prompt.getAttribute('data-a')) as Square;
+  const b = (await prompt.getAttribute('data-b')) as Square;
+  await page.getByTestId(`knight-answer-${knightDistance(a, b)}`).click();
 }
 
 test('Color Parity: 3 correct reps and 1 miss', async ({ page }) => {
@@ -156,32 +166,40 @@ test('Settings, full 50-rep Warmup, and Diagnostics', async ({ page, viewport })
   await expect(page.getByTestId('warmup-plan')).toBeVisible();
   await page.getByTestId('warmup-start').click();
 
-  // Stage 1: Color Parity (12)
-  await expect(page.getByRole('heading', { name: /Stage 1\/4/ })).toBeVisible();
-  for (let i = 1; i <= 12; i++) {
+  // R19: five stages (Knight Route joined), still 50 reps.
+  // Stage 1: Color Parity (10)
+  await expect(page.getByRole('heading', { name: /Stage 1\/5/ })).toBeVisible();
+  for (let i = 1; i <= 10; i++) {
     await answerColorRep(page, true);
-    if (i < 12) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/12 · ${i} ✓`);
+    if (i < 10) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/10 · ${i} ✓`);
   }
 
-  // Stage 2: Coordinate Lock (16)
-  await expect(page.getByRole('heading', { name: /Stage 2\/4/ })).toBeVisible();
-  for (let i = 1; i <= 16; i++) {
+  // Stage 2: Coordinate Lock (15)
+  await expect(page.getByRole('heading', { name: /Stage 2\/5/ })).toBeVisible();
+  for (let i = 1; i <= 15; i++) {
     await answerCoordRep(page, true);
-    if (i < 16) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/16 · ${i} ✓`);
+    if (i < 15) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/15 · ${i} ✓`);
   }
 
   // Stage 3: Name the Square (10)
-  await expect(page.getByRole('heading', { name: /Stage 3\/4/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Stage 3\/5/ })).toBeVisible();
   for (let i = 1; i <= 10; i++) {
     await answerNameRep(page, true, 'buttons');
     if (i < 10) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/10 · ${i} ✓`);
   }
 
-  // Stage 4: Diagonal & Knight (12)
-  await expect(page.getByRole('heading', { name: /Stage 4\/4/ })).toBeVisible();
-  for (let i = 1; i <= 12; i++) {
+  // Stage 4: Diagonal & Knight (9)
+  await expect(page.getByRole('heading', { name: /Stage 4\/5/ })).toBeVisible();
+  for (let i = 1; i <= 9; i++) {
     await answerGeometryRep(page, true);
-    if (i < 12) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/12 · ${i} ✓`);
+    if (i < 9) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/9 · ${i} ✓`);
+  }
+
+  // Stage 5: Knight Route (6)
+  await expect(page.getByRole('heading', { name: /Stage 5\/5/ })).toBeVisible();
+  for (let i = 1; i <= 6; i++) {
+    await answerKnightRep(page);
+    if (i < 6) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/6 · ${i} ✓`);
   }
 
   await expect(page.getByTestId('warmup-summary')).toBeVisible();
@@ -191,7 +209,7 @@ test('Settings, full 50-rep Warmup, and Diagnostics', async ({ page, viewport })
   await page.goto('/#/stats');
   await expect(page.getByTestId('diagnostics')).toBeVisible();
   await expect(page.getByTestId('diag-heatmap')).toBeVisible();
-  await expect(page.getByTestId('diagnostics')).toContainText('16 attempts');
+  await expect(page.getByTestId('diagnostics')).toContainText('15 attempts');
 });
 
 test('No horizontal overflow on any route', async ({ page }) => {
