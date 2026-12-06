@@ -63,7 +63,7 @@ function Segmented<T extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.id)}
           data-testid={testId ? `${testId}-${o.id}` : undefined}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
+          className={`min-h-11 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
             value === o.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
@@ -443,7 +443,7 @@ const TONE_CLASS: Record<DeltaTone, string> = {
 };
 
 const CHART_W = 280;
-const CHART_PAD_L = 24;
+const CHART_PAD_L = 30;
 const CHART_PAD_R = 8;
 const CHART_PLOT_W = CHART_W - CHART_PAD_L - CHART_PAD_R;
 const dayCenterX = (i: number, total = 14) => CHART_PAD_L + ((i + 0.5) * CHART_PLOT_W) / total;
@@ -467,7 +467,7 @@ function PercentGuides({ padT, plotH }: { padT: number; plotH: number }) {
             strokeWidth={1}
             strokeDasharray={g.dashed ? '2 2' : undefined}
           />
-          <text x={CHART_PAD_L - 3} y={g.y} textAnchor="end" dominantBaseline="middle" fontSize={7} fill="#71717a">
+          <text x={CHART_PAD_L - 3} y={g.y} textAnchor="end" dominantBaseline="middle" fontSize={9.5} fill="#a1a1aa">
             {g.label}
           </text>
         </g>
@@ -482,7 +482,7 @@ function DateAxisLabels({ days, y }: { days: readonly string[]; y: number }) {
   return (
     <>
       {indices.map((idx) => (
-        <text key={idx} x={dayCenterX(idx, days.length)} y={y} textAnchor="middle" fontSize={7.5} fill="#71717a">
+        <text key={idx} x={dayCenterX(idx, days.length)} y={y} textAnchor="middle" fontSize={9.5} fill="#a1a1aa">
           {days[idx]!.slice(5)}
         </text>
       ))}
@@ -566,7 +566,7 @@ function ProgressSection() {
             type="button"
             onClick={() => setPickedDrill(d.id)}
             data-testid={`progress-drill-${d.id}`}
-            className={`min-h-10 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`min-h-12 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
               activeDrill === d.id
                 ? 'bg-sky-600 text-white'
                 : 'bg-zinc-950/60 text-zinc-400 ring-1 ring-zinc-800 hover:text-zinc-100'
@@ -599,7 +599,7 @@ function ProgressSection() {
                 </span>
               </span>
             </div>
-            <svg viewBox="0 0 280 100" className="block h-auto w-full" data-testid="progress-chart">
+            <svg viewBox="0 0 280 108" className="block h-auto w-full" data-testid="progress-chart">
               <PercentGuides padT={mainPadT} plotH={mainPlotH} />
               {trend.map((d, i) => {
                 if (d.reps <= 0) return null;
@@ -640,7 +640,7 @@ function ProgressSection() {
                   <title>{`${p.day}: ${fmtPct(p.accuracy)}`}</title>
                 </circle>
               ))}
-              <DateAxisLabels days={trend.map((d) => d.day)} y={96} />
+              <DateAxisLabels days={trend.map((d) => d.day)} y={103} />
             </svg>
           </div>
 
@@ -649,7 +649,7 @@ function ProgressSection() {
               <span>Median latency</span>
               <span className="text-zinc-500">Target {fmtMs(targetMs)}</span>
             </div>
-            <svg viewBox="0 0 280 64" className="block h-auto w-full" data-testid="progress-median-chart">
+            <svg viewBox="0 0 280 68" className="block h-auto w-full" data-testid="progress-median-chart">
               <line
                 x1={CHART_PAD_L}
                 x2={CHART_PAD_L + CHART_PLOT_W}
@@ -667,7 +667,7 @@ function ProgressSection() {
                 strokeWidth={1}
                 strokeDasharray="3 3"
               />
-              <text x={CHART_PAD_L - 3} y={targetY} textAnchor="end" dominantBaseline="middle" fontSize={7} fill="#71717a">
+              <text x={CHART_PAD_L - 3} y={targetY} textAnchor="end" dominantBaseline="middle" fontSize={9.5} fill="#a1a1aa">
                 {`${(targetMs / 1000).toFixed(1)}s`}
               </text>
               {medianPoints.length >= 2 && (
@@ -738,7 +738,7 @@ function ProgressSection() {
         ) : !hasGhost ? (
           <p className="text-sm text-zinc-500">No Ghost-Ply tasks in the last 14 days.</p>
         ) : (
-          <svg viewBox="0 0 280 80" className="block h-auto w-full" data-testid="progress-ghost-chart">
+          <svg viewBox="0 0 280 88" className="block h-auto w-full" data-testid="progress-ghost-chart">
             <PercentGuides padT={ghostPadT} plotH={ghostPlotH} />
             {ghostSeries.map(({ key, label, color, dashed, testId, data }) => {
               const pts = data
@@ -770,7 +770,7 @@ function ProgressSection() {
                 </g>
               );
             })}
-            <DateAxisLabels days={ghostBoard.map((d) => d.day)} y={76} />
+            <DateAxisLabels days={ghostBoard.map((d) => d.day)} y={83} />
           </svg>
         )}
       </div>
@@ -1027,7 +1027,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={() => void doExport()}
-          className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
+          className="flex min-h-12 items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
           data-testid="export-btn"
         >
           <Download className="h-4 w-4" /> Export JSON
@@ -1035,7 +1035,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
+          className="flex min-h-12 items-center gap-2 rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium hover:bg-zinc-700"
           data-testid="import-btn"
         >
           <Upload className="h-4 w-4" /> Import JSON
@@ -1055,7 +1055,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={() => setConfirming((c) => !c)}
-          className="flex items-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-sm font-medium text-red-200 hover:bg-red-900"
+          className="flex min-h-12 items-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-sm font-medium text-red-200 hover:bg-red-900"
           data-testid="reset-btn"
         >
           <RotateCcw className="h-4 w-4" /> Reset data

@@ -311,6 +311,9 @@ function GhostTaskView({
       a: () => {
         if (phase === 'narrate') dispatch({ type: 'show_all' });
       },
+      r: () => {
+        if (phase === 'study' && boardless && canSpeak()) speak(startDesc.spoken, voiceLang);
+      },
     },
     phase === 'study' || phase === 'narrate' || phase === 'feedback',
   );
@@ -379,7 +382,7 @@ function GhostTaskView({
             data-testid="ghost-mode-board"
             aria-pressed={!boardless}
             onClick={() => onToggleBoardless(false)}
-            className={`min-h-12 rounded-lg px-3 py-1 transition-colors ${
+            className={`min-h-12 min-w-12 rounded-lg px-3 py-1 transition-colors ${
               !boardless ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
@@ -390,7 +393,7 @@ function GhostTaskView({
             data-testid="ghost-mode-boardless"
             aria-pressed={boardless}
             onClick={() => onToggleBoardless(true)}
-            className={`min-h-12 rounded-lg px-3 py-1 transition-colors ${
+            className={`min-h-12 min-w-12 rounded-lg px-3 py-1 transition-colors ${
               boardless ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
@@ -450,14 +453,26 @@ function GhostTaskView({
               ? 'Read the starting position. No board until you answer.'
               : 'Study the starting position. The board stays frozen during narration.'}
           </p>
-          <button
-            type="button"
-            data-testid="ghost-start"
-            onClick={() => dispatch({ type: 'start_narration' })}
-            className="min-h-12 rounded-xl bg-sky-600 px-6 py-3 font-semibold text-white hover:bg-sky-500"
-          >
-            Start <span className="text-sky-200">(Space / Enter)</span>
-          </button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {boardless && canSpeak() && (
+              <button
+                type="button"
+                data-testid="ghost-repeat-pieces"
+                onClick={() => speak(startDesc.spoken, voiceLang)}
+                className="min-h-12 rounded-xl bg-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-100 hover:bg-zinc-700"
+              >
+                Repeat pieces <span className="text-zinc-400">(R)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="ghost-start"
+              onClick={() => dispatch({ type: 'start_narration' })}
+              className="min-h-12 rounded-xl bg-sky-600 px-6 py-3 font-semibold text-white hover:bg-sky-500"
+            >
+              Start <span className="text-sky-200">(Space / Enter)</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -610,7 +625,7 @@ function GhostTaskView({
                   inputMethod: pointerInputMethod(e.pointerType),
                 });
               }}
-              className="rounded-lg px-2 py-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              className="min-h-12 rounded-lg px-3 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
             >
               Give up
             </button>

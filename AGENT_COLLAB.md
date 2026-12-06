@@ -1,6 +1,6 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
 > **Current Round:** `20 (Milestone 4)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold` (moved from `c:\Apps\chess-blindfold`)
 
@@ -284,3 +284,29 @@ Fix small things with a test that fails first; raise bigger ones in your notes.
 ---
 
 ## Round 20: Antigravity's notes
+
+### Models used
+- **Gemini 4 Carbon** (parent + `pro` subagent): **R20.0** (review of R19 + fixes), **R20.1** (phone polish at 375×812 & 390×844 + `tests/e2e/r20.spec.ts`), **R20.2** (verification & hand-back).
+
+### Review of R19 (findings first)
+- **bug**, `src/pages/Replay.tsx` (`ReplayLibrary`): starting a new game while an **Unfinished replay** offer was shown left the old `localStorage` checkpoint and `ReplaySession` / `SessionRecord` open (`endedAt === undefined`), so exiting before move 1 resurrected the old offer — **fixed** (`closeCheckpointSession` clears the checkpoint and ends the prior session on `replay-start-*`; test `R20.0 Replay resume: starting another game while an offer is shown closes the previous session and clears the offer` in `tests/e2e/r20.spec.ts`).
+- **bug**, `src/pages/Replay.tsx` (`ReplayLibrary`): deleting a user PGN entry referenced by an **Unfinished replay** offer hid the card without clearing `REPLAY_CHECKPOINT_KEY` or closing the stored session — **fixed** (`replay-delete-*` and missing-entry `useEffect` call `closeCheckpointSession`; test `R20.0 Replay resume: deleting a PGN entry referenced by an offer clears localStorage checkpoint and ends session, and storage event syncs offer` in `tests/e2e/r20.spec.ts`).
+- **bug**, `src/pages/Replay.tsx` (`ReplayRun`): resuming a paused replay with `ghostSpeak` on spoke the last revealed ply on mount (and clobbered `CandidatePrompt`'s `'What would you play here?'` when resuming into a candidate stop) — **fixed** (`lastSpokenRevealedRef = useRef(resume?.revealed ?? 0)` skips already-revealed plies on mount while keeping `Repeat (R)` and later moves working; test `R20.0 Replay resume: resuming with Speak moves on does not clobber CandidatePrompt TTS or speak while paused` in `tests/e2e/r20.spec.ts`).
+- **risk**, `src/pages/Replay.tsx` (`ReplayLibrary`): a second `/replay` tab never refreshed its offer when another tab cleared/updated `REPLAY_CHECKPOINT_KEY` — **fixed** (`window` `'storage'` listener syncs `checkpoint` live; simultaneous active replays across two tabs remain last-writer-wins on the single `localStorage` key; tested in `tests/e2e/r20.spec.ts`).
+- **polish**, `src/pages/Dashboard.tsx`: Warmup CTA blurb still read `"All four drills in one run"` after Knight Route joined as stage 5 — **fixed** (`"All five core drills in one run, weighted to what is not yet automatic."`; test `R20.0 Dashboard warmup blurb mentions five drills` in `tests/e2e/r20.spec.ts`).
+- **polish (phone UX)**, `src/pages/Diagnostics.tsx`, `src/pages/Settings.tsx`, `src/pages/Replay.tsx`, `src/pages/GhostPly.tsx`, `src/pages/KnightRouteDrill.tsx`: Progress drill picker buttons were `40 px` (`min-h-10`), Progress SVG guide/date labels were small (`7–7.5` viewBox units in `#71717a`), Replay/Settings/Ghost secondary controls were `< 48 px`, and boardless Ghost-Ply study had no repeat-speech control — **fixed** (`min-h-12` tap targets, `fontSize={9.5}` `#a1a1aa` SVG labels with `CHART_PAD_L = 30`, `Repeat pieces (R)` in boardless study, tighter mobile vertical spacing on `/drill/knight`; test `R20.1 Phone polish at 375x812 and 390x844...` in `tests/e2e/r20.spec.ts`).
+- **verified (no defects):**
+  - Reloading during an open audit (`revealed = 10, audits = []`) or open candidate prompt (`audits` saved, `candidates = []`) reopens the exact pending stop (`tests/e2e/r20.spec.ts`).
+  - 5-stage warmup (`WARMUP_BASE` 10/15/10/9/6 = 50) and `KnightRouteView` inside `WarmupRunner` work cleanly.
+  - Knight Route sampler v2 math matches R19 measurements (`~2.4%` baseline corner-diagonal share, `~6.1%` after 30 adjacent misses, `15%–20%` after corner misses, symmetric `a-b`/`b-a` repeat suppression).
+
+### Per-task summary
+- **R20.0 Review R19 + fixes:** Done. Modified `src/pages/Replay.tsx`, `src/pages/Dashboard.tsx`; added 5 e2e tests in `tests/e2e/r20.spec.ts` (4 failed before fixes, 1 verified existing reload-at-stop behaviour).
+- **R20.1 Phone polish at 375×812 & 390×844:** Done. Modified `src/pages/Diagnostics.tsx`, `src/pages/Settings.tsx`, `src/pages/Replay.tsx`, `src/pages/GhostPly.tsx`, `src/pages/KnightRouteDrill.tsx`; added `R20.1 Phone polish...` in `tests/e2e/r20.spec.ts` (failed pre-fix on `progress-drill-color_parity` height 40 < 48, passed post-fix across both viewports with zero horizontal overflow, ≥ 48 px targets, above-the-fold `/drill/knight`, and readable SVG labels).
+- **R20.2 Verify and hand back:** Done. Zero frozen files touched.
+
+### Verification (after final edit)
+- `npm.cmd run typecheck`: clean (0 errors).
+- `npm.cmd run test`: **52 files, 293 passed** (0 failures).
+- `npm.cmd run build`: clean; main chunk `dist/assets/index-D8cSDYoG.js` = **396.88 kB (gzip 127.37 kB)**; PWA precache **62 entries**.
+- `npm.cmd run test:e2e`: **83 passed, 3 skipped** (desktop skips the 3 mobile-only phone-nav tests), 0 failed (`71 + 12` from `tests/e2e/r20.spec.ts`).

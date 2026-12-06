@@ -284,7 +284,7 @@ export function Settings() {
             data-testid="replay-audit-select"
             value={settings.replayAuditEvery ?? 5}
             onChange={(e) => void saveSettings({ replayAuditEvery: Number(e.target.value) })}
-            className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2"
+            className="min-h-12 rounded-lg border border-zinc-700 bg-zinc-950 px-3"
           >
             {[0, 3, 5, 8, 10].map((n) => (
               <option key={n} value={n}>

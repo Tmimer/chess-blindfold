@@ -173,7 +173,7 @@ export function Dashboard() {
         <Timer className="h-7 w-7 shrink-0" />
         <div className="flex-1">
           <div className="text-lg">3-Minute Daily Warmup</div>
-          <div className="text-sm font-normal text-sky-100">All four drills in one run, weighted to what is not yet automatic.</div>
+          <div className="text-sm font-normal text-sky-100">All five core drills in one run, weighted to what is not yet automatic.</div>
         </div>
         <ChevronRight className="h-5 w-5" />
       </Link>

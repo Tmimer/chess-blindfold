@@ -68,7 +68,7 @@ export function KnightRouteView({
 
   return (
     <DrillShell title={title} subtitle={subtitle} session={session} toolbar={toolbar} voiceBar={voiceBar} showSummary={showSummary}>
-      <div className="flex flex-col items-center gap-6 py-4">
+      <div className="flex flex-col items-center gap-4 py-2 md:gap-6 md:py-4">
         {shown && (
           <div className="flex flex-col items-center gap-1 text-center">
             <div className="text-sm font-medium uppercase tracking-widest text-zinc-400">

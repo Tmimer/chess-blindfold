@@ -12,6 +12,7 @@ import { db, deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySessio
 import type { PgnLibraryEntry, ReplaySession, Square } from '../db/schema';
 import { chooseAuditQuadrant, moveListText, pendingStop, replayPlan, type AuditReason, type Side } from '../drills/replay';
 import {
+  REPLAY_CHECKPOINT_KEY,
   clearCheckpoint,
   readCheckpoint,
   resumeState,
@@ -88,6 +89,45 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
     void seedClassics();
   }, []);
 
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === REPLAY_CHECKPOINT_KEY) {
+        setCheckpoint(readCheckpoint());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const closeCheckpointSession = useCallback((cp: ReplayCheckpoint) => {
+    clearCheckpoint();
+    setCheckpoint(null);
+    void (async () => {
+      const stored = await db.replaySessions.get(cp.sessionId);
+      if (stored && stored.endedAt !== undefined) return;
+      const reps = stored ? stored.audits.length + stored.candidates.length : 0;
+      const correct = stored
+        ? stored.audits.filter((a) => !a.skipped && a.accuracy === 1).length +
+          stored.candidates.filter((c) => c.grade === 'best' || c.grade === 'good').length
+        : 0;
+      if (stored) {
+        await saveReplaySession({ ...stored, endedAt: Date.now() });
+      }
+      await finishSessionRecord(cp.sessionId, { reps, correct });
+    })().catch((e) => console.error('closeCheckpointSession failed', e));
+  }, []);
+
+  useEffect(() => {
+    if (
+      entries !== undefined &&
+      checkpoint &&
+      checkpoint.libraryId !== BUILTIN_ID &&
+      !entries.some((e) => e.id === checkpoint.libraryId)
+    ) {
+      closeCheckpointSession(checkpoint);
+    }
+  }, [entries, checkpoint, closeCheckpointSession]);
+
   const parsed = useMemo(
     () => (entries ?? []).map((entry) => ({ entry, games: parsePgnGames(entry.pgn) })),
     [entries],
@@ -108,12 +148,10 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
   }, [checkpoint, storedForCheckpoint, parsed]);
 
   const discardOffer = () => {
-    clearCheckpoint();
-    setCheckpoint(null);
-    if (storedForCheckpoint && storedForCheckpoint.endedAt === undefined) {
-      void saveReplaySession({ ...storedForCheckpoint, endedAt: Date.now() }).catch((e) =>
-        console.error('saveReplaySession failed', e),
-      );
+    if (checkpoint) closeCheckpointSession(checkpoint);
+    else {
+      clearCheckpoint();
+      setCheckpoint(null);
     }
   };
 
@@ -143,7 +181,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-800 bg-sky-950/40 p-3"
           data-testid="replay-resume"
         >
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-48">
             <div className="text-xs font-semibold uppercase tracking-wider text-sky-300">Unfinished replay</div>
             <div className="truncate text-sm font-medium">{gameTitle(offer.game)}</div>
             <div className="text-xs text-zinc-400" data-testid="replay-resume-where">
@@ -164,7 +202,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
                   resume: offer.state,
                 })
               }
-              className="min-h-12 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-500"
+              className="min-h-12 min-w-12 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-500"
             >
               Resume
             </button>
@@ -172,7 +210,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
               type="button"
               data-testid="replay-resume-discard"
               onClick={discardOffer}
-              className="min-h-12 rounded-lg bg-zinc-800 px-4 text-sm text-zinc-300 hover:bg-zinc-700"
+              className="min-h-12 min-w-12 rounded-lg bg-zinc-800 px-4 text-sm text-zinc-300 hover:bg-zinc-700"
             >
               Discard
             </button>
@@ -192,8 +230,11 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
                   <button
                     type="button"
                     data-testid={`replay-delete-${entry.id}`}
-                    onClick={() => void deletePgn(entry.id)}
-                    className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
+                    onClick={() => {
+                      if (checkpoint?.libraryId === entry.id) closeCheckpointSession(checkpoint);
+                      void deletePgn(entry.id);
+                    }}
+                    className="flex min-h-12 items-center gap-1 rounded-lg px-3 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
                   >
                     <Trash2 className="h-4 w-4" /> Delete
                   </button>
@@ -218,8 +259,11 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
                           key={side}
                           type="button"
                           data-testid={`replay-start-${side}`}
-                          onClick={() => onStart({ entry, gameIndex: i, game: g, follow: side })}
-                          className="min-h-10 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-600"
+                          onClick={() => {
+                            if (checkpoint) closeCheckpointSession(checkpoint);
+                            onStart({ entry, gameIndex: i, game: g, follow: side });
+                          }}
+                          className="min-h-12 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-600"
                         >
                           Follow {side === 'w' ? 'White' : 'Black'}
                         </button>
@@ -235,7 +279,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
 
       <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3">
         <h2 className="text-sm font-semibold">Add games</h2>
-        <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700">
+        <label className="flex min-h-12 w-fit cursor-pointer items-center gap-2 rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700">
           <Upload className="h-4 w-4" /> Upload .pgn
           <input
             type="file"
@@ -265,7 +309,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
             await addPgn('Pasted games', paste);
             setPaste('');
           }}
-          className="min-h-10 w-fit rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700 disabled:opacity-40"
+          className="min-h-12 w-fit rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700 disabled:opacity-40"
         >
           Add pasted PGN
         </button>
@@ -311,6 +355,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
   const recordRef = useRef(record);
   const peekTimerRef = useRef<number | null>(null);
   const chosenAuditRef = useRef<{ ply: number; quadrant: Quadrant; reason: AuditReason } | null>(null);
+  const lastSpokenRevealedRef = useRef(resume?.revealed ?? 0);
 
   const storedSessions = useLiveQuery(() => db.replaySessions.orderBy('startedAt').toArray(), []);
   const pastAudits = useMemo(
@@ -406,7 +451,8 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
 
   // Speak each move as it is revealed.
   useEffect(() => {
-    if (revealed === 0 || !speakOn) return;
+    if (revealed <= lastSpokenRevealedRef.current || !speakOn) return;
+    lastSpokenRevealedRef.current = revealed;
     speak(spokenSan(game.moves[revealed - 1]!.san), lang);
   }, [revealed, speakOn, game, lang]);
 
@@ -463,7 +509,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
             }
             onExit();
           }}
-          className="shrink-0 rounded-lg bg-zinc-800 px-3 py-2 text-sm hover:bg-zinc-700"
+          className="min-h-12 shrink-0 rounded-lg bg-zinc-800 px-4 text-sm hover:bg-zinc-700"
           data-testid="replay-exit"
         >
           Library
