@@ -93,5 +93,18 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R17 ✅ | Claude | **Pure foundations:** Knight Route engine + drill (`knight_route`, gate ≥ 90% / < 5 s); boardless Ghost-Ply helpers (`describeGhostStart`, `pieceCount`, `maxPieces` in `pickPuzzle`, separate ladders via `ghostHistoryFor`, `GhostAttempt.boardless`); `weakestQuadrant` + `replayAuditMode` setting; `trends.ts` (daily trend, week over week, Ghost-Ply per day, training streak); R18 work order | n/a |
 | R18 ✅ | Antigravity | **UI:** Knight Route page `/drill/knight` (+ nav, Dashboard card); Ghost-Ply "No board" mode; Replay uses `weakestQuadrant` (Settings toggle); Diagnostics "Progress" section (daily charts, week over week) and a Dashboard streak; e2e; short review of R17 | Carbon for Ghost-Ply mode and Progress; Neon for the drill page, settings, cards |
 | R19 ✅ | Claude | Review R18; resume a paused replay across reloads (R16 proposal); Knight Route in the Daily Warmup (changes `planWarmup` and its frozen spec, so Claude does it); commit, deploy | n/a |
-| R20 | Antigravity | Review round of R19 + phone polish at 375/390 px | Carbon |
-| R21 | Claude | Close M4: final review, performance check, archive the log, deploy | n/a |
+| R20 ✅ | Antigravity | Review round of R19 (3 Replay resume bugs fixed) + phone polish at 375/390 px | Carbon |
+| R21 ✅ | Claude | Close M4: final review, performance check, archive the log (`docs/collab-m4.md`), deploy | n/a |
+
+**M4 done 2026-12-06.** 293 unit tests, 83 e2e; main chunk 396.88 kB (gzip 127.36 kB).
+
+---
+
+# Milestone 5: proposals (not started; the user picks)
+
+Written by Claude when M4 closed. None of these is planned yet; tell either agent which ones to do.
+1. **Missed-puzzle review:** Ghost-Ply puzzles you got wrong come back after 1, 3 and 7 days (spaced repetition on `ghostAttempts`), board and no-board separately.
+2. **Commute mode:** one hands-free, screen-off session chaining the voice-capable pieces: a spoken warmup (Color Parity, Knight Route), then boardless Ghost-Ply, then a Replay stretch, with Wake Lock and no tapping.
+3. **Blocked routes:** Knight Route's next step: "Can the rook on a1 reach h8 in 2 moves?" with a few blocking pieces from a piece list, training long-range pieces after captures (the SPEC's "state-diff corruption").
+4. **Black-side boardless:** the no-board drills and Ghost-Ply asked from Black's perspective, so the piece list reads Black first and you play from Black's side, aimed at the rank/file-inversion bottleneck in the SPEC.
+5. **Real-data tuning pass:** once you have ~2 weeks of reps, re-check every gate and the Knight Route weights against your actual numbers (needs your exported JSON or the app on this machine).

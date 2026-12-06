@@ -107,7 +107,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Pillar 4, Replay `/replay`:** a PGN library (bundled classics, upload or paste), audio playback at a set pace with no board, a quadrant audit every N moves, and candidate-move prompts graded by Stockfish (best / good / inaccuracy / mistake).
 - **Performance:** routes load on demand; the main bundle is 391 kB (126 kB gzip), and every chunk is precached for offline use.
 
-## Milestone 4 (planned 2026-12-06; plan in `AGENT_ROADMAP.md`)
+## Milestone 4 (done 2026-12-06; log in `docs/collab-m4.md`)
 - **Knight Route `/drill/knight`:** two squares, no board → the fewest knight moves (1–6). Keys `1`–`6`, buttons, voice numbers. A miss shows one shortest route and the colour-parity link (same colour → even). Distances you miss come up more often; ~15% trap pairs (touching squares; a corner with its diagonal neighbour, which takes 4). Gate: ≥ 90% over 40 reps and median < 5 s (a design guess; report real numbers).
 - **Ghost-Ply "No board" mode:** the start position is read as a piece list (`describeGhostStart`), never drawn. Puzzles with ≤ 16 pieces only. Board and boardless modes climb separate ladders (`ghostHistoryFor`); attempts carry `boardless: true`.
 - **Replay audits:** `replayAuditMode` 'weakest' (default) asks the quadrant with the lowest recent audit accuracy (unexplored quadrants first, ≥ 2 pieces); 'busiest' keeps the M3 behaviour.
