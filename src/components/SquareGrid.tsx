@@ -25,6 +25,8 @@ export interface SquareGridProps {
   /** Small text drawn inside a square (heatmap values). */
   labels?: Partial<Record<Square, string>>;
   pieces?: Partial<Record<Square, PieceKind>>;
+  /** M5: any piece glyph by square (rook, queen, pawn...), drawn like `pieces`. */
+  glyphs?: Partial<Record<Square, string>>;
   onSquarePointerDown?: (square: Square, event: ReactPointerEvent<SVGSVGElement>) => void;
   onSquareHover?: (square: Square | null) => void;
   className?: string;
@@ -60,6 +62,7 @@ export function SquareGrid({
   marks,
   labels,
   pieces,
+  glyphs,
   onSquarePointerDown,
   onSquareHover,
   className,
@@ -93,6 +96,7 @@ export function SquareGrid({
         const mark = marks?.[sq];
         const label = labels?.[sq];
         const piece = pieces?.[sq];
+        const glyph = piece ? PIECE_GLYPH[piece] : glyphs?.[sq];
         return (
           <g key={sq} data-square={sq}>
             <rect x={col} y={row} width={1} height={1} fill={fills?.[sq] ?? base} />
@@ -107,9 +111,9 @@ export function SquareGrid({
                 strokeWidth={0.06}
               />
             )}
-            {piece && (
+            {glyph && (
               <text x={col + 0.5} y={row + 0.78} textAnchor="middle" fontSize={0.8} fill="#f8fafc" stroke="#0f172a" strokeWidth={0.03}>
-                {PIECE_GLYPH[piece]}
+                {glyph}
               </text>
             )}
             {label && (

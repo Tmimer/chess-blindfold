@@ -48,3 +48,18 @@ No review opener: there was no Antigravity round since R21's close.
 - **Found while testing (worth knowing for every seeded e2e test):** seeding IndexedDB directly bypasses **Dexie's query cache**. Once any component has run the same query (now the Dashboard's "all ghost attempts"), later hash navigations get the cached, stale result. `m4.spec.ts` "No horizontal overflow at 375 and 390 px…" broke this way. It now reloads after seeding (a comment says why). The app itself always writes through Dexie, so the cache stays correct there. **Rule: reload the page after seeding the DB.**
 
 **Verification:** typecheck clean · 54 files / 305 unit tests · e2e 87 passed / 3 skipped · main chunk 400.06 kB (gzip 128.39 kB), +3 kB for the review card.
+
+**User update (01:43):** "Keep running until you run out of quota, if that means starting another round/milestone, do so." Claude keeps `docs/claude-progress.md` current, and a scheduled task resumes the work at 06:21. Antigravity still gets R26 at 16:00 or when Claude's rounds are done, whichever is first.
+
+## Round 23: Claude (Slider Route) ✅
+- **R23.1 Engine:** done. `src/engine/sliderRoute.ts` (pure) has:
+  - `sliderMoves`, `sliderRoute` (BFS, deterministic), `sliderDistance` (0 = never), `blockingPawn` and `classifySlider`;
+  - `generateSlider` (400 tries; null lets the caller re-pick), `sliderExplanation` and `sliderSpeech`.
+- **R23.2 Drill:** done. `src/drills/sliderRoute.ts`, `slider_route` v1. The mix and gate are in SPEC. `parseSpokenSliderAnswer` is in `rayVoice.ts`.
+- **R23.3 Wiring:**
+  - `slider_route` added to `DrillType` (no Dexie change: `drill` is already an indexed string), backup `DRILLS`, `GATES`, `SAMPLER_TARGET_MS`, Dashboard gate cards and drill list, Diagnostics Progress, nav (`Castle` icon, short "Slider"), route, and the WarmupRunner titles (not a stage).
+  - `SquareGrid` has a new `glyphs` prop for any piece glyph. `PieceKind` stays bishop/knight because backups validate `pieceType`.
+- **R23.4 Tests:** `src/engine/sliderRoute.test.ts` (14), e.g. "a pawn on the line forces a detour (the trap)", "blocked_line puzzles have a pawn on the direct line and a real distance of 2-4", "prompts are valid, never repeat the previous one, and mix the kinds". e2e `tests/e2e/r23.spec.ts` (keys, buttons, miss reveal with pawns, nav/Dashboard, 375 px fit).
+- **Unsure:** the 6 s gate, and whether 1-move "open" prompts (≈ 1/4 of open prompts) are too easy. Real data will tell.
+
+**Verification:** typecheck clean · 55 files / 319 unit tests · e2e 91 passed / 3 skipped · main chunk 401.06 kB (gzip 128.70 kB); `SliderRouteDrill` chunk 7.59 kB.

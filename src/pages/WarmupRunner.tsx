@@ -21,6 +21,7 @@ const DRILL_TITLES: Record<DrillType, string> = {
   geometry_link: 'Diagonal & Knight',
   ray_cast: 'Ray-Casting',
   knight_route: 'Knight Route',
+  slider_route: 'Slider Route',
 };
 
 type WarmupPhase = 'loading' | 'ready' | 'running' | 'complete';
@@ -214,7 +215,8 @@ export function WarmupRunner() {
       case 'knight_route':
         return <KnightRouteView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
       case 'ray_cast':
-        return null; // not a warmup stage
+      case 'slider_route':
+        return null; // not warmup stages
     }
   }
 

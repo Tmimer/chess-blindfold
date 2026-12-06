@@ -1,0 +1,34 @@
+# Claude's running progress note (M5 solo run)
+
+Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or a run after a quota cut) can carry on. The newest state goes at the top.
+
+## Standing instructions from the user (2026-12-07)
+- 01:30: "plan it [M5], and work on it yourself in the meantime, until 4 pm today it's all you." Claude builds the M5 rounds alone. Antigravity is away until 16:00.
+- ~01:43: "Keep running until you run out of quota, if that means starting another round/milestone, do so." Keep this note current. A scheduled task resumes at 06:21.
+- At or after 16:00, or when Claude's planned rounds are done, hand R26 (a review of R22–R25 plus phone polish) to Antigravity: write the work order in `AGENT_COLLAB.md`, then set the header to `STATUS: WAITING_FOR_ANTIGRAVITY`.
+
+## How to resume
+1. Read `AGENTS.md`, then `SPEC.md` (the Milestone 5 section), the M5 table in `AGENT_ROADMAP.md`, and `AGENT_COLLAB.md`.
+2. Run `git status` and `git log --oneline -5`. Uncommitted work is the round in progress (described below).
+3. PATH: `$env:Path = "$env:LOCALAPPDATA\Programs\nodejs-portable;" + $env:Path`. Use the `.cmd` shims.
+4. Before each commit, run typecheck, test, build and `npx.cmd playwright test`.
+5. Commit with `git -c user.name=Tmimer -c user.email=44133996+Tamir322@users.noreply.github.com commit ...`, then `git push origin main`.
+6. Deploy: in the same PowerShell call, set `GIT_CONFIG_COUNT=2`, `GIT_CONFIG_KEY_0=user.name`, `GIT_CONFIG_VALUE_0=Tmimer`, `GIT_CONFIG_KEY_1=user.email`, `GIT_CONFIG_VALUE_1=44133996+Tamir322@users.noreply.github.com`, then run `npm.cmd run deploy`. It prints "Deployed <sha> to gh-pages"; exit code 255 from git warnings is fine.
+7. e2e gotcha: after seeding IndexedDB directly, `page.reload()`. Dexie's query cache otherwise serves stale results.
+
+## State
+- **R22 (missed-puzzle review):** done, committed as `5daa10c` and deployed.
+- **R23 (Slider Route `/drill/slider`):** in progress, uncommitted. Written so far:
+  - `src/engine/sliderRoute.ts` (pure)
+  - `src/drills/sliderRoute.ts`
+  - `src/pages/SliderRouteDrill.tsx`
+  - `parseSpokenSliderAnswer` in `rayVoice.ts`
+  - `glyphs` prop on `SquareGrid`
+  - `slider_route` added to DrillType, backup DRILLS, GATES (≥90% / <6 s, a design guess), SAMPLER_TARGET_MS, the Dashboard lists, the Diagnostics PROGRESS_DRILLS, the Layout nav (icon Castle), the App route, and the WarmupRunner titles (not a warmup stage).
+
+  Typecheck is clean. Still to do:
+  - unit tests (`sliderRoute.test.ts` for the engine and drill, plus a voice parser test);
+  - e2e `tests/e2e/r23.spec.ts`;
+  - a check that the phone nav and e2e still pass with the extra nav item;
+  - SPEC and COLLAB notes, then commit and deploy.
+- **R24 (commute mode `/commute`)**, **R25 (Black side, no board):** not started. Scope is in `AGENT_ROADMAP.md`.

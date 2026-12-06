@@ -121,3 +121,8 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - Board and no-board modes have separate queues. A review replays the same puzzle at the plies it was missed at, with a fresh square check.
   - Review attempts carry `review: true` (optional, not indexed, so no Dexie version change) and are left out of the difficulty ladder (`ghostHistoryFor`). Puzzles in the queue are kept out of normal picks.
   - Ghost-Ply shows "Review missed puzzles (n due)". The Dashboard card links to `#/ghost?review=1`, which opens the mode that has reviews due. `ghostReview.ts` is chess.js-free, because the Dashboard uses it.
+- **Slider Route `/drill/slider` (R23, `src/engine/sliderRoute.ts` + `src/drills/sliderRoute.ts`):**
+  - A rook, bishop or queen (40/35/25%), 2–4 of your own pawns (never move, can't be passed or captured), and a target square → the fewest moves, 1–4, or **Never**. Keys `1`–`4`, `0`/`N`; buttons; voice ("three", "never", "can't").
+  - Kinds: `blocked_line` (target on the piece's line with a pawn between; base 35%, +5% per such miss in the last 50, max 60%), `never` (bishop to the other colour; 15% of bishop prompts, +10% per miss, max 40%), and `open` (a set distance with no pawn on a direct line).
+  - A miss shows one shortest route on a small board with the pawns, plus "The pawn on a5 blocks the direct line" or the colour reason.
+  - Gate: ≥ 90% over 40 reps, median < 6 s (a design guess, like Ray-Casting; report real numbers). It is not a warmup stage.

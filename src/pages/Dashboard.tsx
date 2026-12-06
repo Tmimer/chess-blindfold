@@ -23,6 +23,7 @@ const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
   { drill: 'name_square', to: '/drill/name', title: 'Name the Square' },
   { drill: 'geometry_link', to: '/drill/geometry', title: 'Diagonal & Knight' },
   { drill: 'knight_route', to: '/drill/knight', title: 'Knight Route' },
+  { drill: 'slider_route', to: '/drill/slider', title: 'Slider Route' },
   { drill: 'ray_cast', to: '/drill/ray', title: 'Ray-Casting' },
 ];
 
@@ -37,6 +38,7 @@ const BLURBS: Record<string, string> = {
   '/drill/name': 'A square lights up on a label-free board. Name it.',
   '/drill/geometry': 'Same diagonal? Knight move apart? Yes or no, no board.',
   '/drill/knight': 'How many knight moves from one square to another? No board.',
+  '/drill/slider': 'Rook, bishop or queen around your own pawns: how many moves? No board.',
   '/drill/ray': 'Read a piece list, answer: defended? pinned? hanging? No board.',
 };
 
@@ -194,6 +196,7 @@ export function Dashboard() {
     geometry_link: useGate('geometry_link'),
     ray_cast: useGate('ray_cast'),
     knight_route: useGate('knight_route'),
+    slider_route: useGate('slider_route'),
   };
   const graduated = DRILLS.filter((d) => gates[d.drill]?.met).length;
   const drillLinks = NAV_ITEMS.filter((n) => n.to.startsWith('/drill/'));

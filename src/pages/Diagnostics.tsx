@@ -433,6 +433,7 @@ const PROGRESS_DRILLS: readonly { id: DrillType; label: string }[] = [
   { id: 'name_square', label: 'Name the Square' },
   { id: 'geometry_link', label: 'Diagonal & Knight' },
   { id: 'knight_route', label: 'Knight Route' },
+  { id: 'slider_route', label: 'Slider Route' },
   { id: 'ray_cast', label: 'Ray-Casting' },
 ];
 

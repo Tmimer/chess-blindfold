@@ -6,7 +6,14 @@ export type FileChar = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 export type RankChar = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
 export type Square = `${FileChar}${RankChar}`;
 
-export type DrillType = 'color_parity' | 'coordinate_lock' | 'geometry_link' | 'name_square' | 'ray_cast' | 'knight_route';
+export type DrillType =
+  | 'color_parity'
+  | 'coordinate_lock'
+  | 'geometry_link'
+  | 'name_square'
+  | 'ray_cast'
+  | 'knight_route'
+  | 'slider_route';
 export type Orientation = 'white' | 'black';
 export type SquareColor = 'light' | 'dark';
 export type PieceKind = 'bishop' | 'knight';

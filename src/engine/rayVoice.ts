@@ -31,6 +31,14 @@ export function parseSpokenKnightDistance(transcript: string): number | null {
   return parseSpokenCount(transcript, 1, 6);
 }
 
+const NEVER_RE = /\b(never|can'?t|cannot|impossible|unreachable)\b/i;
+
+/** Slider Route (M5): "never" / "can't" -> 0, else a single count 1-4, or null. */
+export function parseSpokenSliderAnswer(transcript: string): number | null {
+  if (NEVER_RE.test(transcript)) return 0;
+  return parseSpokenCount(transcript, 1, 4);
+}
+
 const NONE_RE = /\b(none|nothing|no piece|no one|nobody|zero)\b/i;
 
 export function parseSpokenRayAnswer(transcript: string, kind: RayAnswerKind): RayAnswer | null {
