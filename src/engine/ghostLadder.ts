@@ -4,7 +4,7 @@
 // square check and the move are correct.
 
 import type { GhostAttempt } from '../db/schema';
-import { GHOST_LEVELS, maxPlies, type Puzzle } from './ghostPly';
+import { GHOST_LEVELS, maxPlies, pieceCount, type Puzzle } from './ghostPly';
 import { pickWeighted, type Rng } from './rng';
 
 export const LADDER_UP = { window: 6, minSuccesses: 5 } as const;
@@ -15,6 +15,14 @@ export const IN_BAND_WEIGHT = 3;
 
 export function ghostSuccess(a: GhostAttempt): boolean {
   return a.checkCorrect && a.moveCorrect;
+}
+
+/**
+ * M4: board mode and boardless mode climb separate ladders. Attempts without the flag are
+ * board mode (everything logged before M4).
+ */
+export function ghostHistoryFor(history: readonly GhostAttempt[], boardless: boolean): GhostAttempt[] {
+  return history.filter((a) => (a.boardless === true) === boardless);
 }
 
 /**
@@ -74,15 +82,18 @@ export interface PickOptions {
   recentIds: ReadonlySet<string>;
   rng: Rng;
   ratingCenter: number;
+  /** M4 boardless mode: only puzzles with at most this many pieces (see BOARDLESS_MAX_PIECES). */
+  maxPieces?: number;
 }
 
 /**
- * Eligible = maxPlies(p) >= plies. Prefer those not in recentIds; if none are fresh, use all
- * eligible. Weighted pick: IN_BAND_WEIGHT when |rating - ratingCenter| <= RATING_BAND, else 1.
- * Returns null when nothing is eligible.
+ * Eligible = maxPlies(p) >= plies (and pieceCount(p.fen) <= maxPieces when given). Prefer those
+ * not in recentIds; if none are fresh, use all eligible. Weighted pick: IN_BAND_WEIGHT when
+ * |rating - ratingCenter| <= RATING_BAND, else 1. Returns null when nothing is eligible.
  */
 export function pickPuzzle(puzzles: readonly Puzzle[], plies: number, options: PickOptions): Puzzle | null {
-  const eligible = puzzles.filter((p) => maxPlies(p) >= plies);
+  const max = options.maxPieces;
+  const eligible = puzzles.filter((p) => maxPlies(p) >= plies && (max === undefined || pieceCount(p.fen) <= max));
   if (eligible.length === 0) return null;
   const fresh = eligible.filter((p) => !options.recentIds.has(p.id));
   const pool = fresh.length > 0 ? fresh : eligible;

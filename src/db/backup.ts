@@ -57,7 +57,7 @@ export async function exportBackup(database: TrainerDB = defaultDb, now = Date.n
   };
 }
 
-const DRILLS: readonly DrillType[] = ['color_parity', 'coordinate_lock', 'geometry_link', 'name_square', 'ray_cast'];
+const DRILLS: readonly DrillType[] = ['color_parity', 'coordinate_lock', 'geometry_link', 'name_square', 'ray_cast', 'knight_route'];
 const METHODS: readonly InputMethod[] = ['keyboard', 'pointer', 'touch', 'voice'];
 const ERRORS: readonly InversionErrorType[] = ['none', 'rank_flip', 'file_mirror', 'full_180_flip', 'adjacent_slip', 'other'];
 const VISIBILITIES: readonly BlindGameRecord['visibility'][] = ['normal', 'disks', 'pawns', 'empty'];
@@ -114,7 +114,8 @@ export function isValidGhostAttempt(x: unknown): x is GhostAttempt {
     typeof x.moveCorrect === 'boolean' &&
     isStr(x.moveReason) &&
     isNum(x.moveLatencyMs) &&
-    METHODS.includes(x.inputMethod as InputMethod)
+    METHODS.includes(x.inputMethod as InputMethod) &&
+    (x.boardless === undefined || typeof x.boardless === 'boolean')
   );
 }
 
@@ -227,7 +228,8 @@ function isValidSettings(x: unknown): x is UserSettings {
     (x.voiceLang === undefined || isStr(x.voiceLang)) &&
     (x.keepAwake === undefined || typeof x.keepAwake === 'boolean') &&
     (x.replaySecondsPerMove === undefined || isNum(x.replaySecondsPerMove)) &&
-    (x.replayAuditEvery === undefined || isNum(x.replayAuditEvery))
+    (x.replayAuditEvery === undefined || isNum(x.replayAuditEvery)) &&
+    (x.replayAuditMode === undefined || x.replayAuditMode === 'weakest' || x.replayAuditMode === 'busiest')
   );
 }
 

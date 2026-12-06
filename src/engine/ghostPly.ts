@@ -17,6 +17,7 @@ import {
   sideToMove,
   type PieceCode,
 } from './chess';
+import { describePosition } from './rayCast';
 import { pickOne, type Rng } from './rng';
 
 export interface Puzzle {
@@ -138,6 +139,37 @@ export function gradeGhostMove(task: GhostTask, input: string): MoveGrade {
   if (parsed.uci === task.expected.uci) return { correct: true, reason: 'match', uci: parsed.uci, san: parsed.san };
   if (isCheckmateAfter(parsed.fenAfter)) return { correct: true, reason: 'alt_mate', uci: parsed.uci, san: parsed.san };
   return { correct: false, reason: 'wrong', uci: parsed.uci, san: parsed.san };
+}
+
+// ---------------------------------------------------------------------------
+// Boardless mode (M4): the start position is a piece list; no board is ever shown.
+// ---------------------------------------------------------------------------
+
+/** Pieces on the board in a FEN (kings included). */
+export function pieceCount(fen: string): number {
+  return fen.split(' ')[0]!.replace(/[^a-zA-Z]/g, '').length;
+}
+
+/**
+ * Boardless tasks use puzzles with at most this many pieces. About 40% of the bundled
+ * 8,000 puzzles qualify (3,170 at <= 16), so every ladder level still has plenty.
+ */
+export const BOARDLESS_MAX_PIECES = 16;
+
+export interface GhostStartDescription {
+  /** "White: Kg1, Rd1, a2. Black: Kg8, Qd8, f7." */
+  text: string;
+  /** "White: king g1, rook d1, pawn a2. Black: ..." */
+  spoken: string;
+  /** "Black to play." (the side making the first narrated move) */
+  toPlay: string;
+}
+
+/** The start position of a task as a piece list, for boardless mode. */
+export function describeGhostStart(task: Pick<GhostTask, 'startFen'>): GhostStartDescription {
+  const d = describePosition(task.startFen);
+  const toPlay = `${sideToMove(task.startFen) === 'white' ? 'White' : 'Black'} to play.`;
+  return { text: d.text, spoken: `${d.spoken} ${toPlay}`, toPlay };
 }
 
 /** Compact file format written by scripts/build-puzzles.mjs. */

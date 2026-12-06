@@ -19,6 +19,7 @@ const DRILL_TITLES: Record<DrillType, string> = {
   name_square: 'Name the Square',
   geometry_link: 'Diagonal & Knight',
   ray_cast: 'Ray-Casting',
+  knight_route: 'Knight Route',
 };
 
 type WarmupPhase = 'loading' | 'ready' | 'running' | 'complete';

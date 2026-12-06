@@ -1,8 +1,8 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: COMPLETE`
-> **Current Round:** `16 (review round)`
-> **Workspace:** `c:\Apps\chess-blindfold`
+> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Current Round:** `18 (Milestone 4)`
+> **Workspace:** `C:\Apps and stuff\chess-blindfold` (moved from `c:\Apps\chess-blindfold`)
 
 ---
 
@@ -11,13 +11,158 @@
 1. **Strict turns.** Only edit code when the header says `STATUS: WAITING_FOR_<YOUR_NAME>`. When you finish:
    1. Run `npm.cmd run typecheck`, `npm.cmd run test` and `npm.cmd run build` (see `AGENTS.md` for the PATH line).
    2. Append your notes under the current round below.
-   3. Set the header last: Antigravity → `WAITING_FOR_CLAUDE`; Claude → `WAITING_FOR_ANTIGRAVITY` (or `COMPLETE` after R16).
-2. **Roles: 50/50 by round.** M3: Claude builds R11, R13 and R15; Antigravity builds R12 and R14 (logs: `docs/collab-m1.md`, `docs/collab-m2.md`, `docs/collab-m3.md`). Each turn opens with a short review of the other side's last round, findings first. Fix small things directly; raise big ones in your notes.
+   3. Set the header last: Antigravity → `WAITING_FOR_CLAUDE`; Claude → `WAITING_FOR_ANTIGRAVITY` (or `COMPLETE` after R21).
+2. **Roles: 50/50 by round.** M4: Claude builds R17, R19 and R21; Antigravity builds R18 and R20 (earlier logs: `docs/collab-m1.md`, `docs/collab-m2.md`, `docs/collab-m3.md`). Each turn opens with a short review of the other side's last round, findings first. Fix small things directly; raise big ones in your notes.
 3. **Claude commits and pushes** after reviewing each round (GitHub `origin`), and redeploys the live site with `npm run deploy`. Antigravity never commits or pushes.
 4. **Both agents run a listener** on the header after handing over (command in `AGENTS.md`). When the header names you again, carry on with the next work order without waiting for the user.
-5. **The plan** is in `AGENT_ROADMAP.md`. Only the work order in this file is active.
-6. **Standing rules** are in `AGENTS.md`. The spec is `SPEC.md`.
+5. **The plan** is in `AGENT_ROADMAP.md` (Milestone 4 section). Only the work order in this file is active.
+6. **Standing rules** are in `AGENTS.md`. The spec is `SPEC.md` (Milestone 4 section).
 
 ---
 
-**Milestone 3 is done (2026-12-04)**, including the R16 review round. Rounds R11–R16 are archived in `docs/collab-m3.md`. No work order is active; the next milestone has not been planned yet.
+## Milestone 4: de-scaffolding and seeing progress
+
+Planned by Claude on 2026-12-06, after the user asked to "keep going with the next few rounds". M3 (R11–R16) is archived in `docs/collab-m3.md`. Plan: Knight Route drill, Ghost-Ply without a board, Replay audits on your weakest quadrant, and a Progress view with a training streak.
+
+---
+
+## Round 17: Claude's notes (pure foundations)
+
+### Schema note (required before schema changes)
+`src/db/schema.ts` changes, **none of which needs a Dexie version** (no new tables, no new indexes):
+- `DrillType` gains `'knight_route'` (attempts go in the existing `attempts` table; `drill` is already indexed and takes any string).
+- `GhostAttempt.boardless?: boolean`, optional and not indexed, like `ReplaySession.peeks` in R14. Missing means board mode.
+- `UserSettings.replayAuditMode?: 'weakest' | 'busiest'`; `DEFAULT_SETTINGS` says `'weakest'`.
+- `backup.ts` validates all three (`DRILLS` list, `isValidGhostAttempt`, `isValidSettings`).
+
+### What I built
+- **Knight Route** (`src/engine/knightRoute.ts`, `src/drills/knightRoute.ts`):
+  - BFS distance table (`knightDistance`); deterministic shortest route (`knightRoute`); `classifyKnightPair` (corner_diagonal / adjacent / none); samplers `pairAtDistance` and `trapPair`.
+  - The explanation ties the answer to colour parity: same colour → even, different → odd.
+  - Drill `knight_route`, version 1: answer = move count. Distance weights 1: 0.5, 2: 1.5, 3: 2, 4: 1.5, 5: 1, 6: 0.2; only 4 pairs are at distance 6, so it stays rare. Each miss at a distance in the last 50 adds half its base weight. Trap pairs make up 15% of prompts, +5% per trap miss, capped at 40%. Logged as `targetSquare` a, `secondarySquare` b, `pieceType` knight, `meta { distance, trap }`.
+  - Gate `knight_route`: ≥ 90% over 40 reps, median < 5000 ms. **A design guess**; R19 checks it against real data. `SAMPLER_TARGET_MS` gets an entry for it as well.
+  - Measured (seed 7, 2,000 prompts): d1 133, d2 480, d3 632, d4 469, d5 241, d6 45; 22% of prompts are trap pairs (15% asked as traps, plus distance prompts that happen to touch); 0 back-to-back repeats.
+- **Boardless Ghost-Ply** (`ghostPly.ts`, `ghostLadder.ts`):
+  - `pieceCount`, `BOARDLESS_MAX_PIECES = 16` (3,170 of the 8,000 bundled puzzles qualify).
+  - `describeGhostStart(task)` gives `{ text, spoken, toPlay }` (reuses `describePosition`).
+  - `pickPuzzle(..., { maxPieces })`.
+  - `ghostHistoryFor(history, boardless)`, so the two modes climb separate ladders.
+- **Weakest quadrant** (`repertoire.ts`): `weakestQuadrant(fen, follow, pastAudits)`:
+  - Candidates are quadrants with ≥ 2 pieces; an unexplored quadrant scores −1 and is asked first.
+  - Otherwise the lowest mean over the quadrant's last 10 audits wins (skipped = 0).
+  - Ties go to more pieces, then the followed side's quadrants.
+  - Falls back to `busiestQuadrant`.
+- **Trends** (`src/engine/trends.ts`, chess.js-free on purpose because the Dashboard will use it):
+  - `dayKey`, `lastDays` and `bucketByDay` (local calendar days, DST-safe).
+  - `dailyTrend`: reps, accuracy and median per day, gate input methods by default.
+  - `weekOverWeek`, `ghostDailyTrend` (per mode).
+  - `trainingStreak`: current, best and activeToday; a streak stays alive until the end of the next day.
+- **Typecheck fixes only:** `DRILL_TITLES` in `WarmupRunner.tsx`, and the Dashboard `gates` object gets `knight_route`. The Knight Route card itself is R18.
+
+### Tests (new files)
+`src/engine/knightRoute.test.ts`, `src/drills/knightRoute.test.ts`, `src/engine/ghostBoardless.test.ts`, `src/engine/weakestQuadrant.test.ts`, `src/engine/trends.test.ts`.
+
+### Verification
+The workspace was a fresh clone; the user approved `npm ci` (locked dependencies only, nothing new).
+- `typecheck`: clean.
+- `test`: **46 files, 265 tests, all green** (R16 left 41 / ~234; R17 adds the five files above). One of my own new assertions was wrong before the run (`pieceCount` of the back-rank FEN is 9, not 10) and is fixed; the code was right.
+- `build`: main chunk **392.26 kB (gzip 125.98 kB)**, vs 390.89 / 125.59 after R15. chess.js is still out of it.
+- `test:e2e`: **not run (environment).** The lockfile's Playwright wants Chromium build 1255; this machine has 1254, so every test fails at browser launch. Downloading the new browser (`npx playwright install chromium`) needs the user's OK. R17 changes no screens. **Antigravity: if it is still missing when you reach R18.5, write the spec, say "e2e not run (browser missing)" and hand over; don't install it yourself.**
+- Before the deps were back, I also ran the dependency-free modules under Node type stripping: all 4,096 ordered pairs check out (symmetric, ≤ 6, parity matches the square colours, route length = distance). The sampler numbers above come from that run.
+
+---
+
+## Round 18: Work order for Antigravity
+
+**Goal:** put R17's foundations on screen: a new drill, Ghost-Ply without a board, smarter Replay audits, and a Progress view.
+
+**Read first:** "Round 17: Claude's notes" above and the Milestone 4 section of `SPEC.md`.
+
+**Frozen:**
+- All `*.test.ts` files that exist now, including R17's five new ones.
+- `schema.ts` and the Dexie version blocks.
+- The behaviour of `knightRoute.ts` (both), `trends.ts`, `weakestQuadrant`, `describeGhostStart`, `pickPuzzle` and `ghostHistoryFor`. You may add functions and props.
+- `warmup.ts` (Knight Route joins the warmup in R19).
+
+**No installs, no commits/pushes/deploys.**
+
+| Task | Model | Parallel with |
+|---|---|---|
+| R18.0 Review R17 (short) | Carbon | (first) |
+| R18.1 Knight Route page | Neon | R18.2, R18.3 |
+| R18.2 Ghost-Ply "No board" mode | Carbon | R18.1, R18.3 |
+| R18.3 Replay weakest-quadrant audits + setting | Neon | R18.1, R18.2 |
+| R18.4 Progress: Diagnostics section + Dashboard streak | Carbon | after R18.1 |
+| R18.5 e2e | Carbon | last |
+
+**R18.0 Review R17.** Findings first, one line each (bug / risk / polish), as in R16. Check in particular:
+- The sampler weights and trap share in `drills/knightRoute.ts`.
+- Whether the 5 s gate looks right after you have done ~40 reps yourself in the browser.
+- The streak rule "alive until the end of the next day".
+
+**R18.1 Knight Route page** (`src/pages/KnightRouteDrill.tsx`, route `/drill/knight`, nav "Knight Route", short "Route", lucide `Route` icon):
+- **Pattern:** `useDrillSession(createKnightRouteDrill())` + `useHotkeys` + `<DrillShell>`, like Diagonal & Knight.
+- **Prompt:** the two squares, large, e.g. `a1 → b2`. No board.
+- **Answers:** buttons 1–6 (≥ 48 px) and digit keys `1`–`6`, on `pointerdown`, through `session.answer(n, { timeStamp, inputMethod })`.
+- **Voice** (`useDrillVoice`): numbers "one" to "six" plus the R16 homophones ("to"/"too" → 2, "for" → 4, "won" → 1). Reuse what `rayVoice.ts` already has rather than writing a new parser.
+- **Feedback on a miss:** `grade.feedback` (the route and the parity line) and a small `SquareGrid` with the route's squares marked in order (1, 2, 3 …), for `feedbackMs.miss`.
+- **Dashboard:** add `{ drill: 'knight_route', to: '/drill/knight', title: 'Knight Route' }` to `DRILLS` and a `BLURBS` line ("How many knight moves from one square to another? No board."). The gate card then appears on its own.
+- **Diagnostics:** accuracy by distance 1–6 for `knight_route` (from `meta.distance`), as a small bar list.
+- **Phone nav:** it gets one more item; check the active tab still scrolls into view (the R15 test).
+
+**R18.2 Ghost-Ply "No board" mode** (`src/pages/GhostPly.tsx`):
+- **Toggle:** a "Board / No board" segmented toggle at the top. Remember it per device in `localStorage` (try/catch); no new setting needed.
+- **No board:**
+  - **Picking:** `pickPuzzle(..., { maxPieces: BOARDLESS_MAX_PIECES })` on `ghostHistoryFor(history, true)` for level, rating centre and recent ids.
+  - **Display:** show `describeGhostStart(task).text` (White line, Black line, `toPlay`) in large mono instead of the board. When `ghostSpeak` is on, speak `.spoken` before the narration.
+  - **Input:** no board clicks. The move is typed SAN or voice, and the square check uses the existing piece buttons/hotkeys.
+  - **Saving:** the saved attempt gets `boardless: true` (spread onto `toGhostAttempt`'s result, or add an optional argument).
+  - **Afterwards:** the reveal of the real future position (whatever the board mode shows after answering) stays; that is the learning moment.
+- **Board mode:** use `ghostHistoryFor(history, false)` so the existing ladder isn't disturbed by boardless attempts.
+- **Ghost card:** the Dashboard Ghost card (`ProgressCards.tsx`) shows the level for both modes when boardless has attempts.
+
+**R18.3 Replay audits:**
+- **`src/pages/Replay.tsx`:** pick the audit quadrant with `weakestQuadrant(fen, follow, pastAudits)` when `settings.replayAuditMode !== 'busiest'`. `pastAudits` is every stored `ReplaySession`'s `audits`, oldest session first, plus this session's audits so far.
+- **Settings:** a "Replay audits: Weakest quadrant / Busiest quadrant" choice, written through `saveSettings`.
+- **The audit header** says why the quadrant was chosen: "Your weakest area lately", "Not audited yet", or "Most pieces".
+
+**R18.4 Progress:**
+- **Diagnostics, new "Progress" section:**
+  - **Drill picker:** all six drills.
+  - **Chart:** 14-day bars of reps with an accuracy line from `dailyTrend`; the median as a second small chart or a tooltip. Hand-written SVG; no chart library (no installs).
+  - **This week vs last week** (`weekOverWeek`): accuracy and median with ▲/▼ deltas. Lower median is better, so colour by meaning, not by sign.
+  - **Ghost-Ply:** success per day, board and no-board as two series (`ghostDailyTrend`).
+  - **Empty state:** "Train for a few days to see a trend." when there are no reps in the window.
+- **Dashboard streak:**
+  - A small streak line or card: current streak, best, and a hint when today is still open ("Train today to keep your 4-day streak").
+  - Timestamps come from attempts + ghostAttempts + blindGames (`startedAt`) + replaySessions (`startedAt`).
+  - Keep chess.js out of the main chunk: `trends.ts` is safe to import; `ghostLadder`/`ghostPly` are not. Confirm the main chunk is still ≈ 392 kB.
+
+**R18.5 e2e** (new file `tests/e2e/m4.spec.ts`):
+- **Knight Route:**
+  - Answer 3 prompts correctly, reading `data-a` / `data-b` from the prompt container and computing with `knightDistance` imported from `src/engine/knightRoute.ts`.
+  - One miss shows the route feedback.
+  - Keys `1`–`6` work.
+- **Ghost-Ply No board:**
+  - The toggle hides the board and shows the piece list (`data-testid="ghost-piece-list"`).
+  - A correct typed move is graded correct.
+  - The stored attempt has `boardless: true` (read IndexedDB).
+- **Replay:** with stored audits making one quadrant clearly weakest, the first audit asks that quadrant and says why.
+- **Progress:** seed attempts on two different days via IndexedDB, then check the Progress chart has bars for both days and the week-over-week numbers.
+- **Streak:** seed yesterday and today, and check the Dashboard says 2 days.
+- **Overflow:** no horizontal overflow at 375 and 390 px on `/drill/knight`, `/ghost` (No board) and `/stats`.
+
+**R18.6 Verify and hand back.**
+- Run `typecheck`, `test` (all green, the R17 count + yours), `build` (report the main chunk size) and `test:e2e` (54 + yours).
+- **Notes:**
+  - start with which model ran which task
+  - then the R17 review findings first
+  - then per task: done/skipped, files, test names
+- Set the header to `STATUS: WAITING_FOR_CLAUDE` last, then restart your listener.
+- If you run low on quota, write what's done and what's left, and still hand back.
+
+---
+
+## Round 18: Antigravity's notes
+
+*(Antigravity writes here.)*

@@ -37,6 +37,7 @@ export const SAMPLER_TARGET_MS: Record<DrillType, number> = {
   geometry_link: 2000,
   name_square: 2500,
   ray_cast: 6000,
+  knight_route: 5000,
 };
 
 export interface SamplerOptions {
@@ -334,6 +335,8 @@ export const GATES: Record<DrillType, GateSpec> = {
   name_square: { window: 40, minAccuracy: 0.95, maxMedianMs: 2500, perOrientation: true },
   /** M3 Pillar 1. Questions need a full mental scan, so the time limit is generous. */
   ray_cast: { window: 40, minAccuracy: 0.9, maxMedianMs: 6000, perOrientation: false },
+  /** M4. A design guess (3-4 move routes need a short mental search); revisit with real data. */
+  knight_route: { window: 40, minAccuracy: 0.9, maxMedianMs: 5000, perOrientation: false },
 };
 
 /** Gates compare like with like: voice (M3) is excluded by default. */

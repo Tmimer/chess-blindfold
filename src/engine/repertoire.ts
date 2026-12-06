@@ -159,6 +159,43 @@ export function busiestQuadrant(fen: string, follow: 'w' | 'b'): Quadrant {
   return best;
 }
 
+/** What weakestQuadrant needs from a past audit (ReplaySession['audits'][number] fits). */
+export interface PastAudit {
+  quadrant: string;
+  accuracy: number;
+  skipped: boolean;
+}
+
+export const WEAKEST_QUADRANT = {
+  /** Only a quadrant's last N audits count. */
+  window: 10,
+  /** A quadrant with fewer pieces than this right now is not worth auditing. */
+  minPieces: 2,
+} as const;
+
+/**
+ * M4 "weakest quadrant" audit mode. `past` is every earlier audit, OLDEST FIRST, across sessions.
+ * - Candidates: quadrants with >= WEAKEST_QUADRANT.minPieces pieces in `fen`. None -> busiestQuadrant.
+ * - Score: mean accuracy over the quadrant's last WEAKEST_QUADRANT.window audits, a skipped
+ *   audit counting as 0. A quadrant never audited scores -1, so it is asked first.
+ * - Lowest score wins. Ties: more pieces, then the followed side's quadrants, then QUADRANTS order.
+ */
+export function weakestQuadrant(fen: string, follow: 'w' | 'b', past: readonly PastAudit[]): Quadrant {
+  const placed = placementFromFen(fen);
+  const pieces = (q: Quadrant) => quadrantSquares(q).filter((s) => placed[s]).length;
+  const candidates = QUADRANTS.filter((q) => pieces(q) >= WEAKEST_QUADRANT.minPieces);
+  if (candidates.length === 0) return busiestQuadrant(fen, follow);
+  const score = (q: Quadrant) => {
+    const mine = past.filter((a) => a.quadrant === q).slice(-WEAKEST_QUADRANT.window);
+    if (mine.length === 0) return -1;
+    return mine.reduce((s, a) => s + (a.skipped ? 0 : a.accuracy), 0) / mine.length;
+  };
+  const own = (q: Quadrant) => ((q.startsWith('white') ? 'w' : 'b') === follow ? 1 : 0);
+  return [...candidates].sort(
+    (a, b) => score(a) - score(b) || pieces(b) - pieces(a) || own(b) - own(a) || QUADRANTS.indexOf(a) - QUADRANTS.indexOf(b),
+  )[0]!;
+}
+
 /** Stockfish score from the mover's point of view, as used by candidate grading. */
 export interface EngineScore {
   cp?: number;

@@ -1,7 +1,7 @@
 # Message to paste into Antigravity (each of its turns)
 
 ```
-You are building the Blindfold Chess Trainer in c:\Apps\chess-blindfold together with Claude, taking turns.
+You are building the Blindfold Chess Trainer in C:\Apps and stuff\chess-blindfold together with Claude, taking turns.
 
 1. Read AGENTS.md, SPEC.md, then AGENT_COLLAB.md.
 2. If the Turn State header in AGENT_COLLAB.md is not STATUS: WAITING_FOR_ANTIGRAVITY, stop and tell me.

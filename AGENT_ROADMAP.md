@@ -79,3 +79,19 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | Round | Builder | Scope | Status |
 |---|---|---|---|
 | R16 | Antigravity reviews, Claude closes | Independent review of Claude's R14 + R15 (built in one unattended run after a quota gap), small fixes with tests, Dashboard heading, reveal-board coordinates | ✅ |
+
+---
+
+# Milestone 4 roadmap (written by Claude, 2026-12-06)
+
+**Started 2026-12-06** when the user asked Claude to "keep going with the next few rounds". Claude planned it from M3's open items and the SPEC's "Why"; the user can change it at any round. Log: `AGENT_COLLAB.md` (archived to `docs/collab-m4.md` at the end).
+
+**Theme: de-scaffolding and seeing progress.** Ghost-Ply loses its board, a new boardless geometry drill drills multi-move knight routes, Replay audits go where you are weakest, and the app finally shows whether you are improving.
+
+| Round | Builder | Scope | Model hint (Antigravity) |
+|---|---|---|---|
+| R17 | Claude | **Pure foundations:** Knight Route engine + drill (`knight_route`, gate ≥ 90% / < 5 s); boardless Ghost-Ply helpers (`describeGhostStart`, `pieceCount`, `maxPieces` in `pickPuzzle`, separate ladders via `ghostHistoryFor`, `GhostAttempt.boardless`); `weakestQuadrant` + `replayAuditMode` setting; `trends.ts` (daily trend, week over week, Ghost-Ply per day, training streak); R18 work order | n/a |
+| R18 | Antigravity | **UI:** Knight Route page `/drill/knight` (+ nav, Dashboard card); Ghost-Ply "No board" mode; Replay uses `weakestQuadrant` (Settings toggle); Diagnostics "Progress" section (daily charts, week over week) and a Dashboard streak; e2e; short review of R17 | Carbon for Ghost-Ply mode and Progress; Neon for the drill page, settings, cards |
+| R19 | Claude | Review R18; resume a paused replay across reloads (R16 proposal); Knight Route in the Daily Warmup (changes `planWarmup` and its frozen spec, so Claude does it); commit, deploy | n/a |
+| R20 | Antigravity | Review round of R19 + phone polish at 375/390 px | Carbon |
+| R21 | Claude | Close M4: final review, performance check, archive the log, deploy | n/a |

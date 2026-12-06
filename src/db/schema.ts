@@ -6,7 +6,7 @@ export type FileChar = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 export type RankChar = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
 export type Square = `${FileChar}${RankChar}`;
 
-export type DrillType = 'color_parity' | 'coordinate_lock' | 'geometry_link' | 'name_square' | 'ray_cast';
+export type DrillType = 'color_parity' | 'coordinate_lock' | 'geometry_link' | 'name_square' | 'ray_cast' | 'knight_route';
 export type Orientation = 'white' | 'black';
 export type SquareColor = 'light' | 'dark';
 export type PieceKind = 'bishop' | 'knight';
@@ -90,6 +90,11 @@ export interface GhostAttempt {
   /** From the end of the narration to the move answer. */
   moveLatencyMs: number;
   inputMethod: InputMethod;
+  /**
+   * M4: the start position was given as a piece list, with no board at all. Optional and not
+   * indexed, so no Dexie version change; missing means the classic board mode.
+   */
+  boardless?: boolean;
 }
 
 /** One reconstruction at a checkpoint of a blindfold game (Pillar 3). */
@@ -204,6 +209,8 @@ export interface UserSettings {
   replaySecondsPerMove?: number;
   /** Replay (M3): audit every N full moves (0 = off). */
   replayAuditEvery?: number;
+  /** Replay (M4): which quadrant an audit asks about. Missing means 'weakest'. */
+  replayAuditMode?: 'weakest' | 'busiest';
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -221,4 +228,5 @@ export const DEFAULT_SETTINGS: UserSettings = {
   keepAwake: true,
   replaySecondsPerMove: 3,
   replayAuditEvery: 5,
+  replayAuditMode: 'weakest',
 };
