@@ -16,6 +16,7 @@ const CoordinateLockDrill = page(() => import('./pages/CoordinateLockDrill'), 'C
 const Diagnostics = page(() => import('./pages/Diagnostics'), 'Diagnostics');
 const GeometryLinkDrill = page(() => import('./pages/GeometryLinkDrill'), 'GeometryLinkDrill');
 const GhostPly = page(() => import('./pages/GhostPly'), 'GhostPly');
+const KnightRouteDrill = page(() => import('./pages/KnightRouteDrill'), 'KnightRouteDrill');
 const NameSquareDrill = page(() => import('./pages/NameSquareDrill'), 'NameSquareDrill');
 const RayCastDrill = page(() => import('./pages/RayCastDrill'), 'RayCastDrill');
 const ReconstructLab = page(() => import('./pages/ReconstructLab'), 'ReconstructLab');
@@ -33,6 +34,7 @@ export function App() {
           <Route path="drill/color" element={<ColorParityDrill />} />
           <Route path="drill/coordinates" element={<CoordinateLockDrill />} />
           <Route path="drill/geometry" element={<GeometryLinkDrill />} />
+          <Route path="drill/knight" element={<KnightRouteDrill />} />
           <Route path="drill/name" element={<NameSquareDrill />} />
           <Route path="drill/ray" element={<RayCastDrill />} />
           <Route path="ghost" element={<GhostPly />} />

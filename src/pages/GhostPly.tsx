@@ -7,10 +7,18 @@ import { createGhostSession, ghostReducer, toGhostAttempt, type GhostSessionStat
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
 import { pointerInputMethod } from '../engine/drill';
-import { currentLevel, pickPuzzle, ratingCenter } from '../engine/ghostLadder';
-import { buildGhostTask, formatLine, type Puzzle } from '../engine/ghostPly';
+import { currentLevel, ghostHistoryFor, pickPuzzle, ratingCenter } from '../engine/ghostLadder';
+import {
+  BOARDLESS_MAX_PIECES,
+  buildGhostTask,
+  describeGhostStart,
+  formatLine,
+  maxPlies,
+  pieceCount,
+  type Puzzle,
+} from '../engine/ghostPly';
 import { playFeedbackTone } from '../engine/sound';
-import { speak, speakThen, spokenSan } from '../engine/speech';
+import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -43,28 +51,65 @@ const PIECE_HOTKEYS: Record<string, PieceCode> = {
   p: 'bP',
 };
 
+const GHOST_BOARDLESS_KEY = 'blindfold.ghostBoardless';
+
+function readBoardlessPref(): boolean {
+  try {
+    return localStorage.getItem(GHOST_BOARDLESS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function cancelSpeech(): void {
+  if (!canSpeak()) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore cancellation errors.
+  }
+}
+
+function splitDescription(text: string): [string, string] {
+  const m = /^White: (.*?)\. Black: (.*?)\.$/.exec(text);
+  return m ? [m[1]!, m[2]!] : [text, ''];
+}
+
 function newSessionId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `g-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function nextTaskForHistory(puzzles: readonly Puzzle[], history: readonly GhostAttempt[]) {
-  const recent200 = history.slice(-200);
+function nextTaskForHistory(puzzles: readonly Puzzle[], history: readonly GhostAttempt[], boardless: boolean) {
+  const modeHistory = ghostHistoryFor(history, boardless);
+  const recent200 = modeHistory.slice(-200);
   const level = currentLevel(recent200);
   const center = ratingCenter(recent200);
-  const recentIds = new Set(history.slice(-300).map((a) => a.puzzleId));
-  const puzzle = pickPuzzle(puzzles, level, { recentIds, rng: Math.random, ratingCenter: center }) ?? puzzles[0]!;
-  return buildGhostTask(puzzle, level, Math.random);
+  const recentIds = new Set(modeHistory.slice(-300).map((a) => a.puzzleId));
+  const puzzle =
+    pickPuzzle(puzzles, level, {
+      recentIds,
+      rng: Math.random,
+      ratingCenter: center,
+      maxPieces: boardless ? BOARDLESS_MAX_PIECES : undefined,
+    }) ??
+    (boardless ? puzzles.find((p) => pieceCount(p.fen) <= BOARDLESS_MAX_PIECES) : undefined) ??
+    puzzles[0]!;
+  return buildGhostTask(puzzle, Math.min(level, maxPlies(puzzle)), Math.random);
 }
 
 function GhostTaskView({
   initialState,
+  boardless,
+  onToggleBoardless,
   onCompleted,
   onNext,
 }: {
   initialState: GhostSessionState;
-  onCompleted: (state: GhostSessionState) => void;
+  boardless: boolean;
+  onToggleBoardless: (next: boolean) => void;
+  onCompleted: (state: GhostSessionState, isBoardless: boolean) => void;
   onNext: () => void;
 }) {
   const settings = useSettings();
@@ -72,6 +117,7 @@ function GhostTaskView({
   const [moveText, setMoveText] = useState('');
   const checkShownAtRef = useRef<number | null>(null);
   const moveShownAtRef = useRef<number | null>(null);
+  const spokenStartRef = useRef(false);
   const lastSpokenPlyRef = useRef(0);
   const loggedRef = useRef(false);
   const boardInputRef = useRef<InputMethod>('pointer');
@@ -87,6 +133,8 @@ function GhostTaskView({
   }, []);
 
   const { task, phase } = state;
+  const startDesc = describeGhostStart(task);
+  const [whiteLine, blackLine] = splitDescription(startDesc.text);
 
   // Measure paint times for check and initial entry to move phase.
   useLayoutEffect(() => {
@@ -115,6 +163,14 @@ function GhostTaskView({
     return () => clearTimeout(id);
   }, [phase, state.revealedPlies, settings.ghostMsPerPly]);
 
+  // Speak starting piece list once in boardless study phase.
+  useEffect(() => {
+    if (!boardless || phase !== 'study' || (!settings.ghostSpeak && !handsFree)) return;
+    if (spokenStartRef.current) return;
+    spokenStartRef.current = true;
+    speak(startDesc.spoken, voiceLang);
+  }, [boardless, phase, settings.ghostSpeak, handsFree, startDesc.spoken, voiceLang]);
+
   // Speech on newly revealed plies.
   useEffect(() => {
     if (phase !== 'narrate' || (!settings.ghostSpeak && !handsFree)) return;
@@ -132,8 +188,8 @@ function GhostTaskView({
     if (settings.soundEnabled) {
       playFeedbackTone(Boolean(state.checkCorrect && state.moveResult?.correct));
     }
-    onCompleted(state);
-  }, [phase, state, settings.soundEnabled, onCompleted]);
+    onCompleted(state, boardless);
+  }, [phase, state, boardless, settings.soundEnabled, onCompleted]);
 
   const submitCheck = (answer: PieceCode | 'empty', timeStamp: number) => {
     const shown = checkShownAtRef.current;
@@ -293,7 +349,7 @@ function GhostTaskView({
   return (
     <section className="flex flex-col items-center gap-3" data-testid="ghost-page" data-phase={phase}>
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className="rounded-full bg-sky-950 px-3 py-1 text-xs font-bold tracking-wider text-sky-300 ring-1 ring-sky-700/60"
             data-testid="ghost-level-badge"
@@ -311,38 +367,89 @@ function GhostTaskView({
             {pillText}
           </span>
         </div>
+
+        <div
+          role="group"
+          aria-label="Ghost-Ply display mode"
+          data-testid="ghost-mode-toggle"
+          className="inline-flex rounded-xl border border-zinc-700 bg-zinc-900 p-0.5 text-xs font-semibold"
+        >
+          <button
+            type="button"
+            data-testid="ghost-mode-board"
+            aria-pressed={!boardless}
+            onClick={() => onToggleBoardless(false)}
+            className={`min-h-12 rounded-lg px-3 py-1 transition-colors ${
+              !boardless ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            Board
+          </button>
+          <button
+            type="button"
+            data-testid="ghost-mode-boardless"
+            aria-pressed={boardless}
+            onClick={() => onToggleBoardless(true)}
+            className={`min-h-12 rounded-lg px-3 py-1 transition-colors ${
+              boardless ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            No board
+          </button>
+        </div>
       </div>
 
-      <div
-        className="w-full max-w-[min(92vw,52vh)]"
-        onPointerDownCapture={(e) => {
-          boardInputRef.current = pointerInputMethod(e.pointerType);
-        }}
-      >
-        <ChessBoard
-          fen={phase === 'feedback' ? task.futureFen : task.startFen}
-          orientation={task.orientation}
-          coordinates={false}
-          lastMove={expectedLastMove}
-          marks={boardMarks}
-          onSquareSelect={
-            phase === 'move'
-              ? (sq) =>
-                  dispatch({
-                    type: 'select_square',
-                    square: sq,
-                    latencyMs: currentMoveLatency(performance.now()),
-                    inputMethod: boardInputRef.current,
-                  })
-              : undefined
-          }
-          testId="ghost-board"
-        />
-      </div>
+      {boardless && phase !== 'feedback' ? (
+        <div
+          data-testid="ghost-piece-list"
+          className="w-full max-w-xl space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 font-mono text-lg leading-snug md:text-2xl"
+        >
+          <div className="break-words">
+            <span className="text-zinc-400">White:</span> {whiteLine}
+          </div>
+          {blackLine && (
+            <div className="break-words">
+              <span className="text-zinc-400">Black:</span> {blackLine}
+            </div>
+          )}
+          <div className="font-sans text-base font-medium text-sky-300">{startDesc.toPlay}</div>
+        </div>
+      ) : (
+        <div
+          className="w-full max-w-[min(92vw,52vh)]"
+          onPointerDownCapture={(e) => {
+            boardInputRef.current = pointerInputMethod(e.pointerType);
+          }}
+        >
+          <ChessBoard
+            fen={phase === 'feedback' ? task.futureFen : task.startFen}
+            orientation={task.orientation}
+            coordinates={false}
+            lastMove={expectedLastMove}
+            marks={boardMarks}
+            onSquareSelect={
+              phase === 'move' && !boardless
+                ? (sq) =>
+                    dispatch({
+                      type: 'select_square',
+                      square: sq,
+                      latencyMs: currentMoveLatency(performance.now()),
+                      inputMethod: boardInputRef.current,
+                    })
+                : undefined
+            }
+            testId="ghost-board"
+          />
+        </div>
+      )}
 
       {phase === 'study' && (
         <div className="flex flex-col items-center gap-2 py-2 text-center">
-          <p className="text-sm text-zinc-400">Study the starting position. The board stays frozen during narration.</p>
+          <p className="text-sm text-zinc-400">
+            {boardless
+              ? 'Read the starting position. No board until you answer.'
+              : 'Study the starting position. The board stays frozen during narration.'}
+          </p>
           <button
             type="button"
             data-testid="ghost-start"
@@ -466,7 +573,7 @@ function GhostTaskView({
               type="text"
               value={moveText}
               onChange={(e) => setMoveText(e.target.value)}
-              placeholder="e.g. Qxf7+ or click 2 squares"
+              placeholder={boardless ? 'e.g. Qxf7+ or UCI (e2e4)' : 'e.g. Qxf7+ or click 2 squares'}
               data-testid="ghost-move-input"
               className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
             />
@@ -484,7 +591,13 @@ function GhostTaskView({
             </p>
           )}
           <div className="flex w-full items-center justify-between text-xs text-zinc-500">
-            <span>{state.selectedSquare ? `From ${state.selectedSquare} — click target` : 'Type SAN/UCI or click from → to'}</span>
+            <span>
+              {boardless
+                ? 'Type SAN/UCI (or use voice)'
+                : state.selectedSquare
+                  ? `From ${state.selectedSquare} — click target`
+                  : 'Type SAN/UCI or click from → to'}
+            </span>
             <button
               type="button"
               data-testid="ghost-give-up"
@@ -570,14 +683,19 @@ function GhostTaskView({
 
 export function GhostPly() {
   const { puzzles, error } = usePuzzles();
+  const [boardless, setBoardless] = useState<boolean>(readBoardlessPref);
   const [taskState, setTaskState] = useState<GhostSessionState | null>(null);
   const [taskKey, setTaskKey] = useState(0);
   useWakeLock(Boolean(puzzles && taskState && !error));
 
+  const boardlessRef = useRef(boardless);
+  boardlessRef.current = boardless;
   const historyRef = useRef<GhostAttempt[]>([]);
   const sessionIdRef = useRef(newSessionId());
   const sessionStartedRef = useRef(false);
   const statsRef = useRef({ reps: 0, correct: 0 });
+
+  useEffect(() => () => cancelSpeech(), []);
 
   useEffect(() => {
     if (!puzzles || puzzles.length === 0) return;
@@ -596,7 +714,7 @@ export function GhostPly() {
           correct: 0,
         }).catch((e) => console.error('ghost startSessionRecord failed', e));
       }
-      setTaskState(createGhostSession(nextTaskForHistory(puzzles, history)));
+      setTaskState(createGhostSession(nextTaskForHistory(puzzles, history, boardlessRef.current)));
       setTaskKey((k) => k + 1);
     })().catch((e) => console.error('ghost load history failed', e));
     return () => {
@@ -604,8 +722,26 @@ export function GhostPly() {
     };
   }, [puzzles]);
 
-  const handleCompleted = useCallback((finished: GhostSessionState) => {
-    const attempt = toGhostAttempt(finished, sessionIdRef.current);
+  const handleToggleBoardless = useCallback(
+    (next: boolean) => {
+      if (next === boardlessRef.current) return;
+      cancelSpeech();
+      boardlessRef.current = next;
+      setBoardless(next);
+      try {
+        localStorage.setItem(GHOST_BOARDLESS_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors.
+      }
+      if (!puzzles || puzzles.length === 0) return;
+      setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current, next)));
+      setTaskKey((k) => k + 1);
+    },
+    [puzzles],
+  );
+
+  const handleCompleted = useCallback((finished: GhostSessionState, isBoardless: boolean) => {
+    const attempt = toGhostAttempt(finished, sessionIdRef.current, Date.now(), isBoardless);
     historyRef.current = [...historyRef.current, attempt].slice(-300);
     statsRef.current = {
       reps: statsRef.current.reps + 1,
@@ -619,7 +755,8 @@ export function GhostPly() {
 
   const handleNext = useCallback(() => {
     if (!puzzles || puzzles.length === 0) return;
-    setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current)));
+    cancelSpeech();
+    setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current, boardlessRef.current)));
     setTaskKey((k) => k + 1);
   }, [puzzles]);
 
@@ -639,5 +776,14 @@ export function GhostPly() {
     );
   }
 
-  return <GhostTaskView key={taskKey} initialState={taskState} onCompleted={handleCompleted} onNext={handleNext} />;
+  return (
+    <GhostTaskView
+      key={taskKey}
+      initialState={taskState}
+      boardless={boardless}
+      onToggleBoardless={handleToggleBoardless}
+      onCompleted={handleCompleted}
+      onNext={handleNext}
+    />
+  );
 }

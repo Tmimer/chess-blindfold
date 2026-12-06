@@ -48,6 +48,24 @@ export function useReplaySessions(limit: number): ReplaySession[] | undefined {
   return useLiveQuery(() => recentReplaySessions(limit), [limit]);
 }
 
+/** Every attempt across all drills (oldest first), live. For Diagnostics Progress. */
+export function useAllAttemptsAnyDrill(): AttemptLog[] | undefined {
+  return useLiveQuery(() => db.attempts.orderBy('timestamp').toArray(), []);
+}
+
+/** Timestamps from all training tables for computing the daily training streak. */
+export function useStreakTimestamps(): number[] | undefined {
+  return useLiveQuery(async () => {
+    const [a, g, b, r] = await Promise.all([
+      db.attempts.orderBy('timestamp').keys(),
+      db.ghostAttempts.orderBy('timestamp').keys(),
+      db.blindGames.orderBy('startedAt').keys(),
+      db.replaySessions.orderBy('startedAt').keys(),
+    ]);
+    return [...a, ...g, ...b, ...r].filter((x): x is number => typeof x === 'number');
+  }, []);
+}
+
 export function useSettings(): UserSettings {
   return useLiveQuery(() => getSettings(), [], DEFAULT_SETTINGS);
 }

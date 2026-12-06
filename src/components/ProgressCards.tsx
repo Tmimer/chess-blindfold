@@ -1,7 +1,7 @@
 import { ChevronRight, EyeOff, Ghost } from 'lucide-react';
 import { Link } from 'react-router';
 import { blindSummary, suggestedStage } from '../engine/blindStats';
-import { currentLevel, ghostSummary } from '../engine/ghostLadder';
+import { currentLevel, ghostHistoryFor, ghostSummary } from '../engine/ghostLadder';
 import { useBlindGames, useGhostAttempts } from '../hooks/useAttempts';
 
 // Dashboard cards whose stats need chess.js (lazy-loaded by the Dashboard).
@@ -9,7 +9,10 @@ import { useBlindGames, useGhostAttempts } from '../hooks/useAttempts';
 export function GhostCard() {
   const history = useGhostAttempts(200);
   if (!history) return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" />;
-  const level = currentLevel(history);
+  const boardHist = ghostHistoryFor(history, false);
+  const blindHist = ghostHistoryFor(history, true);
+  const boardLevel = currentLevel(boardHist);
+  const blindLevel = currentLevel(blindHist);
   const recent20 = ghostSummary(history.slice(-20));
   const full = ghostSummary(history);
   const rateText = recent20.successRate === null ? '–' : `${Math.round(recent20.successRate * 100)}%`;
@@ -23,9 +26,26 @@ export function GhostCard() {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">Ghost-Ply</span>
-          <span className="rounded-full bg-sky-950 px-2.5 py-0.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-700/60">
-            Level {level}
-          </span>
+          {blindHist.length === 0 ? (
+            <span className="rounded-full bg-sky-950 px-2.5 py-0.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-700/60">
+              Level {boardLevel}
+            </span>
+          ) : (
+            <>
+              <span
+                data-testid="ghost-card-board-level"
+                className="rounded-full bg-sky-950 px-2.5 py-0.5 text-xs font-semibold text-sky-300 ring-1 ring-sky-700/60"
+              >
+                Board L{boardLevel}
+              </span>
+              <span
+                data-testid="ghost-card-boardless-level"
+                className="rounded-full bg-emerald-950 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-700/60"
+              >
+                No board L{blindLevel}
+              </span>
+            </>
+          )}
         </div>
         <div className="mt-0.5 text-sm text-zinc-400 tabular-nums">
           Last 20: <strong className="text-zinc-200">{rateText}</strong> · Best level:{' '}

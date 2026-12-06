@@ -1,6 +1,6 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
 > **Current Round:** `18 (Milestone 4)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold` (moved from `c:\Apps\chess-blindfold`)
 
@@ -165,4 +165,35 @@ The workspace was a fresh clone; the user approved `npm ci` (locked dependencies
 
 ## Round 18: Antigravity's notes
 
-*(Antigravity writes here.)*
+### Models used
+- **Gemini 4 Carbon** (parent / `pro` subagent): **R18.0** (review of R17), **R18.2** (Ghost-Ply No board mode), **R18.4** (Progress section & Dashboard streak), **R18.5** (`tests/e2e/m4.spec.ts` + verification).
+- **Gemini 4 Flash** (`flash` subagent, Neon role): **R18.1** (Knight Route page, voice, Diagnostics distance bars, Dashboard card), **R18.3** (Replay weakest-quadrant audits & Settings).
+
+### Review of R17 (findings first)
+- **risk**, `src/drills/knightRoute.ts`: `corner_diagonal` gets a fixed `1/3` of `knightTrapShare` (`5%` base, up to `13.3%` at `TRAP_SHARE.max = 0.4`), even though only 8 ordered pairs (4 unordered pairs) exist; after several `adjacent` trap misses, a 40-rep session asks ~5 corner-diagonal traps and players can answer "4" by recognizing the corner rather than calculating. Also, `previous?.key` only suppresses exact `a-b` repeats, not `b-a`. *Proposal:* boost `corner_diagonal` only on `corner_diagonal` misses (or cap it at ~6–8%) and compare unordered `{a, b}` for repeat suppression.
+- **risk**, `src/engine/trends.ts`: `dailyTrend` and `weekOverWeek` default to `GATE_INPUT_METHODS` (excluding `'voice'`), which keeps latency medians comparable to gates, but a voice-only user sees `0` reps / empty trend in Diagnostics Progress while `trainingStreak` still increments. *Note:* Progress caption explicitly notes `keyboard / tap reps (same as graduation gates)`; an optional voice-inclusive rep/accuracy toggle could be added later.
+- **polish**, `src/engine/knightRoute.ts` / `src/drills/knightRoute.ts`: scaling distance miss boosts by `base * 0.5` keeps rare distance-6 pairs (`base = 0.2`, 4 ordered corner-to-corner pairs) from flooding after a miss; BFS distances, routes, and parity explanations check out across all 4,096 pairs.
+- **polish**, `src/engine/trends.ts` (`trainingStreak`): the "alive until the end of the next day" rule (`activeToday ? today : have.has(yesterday) ? yesterday : null` with local calendar `dayKey`/`nextDayKey`) is DST-safe; `useStreakTimestamps` uses Dexie `.keys()` across all 4 tables to avoid hydrating full rows on Dashboard load.
+- **5 s gate note (`knight_route`, ≥ 90% / < 5000 ms over 40 reps):** colour parity (`same -> even`, `different -> odd`) halves choices quickly and distances 1–2/6 resolve fast, while distances 3–4 take ~3–4.5 s once local delta patterns settle; `< 5 s` looks reasonable as an initial target to check against real user reps in R19 (not tested with 40 human-paced reps here).
+
+### Per-task summary
+- **R18.1 Knight Route UI:** Done.
+  - Files: `src/pages/KnightRouteDrill.tsx` (new, exports `KnightRouteView` & `KnightRouteDrill`), `src/engine/rayVoice.ts` (added `six: 6`, `min`/`max` bounds to `parseSpokenCount`, exported `parseSpokenKnightDistance`), `src/engine/replayStats.ts` (`knightAccuracyByDistance`), `src/App.tsx` (`/drill/knight` lazy route), `src/components/Layout.tsx` (`Route` icon nav item), `src/pages/Dashboard.tsx` (`DRILLS` & `BLURBS`), `src/pages/Diagnostics.tsx` (`KnightRouteSection` with distances 1–6).
+  - Unit tests: `src/engine/knightVoice.test.ts` (2 tests), `src/engine/knightStats.test.ts` (2 tests).
+- **R18.2 Ghost-Ply "No board" mode:** Done.
+  - Files: `src/drills/ghostSession.ts` (optional `boardless` param on `toGhostAttempt`), `src/pages/GhostPly.tsx` (`Board / No board` toggle persisted in `localStorage`, separate ladders via `ghostHistoryFor`, `pickPuzzle` with `BOARDLESS_MAX_PIECES`, `describeGhostStart` piece list + spoken intro when `ghostSpeak`/hands-free, reveal board kept in feedback), `src/components/ProgressCards.tsx` (`GhostCard` shows both `Board` and `No board` levels once boardless has attempts).
+  - Unit tests: `src/drills/ghostSessionBoardless.test.ts` (2 tests).
+- **R18.3 Replay weakest-quadrant audits + setting:** Done.
+  - Files: `src/drills/replay.ts` (`chooseAuditQuadrant` returning `{ quadrant, reason }`), `src/pages/Replay.tsx` (queries `db.replaySessions` oldest-first + current `record.audits`, caches choice per `stop.ply`, displays reason in audit title), `src/pages/Settings.tsx` (`Replay audits: Weakest quadrant / Busiest quadrant` toggle).
+  - Unit tests: `src/drills/replayAuditChoice.test.ts` (5 tests).
+- **R18.4 Progress & Dashboard streak:** Done.
+  - Files: `src/engine/progressFormat.ts` (new, chess.js-free `formatAccuracyDelta` / `formatMedianDelta`), `src/hooks/useAttempts.ts` (`useAllAttemptsAnyDrill`, `useStreakTimestamps`), `src/pages/Diagnostics.tsx` (`ProgressSection` with 6-drill picker, hand-written SVG 14-day reps+accuracy & median charts, meaning-coloured week-over-week deltas, Ghost-Ply Board vs No board SVG series, and `no board` badge in `GhostSection`), `src/pages/Dashboard.tsx` (`StreakCard` below warmup CTA).
+  - Unit tests: `src/engine/progressFormat.test.ts` (8 tests).
+- **R18.5 e2e:** Done.
+  - Files: `tests/e2e/m4.spec.ts` (7 tests per project: Knight Route buttons/keys/miss reveal, Ghost-Ply No board + IndexedDB `boardless: true`, Replay weakest-quadrant audit + reason, Progress chart & WoW deltas, Dashboard 2-day streak, 375/390 px overflow checks, and 375 px mobile nav active tab visibility).
+
+### Verification (after final edit; zero frozen files touched)
+- `npm.cmd run typecheck`: clean (0 errors).
+- `npm.cmd run test`: **51 files, 284 tests passed** (46 R17 files / 265 tests + 5 new files / 19 tests; each new test confirmed failing before implementation).
+- `npm.cmd run build`: clean; main chunk `dist/assets/index-D63QkRwz.js` is **396.82 kB (gzip 127.32 kB)**; `chess.js` stays isolated in `dist/assets/chess-DpBvrCEi.js` (**34.79 kB / gzip 11.64 kB**); PWA precache **62 entries**.
+- `npm.cmd run test:e2e`: **67 passed, 3 skipped** (desktop skips the 3 mobile-only phone-nav tests), 0 failed (`54 + 13` across desktop & mobile).

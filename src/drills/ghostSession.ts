@@ -152,7 +152,12 @@ export function ghostReducer(state: GhostSessionState, action: GhostAction): Gho
   }
 }
 
-export function toGhostAttempt(state: GhostSessionState, sessionId: string, now = Date.now()): GhostAttempt {
+export function toGhostAttempt(
+  state: GhostSessionState,
+  sessionId: string,
+  now = Date.now(),
+  boardless?: boolean,
+): GhostAttempt {
   return {
     sessionId,
     timestamp: now,
@@ -173,5 +178,6 @@ export function toGhostAttempt(state: GhostSessionState, sessionId: string, now 
     moveReason: state.moveReason ?? 'gave_up',
     moveLatencyMs: Math.max(0, Math.round(state.moveLatencyMs)),
     inputMethod: state.moveInputMethod,
+    ...(boardless ? { boardless: true } : {}),
   };
 }

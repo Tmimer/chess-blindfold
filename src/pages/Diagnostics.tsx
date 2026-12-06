@@ -22,8 +22,16 @@ import {
   perSquareStats,
   perspectiveGap,
 } from '../engine/stats';
-import { useAllAttempts, useAllBlindGames, useAllGhostAttempts, useReplaySessions } from '../hooks/useAttempts';
-import { CANDIDATE_GRADES, RAY_TYPE_LABELS, auditAccuracy, candidateDistribution, rayAccuracyByType } from '../engine/replayStats';
+import {
+  useAllAttempts,
+  useAllAttemptsAnyDrill,
+  useAllBlindGames,
+  useAllGhostAttempts,
+  useReplaySessions,
+} from '../hooks/useAttempts';
+import { formatAccuracyDelta, formatMedianDelta, type DeltaTone } from '../engine/progressFormat';
+import { CANDIDATE_GRADES, RAY_TYPE_LABELS, auditAccuracy, candidateDistribution, knightAccuracyByDistance, rayAccuracyByType } from '../engine/replayStats';
+import { dailyTrend, ghostDailyTrend, weekOverWeek } from '../engine/trends';
 import type { RayQuestionType } from '../engine/rayCast';
 
 type Metric = 'accuracy' | 'latency';
@@ -248,7 +256,11 @@ export function Diagnostics() {
         </Card>
       )}
 
+      <ProgressSection />
+
       <RayCastSection />
+
+      <KnightRouteSection />
 
       <ReplaySection />
 
@@ -415,6 +427,357 @@ function Bar({ label, n, of, testId }: { label: string; n: number; of: number; t
   );
 }
 
+const PROGRESS_DRILLS: readonly { id: DrillType; label: string }[] = [
+  { id: 'color_parity', label: 'Color Parity' },
+  { id: 'coordinate_lock', label: 'Coordinate Lock' },
+  { id: 'name_square', label: 'Name the Square' },
+  { id: 'geometry_link', label: 'Diagonal & Knight' },
+  { id: 'knight_route', label: 'Knight Route' },
+  { id: 'ray_cast', label: 'Ray-Casting' },
+];
+
+const TONE_CLASS: Record<DeltaTone, string> = {
+  good: 'text-emerald-400',
+  bad: 'text-red-400',
+  neutral: 'text-zinc-400',
+};
+
+const CHART_W = 280;
+const CHART_PAD_L = 24;
+const CHART_PAD_R = 8;
+const CHART_PLOT_W = CHART_W - CHART_PAD_L - CHART_PAD_R;
+const dayCenterX = (i: number, total = 14) => CHART_PAD_L + ((i + 0.5) * CHART_PLOT_W) / total;
+
+function PercentGuides({ padT, plotH }: { padT: number; plotH: number }) {
+  const levels = [
+    { label: '100%', y: padT, dashed: true },
+    { label: '50%', y: padT + plotH / 2, dashed: true },
+    { label: '0%', y: padT + plotH, dashed: false },
+  ];
+  return (
+    <>
+      {levels.map((g) => (
+        <g key={g.label}>
+          <line
+            x1={CHART_PAD_L}
+            x2={CHART_PAD_L + CHART_PLOT_W}
+            y1={g.y}
+            y2={g.y}
+            stroke="#27272a"
+            strokeWidth={1}
+            strokeDasharray={g.dashed ? '2 2' : undefined}
+          />
+          <text x={CHART_PAD_L - 3} y={g.y} textAnchor="end" dominantBaseline="middle" fontSize={7} fill="#71717a">
+            {g.label}
+          </text>
+        </g>
+      ))}
+    </>
+  );
+}
+
+function DateAxisLabels({ days, y }: { days: readonly string[]; y: number }) {
+  if (days.length === 0) return null;
+  const indices = [0, Math.floor((days.length - 1) / 2), days.length - 1];
+  return (
+    <>
+      {indices.map((idx) => (
+        <text key={idx} x={dayCenterX(idx, days.length)} y={y} textAnchor="middle" fontSize={7.5} fill="#71717a">
+          {days[idx]!.slice(5)}
+        </text>
+      ))}
+    </>
+  );
+}
+
+function ProgressSection() {
+  const allAttempts = useAllAttemptsAnyDrill();
+  const ghostAll = useAllGhostAttempts();
+  const [pickedDrill, setPickedDrill] = useState<DrillType | null>(null);
+  const now = Date.now();
+
+  const activeDrill: DrillType =
+    pickedDrill ??
+    (allAttempts
+      ? (PROGRESS_DRILLS.find((d) =>
+          dailyTrend(allAttempts, { days: 14, now, drill: d.id }).some((day) => day.reps > 0),
+        )?.id ?? 'coordinate_lock')
+      : 'coordinate_lock');
+
+  const trend = dailyTrend(allAttempts ?? [], { days: 14, now, drill: activeDrill });
+  const wow = weekOverWeek(allAttempts ?? [], { now, drill: activeDrill });
+  const hasDrillReps = trend.some((d) => d.reps > 0);
+  const accDelta = formatAccuracyDelta(wow.thisWeek, wow.lastWeek);
+  const medDelta = formatMedianDelta(wow.thisWeek, wow.lastWeek);
+
+  const slotW = CHART_PLOT_W / 14;
+  const barW = Math.max(6, slotW - 4);
+  const maxReps = Math.max(1, ...trend.map((d) => d.reps));
+  const mainPadT = 8;
+  const mainPlotH = 76;
+  const accPoints = trend
+    .map((d, i) =>
+      d.accuracy === null
+        ? null
+        : { day: d.day, x: dayCenterX(i), y: mainPadT + mainPlotH * (1 - d.accuracy), accuracy: d.accuracy },
+    )
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+
+  const medPadT = 8;
+  const medPlotH = 48;
+  const targetMs = SAMPLER_TARGET_MS[activeDrill];
+  const medianPoints = trend
+    .map((d, i) => (d.medianMs === null ? null : { day: d.day, x: dayCenterX(i), ms: d.medianMs }))
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+  const maxMs = Math.max(targetMs * 1.15, Math.max(0, ...medianPoints.map((p) => p.ms)) * 1.15, 100);
+  const yForMs = (ms: number) => medPadT + medPlotH * (1 - Math.min(1, Math.max(0, ms / maxMs)));
+  const targetY = yForMs(targetMs);
+
+  const ghostBoard = ghostDailyTrend(ghostAll ?? [], { days: 14, now, boardless: false });
+  const ghostBoardless = ghostDailyTrend(ghostAll ?? [], { days: 14, now, boardless: true });
+  const hasGhost = ghostBoard.some((d) => d.n > 0) || ghostBoardless.some((d) => d.n > 0);
+  const ghostPadT = 8;
+  const ghostPlotH = 56;
+  const ghostSeries = [
+    {
+      key: 'board',
+      label: 'Board',
+      color: '#38bdf8',
+      dashed: false,
+      testId: 'ghost-series-board',
+      data: ghostBoard,
+    },
+    {
+      key: 'boardless',
+      label: 'No board',
+      color: '#fbbf24',
+      dashed: true,
+      testId: 'ghost-series-boardless',
+      data: ghostBoardless,
+    },
+  ] as const;
+
+  return (
+    <Card title="Progress" testId="progress-section">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3" data-testid="progress-drill">
+        {PROGRESS_DRILLS.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            onClick={() => setPickedDrill(d.id)}
+            data-testid={`progress-drill-${d.id}`}
+            className={`min-h-10 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              activeDrill === d.id
+                ? 'bg-sky-600 text-white'
+                : 'bg-zinc-950/60 text-zinc-400 ring-1 ring-zinc-800 hover:text-zinc-100'
+            }`}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+
+      {allAttempts === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : !hasDrillReps ? (
+        <p className="text-sm text-zinc-500" data-testid="progress-empty">
+          Train for a few days to see a trend.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-zinc-400">
+              <span>Reps &amp; accuracy</span>
+              <span className="flex items-center gap-3">
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-2 rounded-sm bg-[#0284c7]/60" />
+                  Reps
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#34d399]" />
+                  Accuracy
+                </span>
+              </span>
+            </div>
+            <svg viewBox="0 0 280 100" className="block h-auto w-full" data-testid="progress-chart">
+              <PercentGuides padT={mainPadT} plotH={mainPlotH} />
+              {trend.map((d, i) => {
+                if (d.reps <= 0) return null;
+                const barH = Math.max(2, (d.reps / maxReps) * mainPlotH);
+                const barX = CHART_PAD_L + i * slotW + (slotW - barW) / 2;
+                const barY = mainPadT + mainPlotH - barH;
+                return (
+                  <rect
+                    key={d.day}
+                    x={barX}
+                    y={barY}
+                    width={barW}
+                    height={barH}
+                    rx={2}
+                    fill="#0284c7"
+                    fillOpacity={0.35}
+                    data-testid="progress-bar"
+                    data-day={d.day}
+                    data-reps={d.reps}
+                  >
+                    <title>{`${d.day}: ${d.reps} reps · ${fmtPct(d.accuracy)} · ${fmtMs(d.medianMs)}`}</title>
+                  </rect>
+                );
+              })}
+              {accPoints.length >= 2 && (
+                <polyline
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth={1.75}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={accPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                  data-testid="progress-accuracy-line"
+                />
+              )}
+              {accPoints.map((p) => (
+                <circle key={p.day} cx={p.x} cy={p.y} r={2.5} fill="#34d399">
+                  <title>{`${p.day}: ${fmtPct(p.accuracy)}`}</title>
+                </circle>
+              ))}
+              <DateAxisLabels days={trend.map((d) => d.day)} y={96} />
+            </svg>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-zinc-400">
+              <span>Median latency</span>
+              <span className="text-zinc-500">Target {fmtMs(targetMs)}</span>
+            </div>
+            <svg viewBox="0 0 280 64" className="block h-auto w-full" data-testid="progress-median-chart">
+              <line
+                x1={CHART_PAD_L}
+                x2={CHART_PAD_L + CHART_PLOT_W}
+                y1={medPadT + medPlotH}
+                y2={medPadT + medPlotH}
+                stroke="#27272a"
+                strokeWidth={1}
+              />
+              <line
+                x1={CHART_PAD_L}
+                x2={CHART_PAD_L + CHART_PLOT_W}
+                y1={targetY}
+                y2={targetY}
+                stroke="#52525b"
+                strokeWidth={1}
+                strokeDasharray="3 3"
+              />
+              <text x={CHART_PAD_L - 3} y={targetY} textAnchor="end" dominantBaseline="middle" fontSize={7} fill="#71717a">
+                {`${(targetMs / 1000).toFixed(1)}s`}
+              </text>
+              {medianPoints.length >= 2 && (
+                <polyline
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={1.75}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={medianPoints.map((p) => `${p.x.toFixed(1)},${yForMs(p.ms).toFixed(1)}`).join(' ')}
+                />
+              )}
+              {medianPoints.map((p) => (
+                <circle key={p.day} cx={p.x} cy={yForMs(p.ms)} r={2.5} fill="#38bdf8">
+                  <title>{`${p.day}: ${fmtMs(p.ms)}`}</title>
+                </circle>
+              ))}
+            </svg>
+          </div>
+
+          <div className="flex flex-col gap-1.5 rounded-xl bg-zinc-950/60 p-3 ring-1 ring-zinc-800/80" data-testid="progress-wow">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums" data-testid="wow-accuracy">
+              <span className="text-zinc-400">Accuracy (this wk vs last)</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span>
+                  <strong className="text-zinc-100">{fmtPct(wow.thisWeek.accuracy)}</strong>{' '}
+                  <span className="text-xs text-zinc-500">({wow.thisWeek.n} reps)</span>
+                  <span className="mx-1.5 text-zinc-600">vs</span>
+                  <span className="text-zinc-300">{fmtPct(wow.lastWeek.accuracy)}</span>{' '}
+                  <span className="text-xs text-zinc-500">({wow.lastWeek.n} reps)</span>
+                </span>
+                {accDelta && <span className={`font-semibold ${TONE_CLASS[accDelta.tone]}`}>{accDelta.text}</span>}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums" data-testid="wow-median">
+              <span className="text-zinc-400">Median (this wk vs last)</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span>
+                  <strong className="text-zinc-100">{fmtMs(wow.thisWeek.medianMs)}</strong>
+                  <span className="mx-1.5 text-zinc-600">vs</span>
+                  <span className="text-zinc-300">{fmtMs(wow.lastWeek.medianMs)}</span>
+                </span>
+                {medDelta && <span className={`font-semibold ${TONE_CLASS[medDelta.tone]}`}>{medDelta.text}</span>}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs text-zinc-500">Last 14 local days · keyboard / tap reps (same as graduation gates)</p>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3" data-testid="progress-ghost">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Ghost-Ply daily success</span>
+          <div className="flex items-center gap-3 text-xs text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-3 bg-[#38bdf8]" />
+              Board
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-0.5 w-3 border-t-2 border-dashed border-[#fbbf24]" />
+              No board
+            </span>
+          </div>
+        </div>
+        {ghostAll === undefined ? (
+          <p className="text-sm text-zinc-500">Loading…</p>
+        ) : !hasGhost ? (
+          <p className="text-sm text-zinc-500">No Ghost-Ply tasks in the last 14 days.</p>
+        ) : (
+          <svg viewBox="0 0 280 80" className="block h-auto w-full" data-testid="progress-ghost-chart">
+            <PercentGuides padT={ghostPadT} plotH={ghostPlotH} />
+            {ghostSeries.map(({ key, label, color, dashed, testId, data }) => {
+              const pts = data
+                .map((d, i) =>
+                  d.successRate === null
+                    ? null
+                    : { day: d.day, x: dayCenterX(i), y: ghostPadT + ghostPlotH * (1 - d.successRate), rate: d.successRate, n: d.n },
+                )
+                .filter((p): p is NonNullable<typeof p> => p !== null);
+              if (pts.length === 0) return null;
+              return (
+                <g key={key} data-testid={testId}>
+                  {pts.length >= 2 && (
+                    <polyline
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={1.75}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      strokeDasharray={dashed ? '4 3' : undefined}
+                      points={pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+                    />
+                  )}
+                  {pts.map((p) => (
+                    <circle key={p.day} cx={p.x} cy={p.y} r={2.5} fill={color}>
+                      <title>{`${label} · ${p.day}: ${fmtPct(p.rate)} (${p.n})`}</title>
+                    </circle>
+                  ))}
+                </g>
+              );
+            })}
+            <DateAxisLabels days={ghostBoard.map((d) => d.day)} y={76} />
+          </svg>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function RayCastSection() {
   const all = useAllAttempts('ray_cast');
   const byType = useMemo(() => rayAccuracyByType(all ?? []), [all]);
@@ -429,6 +792,37 @@ function RayCastSection() {
           {(Object.keys(RAY_TYPE_LABELS) as RayQuestionType[]).map((t) => (
             <Bar key={t} label={RAY_TYPE_LABELS[t]} n={byType[t].correct} of={byType[t].n} testId={`ray-type-${t}`} />
           ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+const KNIGHT_DISTANCES = [1, 2, 3, 4, 5, 6] as const;
+
+function KnightRouteSection() {
+  const all = useAllAttempts('knight_route');
+  const byDist = useMemo(() => knightAccuracyByDistance(all ?? []), [all]);
+  return (
+    <Card title="Knight Route" testId="knight-diagnostics">
+      {all === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : all.length === 0 ? (
+        <p className="text-sm text-zinc-500">No Knight Route answers logged yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {KNIGHT_DISTANCES.map((d) => {
+            const stat = byDist[d] ?? { n: 0, correct: 0 };
+            return (
+              <Bar
+                key={d}
+                label={`${d} ${d === 1 ? 'move' : 'moves'}`}
+                n={stat.correct}
+                of={stat.n}
+                testId={`knight-dist-${d}`}
+              />
+            );
+          })}
         </ul>
       )}
     </Card>
@@ -558,6 +952,11 @@ function GhostSection() {
                         {a.puzzleId}
                       </a>
                       <span className="text-xs text-zinc-400">L{a.plies}</span>
+                      {a.boardless && (
+                        <span className="rounded bg-amber-950 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                          no board
+                        </span>
+                      )}
                     </div>
                     <span className={ok ? 'font-semibold text-emerald-400' : 'font-semibold text-red-400'}>
                       {ok ? '✓' : '✗'}

@@ -3,7 +3,17 @@
 
 import { Chess } from 'chess.js';
 import type { ParsedGame } from '../engine/repertoire';
-import { auditSchedule } from '../engine/repertoire';
+import {
+  QUADRANTS,
+  WEAKEST_QUADRANT,
+  auditSchedule,
+  busiestQuadrant,
+  quadrantSquares,
+  weakestQuadrant,
+  type PastAudit,
+  type Quadrant,
+} from '../engine/repertoire';
+import { placementFromFen } from '../engine/reconstruct';
 
 export type Side = 'w' | 'b';
 
@@ -63,6 +73,30 @@ export function pendingStop(
   if (plan.audits.includes(last) && !done.audits.has(last)) return { kind: 'audit', ply: last };
   if (plan.candidates.includes(revealed) && !done.candidates.has(revealed)) return { kind: 'candidate', ply: revealed };
   return null;
+}
+
+export type AuditReason = 'Your weakest area lately' | 'Not audited yet' | 'Most pieces';
+
+/** Pick which quadrant an audit should test and explain why it was chosen. */
+export function chooseAuditQuadrant(
+  fen: string,
+  follow: Side,
+  mode: 'weakest' | 'busiest' | undefined,
+  pastAudits: readonly PastAudit[],
+): { quadrant: Quadrant; reason: AuditReason } {
+  if (mode === 'busiest') {
+    return { quadrant: busiestQuadrant(fen, follow), reason: 'Most pieces' };
+  }
+  const placed = placementFromFen(fen);
+  const hasCandidate = QUADRANTS.some(
+    (q) => quadrantSquares(q).filter((s) => placed[s]).length >= WEAKEST_QUADRANT.minPieces,
+  );
+  if (!hasCandidate) {
+    return { quadrant: busiestQuadrant(fen, follow), reason: 'Most pieces' };
+  }
+  const quadrant = weakestQuadrant(fen, follow, pastAudits);
+  const audited = pastAudits.some((a) => a.quadrant === quadrant);
+  return { quadrant, reason: audited ? 'Your weakest area lately' : 'Not audited yet' };
 }
 
 /** "1. e4 e5 2. Nf3" style text for the first `revealed` moves. */

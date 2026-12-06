@@ -7,13 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
 import { ReconstructionPanel } from '../components/ReconstructionPanel';
 import { VoiceBar } from '../components/VoiceBar';
-import { deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySession, startSessionRecord } from '../db/db';
+import { db, deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySession, startSessionRecord } from '../db/db';
 import type { PgnLibraryEntry, ReplaySession, Square } from '../db/schema';
-import { moveListText, pendingStop, replayPlan, type Side } from '../drills/replay';
+import { chooseAuditQuadrant, moveListText, pendingStop, replayPlan, type AuditReason, type Side } from '../drills/replay';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { gradeCandidateMove, type CandidateResult } from '../engine/candidate';
 import { boardMoveToUci, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
-import { QUADRANT_LABELS, busiestQuadrant, parsePgnGames, type ParsedGame } from '../engine/repertoire';
+import { QUADRANT_LABELS, parsePgnGames, type ParsedGame, type Quadrant } from '../engine/repertoire';
 import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
 import { getEngine } from '../engine/stockfishWorker';
 import { useSettings } from '../hooks/useAttempts';
@@ -226,6 +226,16 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
   }));
   const recordRef = useRef(record);
   const peekTimerRef = useRef<number | null>(null);
+  const chosenAuditRef = useRef<{ ply: number; quadrant: Quadrant; reason: AuditReason } | null>(null);
+
+  const storedSessions = useLiveQuery(() => db.replaySessions.orderBy('startedAt').toArray(), []);
+  const pastAudits = useMemo(
+    () => [
+      ...(storedSessions ?? []).filter((s) => s.id !== record.id).flatMap((s) => s.audits),
+      ...record.audits,
+    ],
+    [storedSessions, record.id, record.audits],
+  );
 
   const stop = pendingStop(plan, revealed, done);
   const finished = revealed >= total;
@@ -360,41 +370,51 @@ function ReplayRun({ entry, gameIndex, game, follow, onExit }: RunProps) {
       </div>
 
       {stop?.kind === 'audit' ? (
-        (() => {
-          const fen = plan.fens[stop.ply + 1]!;
-          const quadrant = busiestQuadrant(fen, follow);
-          return (
-            <ReconstructionPanel
-              key={`audit-${stop.ply}`}
-              fen={fen}
-              move={Math.floor(stop.ply / 2) + 1}
-              orientation={orientation}
-              quadrant={quadrant}
-              title={`Audit · ${QUADRANT_LABELS[quadrant].split(' (')[0]}`}
-              onDone={(rec) => {
-                setDone((d) => ({ ...d, audits: new Set(d.audits).add(stop.ply) }));
-                update((r) => ({
-                  ...r,
-                  pliesPlayed: revealed,
-                  audits: [
-                    ...r.audits,
-                    {
-                      ply: stop.ply,
-                      quadrant,
-                      accuracy: rec.accuracy,
-                      correct: rec.correct,
-                      missing: rec.missing,
-                      displaced: rec.displaced,
-                      wrong: rec.wrong,
-                      phantom: rec.phantom,
-                      skipped: rec.skipped,
-                    },
-                  ],
-                }));
-              }}
-            />
-          );
-        })()
+        storedSessions === undefined ? (
+          <p className="text-sm text-zinc-400">Loading audit…</p>
+        ) : (
+          (() => {
+            const fen = plan.fens[stop.ply + 1]!;
+            if (chosenAuditRef.current?.ply !== stop.ply) {
+              chosenAuditRef.current = {
+                ply: stop.ply,
+                ...chooseAuditQuadrant(fen, follow, settings.replayAuditMode, pastAudits),
+              };
+            }
+            const { quadrant, reason } = chosenAuditRef.current;
+            return (
+              <ReconstructionPanel
+                key={`audit-${stop.ply}`}
+                fen={fen}
+                move={Math.floor(stop.ply / 2) + 1}
+                orientation={orientation}
+                quadrant={quadrant}
+                title={`Audit · ${QUADRANT_LABELS[quadrant].split(' (')[0]} · ${reason}`}
+                onDone={(rec) => {
+                  setDone((d) => ({ ...d, audits: new Set(d.audits).add(stop.ply) }));
+                  update((r) => ({
+                    ...r,
+                    pliesPlayed: revealed,
+                    audits: [
+                      ...r.audits,
+                      {
+                        ply: stop.ply,
+                        quadrant,
+                        accuracy: rec.accuracy,
+                        correct: rec.correct,
+                        missing: rec.missing,
+                        displaced: rec.displaced,
+                        wrong: rec.wrong,
+                        phantom: rec.phantom,
+                        skipped: rec.skipped,
+                      },
+                    ],
+                  }));
+                }}
+              />
+            );
+          })()
+        )
       ) : stop?.kind === 'candidate' ? (
         <CandidatePrompt
           key={`cand-${stop.ply}`}

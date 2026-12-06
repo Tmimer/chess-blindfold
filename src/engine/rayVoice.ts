@@ -10,17 +10,25 @@ const NUMBER_WORDS: Record<string, number> = {
   three: 3, tree: 3,
   four: 4, for: 4,
   five: 5,
+  six: 6,
 };
 
-/** A single spoken count 0-5, or null. "none"/"zero" are 0. */
-export function parseSpokenCount(transcript: string): number | null {
+/** A single spoken count in [min, max], or null. "none"/"zero" are 0. */
+export function parseSpokenCount(transcript: string, min = 0, max = 5): number | null {
   const words = transcript.toLowerCase().replace(/[.,!?]/g, ' ').split(/\s+/).filter(Boolean);
   const hits = new Set<number>();
   for (const w of words) {
-    if (/^[0-5]$/.test(w)) hits.add(Number(w));
+    if (/^\d+$/.test(w)) hits.add(Number(w));
     else if (w in NUMBER_WORDS) hits.add(NUMBER_WORDS[w]!);
   }
-  return hits.size === 1 ? [...hits][0]! : null;
+  if (hits.size !== 1) return null;
+  const n = [...hits][0]!;
+  return n >= min && n <= max ? n : null;
+}
+
+/** A single spoken knight move count 1-6, or null. */
+export function parseSpokenKnightDistance(transcript: string): number | null {
+  return parseSpokenCount(transcript, 1, 6);
 }
 
 const NONE_RE = /\b(none|nothing|no piece|no one|nobody|zero)\b/i;

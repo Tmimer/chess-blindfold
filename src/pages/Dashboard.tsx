@@ -1,4 +1,4 @@
-import { ChevronRight, Headphones, Settings as SettingsIcon, Timer } from 'lucide-react';
+import { ChevronRight, Flame, Headphones, Settings as SettingsIcon, Timer } from 'lucide-react';
 import { Suspense, lazy } from 'react';
 import { Link } from 'react-router';
 import { GateCard } from '../components/GateCard';
@@ -6,7 +6,8 @@ import { NAV_ITEMS } from '../components/Layout';
 import type { DrillType } from '../db/schema';
 import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
-import { useRecentAttempts, useReplaySessions, useSettings } from '../hooks/useAttempts';
+import { trainingStreak } from '../engine/trends';
+import { useRecentAttempts, useReplaySessions, useSettings, useStreakTimestamps } from '../hooks/useAttempts';
 import { auditAccuracy } from '../engine/replayStats';
 
 const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
@@ -14,6 +15,7 @@ const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
   { drill: 'coordinate_lock', to: '/drill/coordinates', title: 'Coordinate Lock' },
   { drill: 'name_square', to: '/drill/name', title: 'Name the Square' },
   { drill: 'geometry_link', to: '/drill/geometry', title: 'Diagonal & Knight' },
+  { drill: 'knight_route', to: '/drill/knight', title: 'Knight Route' },
   { drill: 'ray_cast', to: '/drill/ray', title: 'Ray-Casting' },
 ];
 
@@ -27,6 +29,7 @@ const BLURBS: Record<string, string> = {
   '/drill/coordinates': 'Click the named square on a label-free board, often from Black.',
   '/drill/name': 'A square lights up on a label-free board. Name it.',
   '/drill/geometry': 'Same diagonal? Knight move apart? Yes or no, no board.',
+  '/drill/knight': 'How many knight moves from one square to another? No board.',
   '/drill/ray': 'Read a piece list, answer: defended? pinned? hanging? No board.',
 };
 
@@ -59,6 +62,42 @@ function OrientationCard() {
       <div className="text-sm text-zinc-400">
         Prompts: <span className="font-semibold text-zinc-200">{Math.round(s.blackRatio * 100)}% Black</span>
         {fixed ? ' (fixed in settings)' : s.parityMet ? ' (parity reached: balanced)' : ' (auto until Black catches up)'}
+      </div>
+    </div>
+  );
+}
+
+function StreakCard() {
+  const timestamps = useStreakTimestamps();
+  if (timestamps === undefined) return <div className="h-16 animate-pulse rounded-2xl bg-zinc-900" />;
+  const streak = trainingStreak(timestamps, Date.now());
+  const hint =
+    streak.current > 0 && !streak.activeToday
+      ? `Train today to keep your ${streak.current}-day streak`
+      : streak.activeToday
+        ? 'Trained today ✓'
+        : 'Start a training streak today';
+  return (
+    <div
+      className="flex items-center gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+      data-testid="dashboard-streak"
+    >
+      <Flame className={`h-7 w-7 shrink-0 ${streak.current > 0 ? 'text-amber-400' : 'text-zinc-600'}`} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm font-semibold text-zinc-400">Streak</span>
+            <span className="text-lg font-bold tabular-nums text-zinc-100" data-testid="streak-current">
+              {streak.current} {streak.current === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+          <span className="text-xs tabular-nums text-zinc-400" data-testid="streak-best">
+            Best: {streak.best} {streak.best === 1 ? 'day' : 'days'}
+          </span>
+        </div>
+        <div className="mt-0.5 text-sm text-zinc-400" data-testid="streak-hint">
+          {hint}
+        </div>
       </div>
     </div>
   );
@@ -102,7 +141,6 @@ export function Dashboard() {
     name_square: useGate('name_square'),
     geometry_link: useGate('geometry_link'),
     ray_cast: useGate('ray_cast'),
-    // M4: the Knight Route card itself arrives with its page in R18.
     knight_route: useGate('knight_route'),
   };
   const graduated = DRILLS.filter((d) => gates[d.drill]?.met).length;
@@ -139,6 +177,8 @@ export function Dashboard() {
         </div>
         <ChevronRight className="h-5 w-5" />
       </Link>
+
+      <StreakCard />
 
       <div>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">

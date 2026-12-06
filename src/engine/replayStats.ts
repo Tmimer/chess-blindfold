@@ -40,3 +40,21 @@ export function candidateDistribution(sessions: readonly ReplaySession[]): Recor
   for (const s of sessions) for (const c of s.candidates) out[(c.grade as CandidateGrade | null) ?? 'skipped']++;
   return out;
 }
+
+export function knightAccuracyByDistance(attempts: readonly AttemptLog[]): Record<number, { n: number; correct: number }> {
+  const out: Record<number, { n: number; correct: number }> = {
+    1: { n: 0, correct: 0 },
+    2: { n: 0, correct: 0 },
+    3: { n: 0, correct: 0 },
+    4: { n: 0, correct: 0 },
+    5: { n: 0, correct: 0 },
+    6: { n: 0, correct: 0 },
+  };
+  for (const a of attempts) {
+    const d = a.meta?.distance;
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 1 || d > 6) continue;
+    out[d]!.n++;
+    if (a.isCorrect) out[d]!.correct++;
+  }
+  return out;
+}

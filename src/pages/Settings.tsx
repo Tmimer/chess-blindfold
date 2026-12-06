@@ -24,6 +24,7 @@ export function Settings() {
   const sec = Math.min(3.0, Math.max(0.8, (settings.ghostMsPerPly ?? 1500) / 1000));
   const blindElo = Math.min(2400, Math.max(1320, Math.round((settings.blindElo ?? 1500) / 20) * 20));
   const blindColor = settings.blindColor ?? 'random';
+  const replayAuditMode = settings.replayAuditMode ?? 'weakest';
   const handsFree = settings.voiceHandsFree ?? false;
   const voiceLang = settings.voiceLang ?? 'en-US';
   const keepAwake = settings.keepAwake ?? true;
@@ -291,6 +292,35 @@ export function Settings() {
               </option>
             ))}
           </select>
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm text-zinc-300">Replay audits</span>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['weakest', 'Weakest quadrant'],
+                ['busiest', 'Busiest quadrant'],
+              ] as const
+            ).map(([mode, label]) => {
+              const active = replayAuditMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`replay-audit-mode-${mode}`}
+                  aria-pressed={active}
+                  onClick={() => void saveSettings({ replayAuditMode: mode })}
+                  className={`min-h-12 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                    active
+                      ? 'border-sky-500 bg-sky-600 text-white'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
