@@ -82,6 +82,15 @@ describe('boardless Ghost-Ply', () => {
     expect(ghostHistoryFor([attempt({ boardless: false })], false)).toHaveLength(1);
   });
 
+  it('M5: missed-puzzle reviews stay off both ladders', () => {
+    const run = Array.from({ length: 6 }, () => attempt({ plies: 3 }));
+    // Without the filter the 1-ply review would end the 3-ply run and the level would stay 1.
+    const history = [...run, attempt({ plies: 1, review: true }), attempt({ plies: 1, boardless: true, review: true })];
+    expect(ghostHistoryFor(history, false)).toHaveLength(6);
+    expect(ghostHistoryFor(history, true)).toHaveLength(0);
+    expect(currentLevel(ghostHistoryFor(history, false))).toBe(5);
+  });
+
   it('backups accept the flag and reject a non-boolean one', () => {
     expect(isValidGhostAttempt(attempt({}))).toBe(true);
     expect(isValidGhostAttempt(attempt({ boardless: true }))).toBe(true);

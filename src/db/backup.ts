@@ -115,7 +115,8 @@ export function isValidGhostAttempt(x: unknown): x is GhostAttempt {
     isStr(x.moveReason) &&
     isNum(x.moveLatencyMs) &&
     METHODS.includes(x.inputMethod as InputMethod) &&
-    (x.boardless === undefined || typeof x.boardless === 'boolean')
+    (x.boardless === undefined || typeof x.boardless === 'boolean') &&
+    (x.review === undefined || typeof x.review === 'boolean')
   );
 }
 

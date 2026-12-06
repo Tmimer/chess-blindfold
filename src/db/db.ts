@@ -111,6 +111,11 @@ export async function logGhostAttempt(attempt: GhostAttempt, database: TrainerDB
   return database.ghostAttempts.add(attempt);
 }
 
+/** Every Ghost-Ply attempt, OLDEST FIRST (the M5 review queue needs the whole history). */
+export async function allGhostAttempts(database: TrainerDB = db): Promise<GhostAttempt[]> {
+  return database.ghostAttempts.orderBy('timestamp').toArray();
+}
+
 /** The most recent `limit` Ghost-Ply attempts, OLDEST FIRST. */
 export async function recentGhostAttempts(limit: number, database: TrainerDB = db): Promise<GhostAttempt[]> {
   const newestFirst = await database.ghostAttempts.orderBy('timestamp').reverse().limit(limit).toArray();

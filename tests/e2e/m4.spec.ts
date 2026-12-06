@@ -339,6 +339,9 @@ test('No horizontal overflow at 375 and 390 px across Knight Route, Ghost-Ply (N
     makeGhostAttempt(ts2DaysAgo!, { boardless: true, checkCorrect: false, moveCorrect: false, sessionId: 'seed-gov-3' }),
     makeGhostAttempt(tsToday!, { boardless: true, checkCorrect: true, moveCorrect: true, sessionId: 'seed-gov-4' }),
   ]);
+  // R22: raw IndexedDB writes bypass Dexie's query cache, and the Dashboard review card has
+  // already cached "all ghost attempts" as empty. Hash navigations keep that cache, so reload.
+  await page.reload();
 
   for (const width of [375, 390] as const) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 844 });

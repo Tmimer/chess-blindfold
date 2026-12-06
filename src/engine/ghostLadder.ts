@@ -20,9 +20,11 @@ export function ghostSuccess(a: GhostAttempt): boolean {
 /**
  * M4: board mode and boardless mode climb separate ladders. Attempts without the flag are
  * board mode (everything logged before M4).
+ * M5: missed-puzzle reviews (`review: true`) are left out. They repeat a puzzle at the plies it
+ * was missed, which would break the ladder's run and inflate its success rate.
  */
 export function ghostHistoryFor(history: readonly GhostAttempt[], boardless: boolean): GhostAttempt[] {
-  return history.filter((a) => (a.boardless === true) === boardless);
+  return history.filter((a) => (a.boardless === true) === boardless && a.review !== true);
 }
 
 /**

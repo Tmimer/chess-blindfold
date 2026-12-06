@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ChessBoard, type BoardMark } from '../components/ChessBoard';
 import { VoiceBar } from '../components/VoiceBar';
-import { finishSessionRecord, logGhostAttempt, recentGhostAttempts, startSessionRecord } from '../db/db';
+import { useSearchParams } from 'react-router';
+import { allGhostAttempts, finishSessionRecord, logGhostAttempt, startSessionRecord } from '../db/db';
 import type { GhostAttempt, InputMethod, Square } from '../db/schema';
 import { createGhostSession, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
@@ -17,6 +18,7 @@ import {
   pieceCount,
   type Puzzle,
 } from '../engine/ghostPly';
+import { dueCounts, dueReviews, reviewQueue, type ReviewItem } from '../engine/ghostReview';
 import { playFeedbackTone } from '../engine/sound';
 import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
@@ -81,12 +83,18 @@ function newSessionId(): string {
     : `g-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function nextTaskForHistory(puzzles: readonly Puzzle[], history: readonly GhostAttempt[], boardless: boolean) {
+function nextTaskForHistory(
+  puzzles: readonly Puzzle[],
+  history: readonly GhostAttempt[],
+  boardless: boolean,
+  avoidIds: Iterable<string> = [],
+) {
   const modeHistory = ghostHistoryFor(history, boardless);
   const recent200 = modeHistory.slice(-200);
   const level = currentLevel(recent200);
   const center = ratingCenter(recent200);
-  const recentIds = new Set(modeHistory.slice(-300).map((a) => a.puzzleId));
+  // Puzzles waiting in the review queue come back through review only, not by chance.
+  const recentIds = new Set([...modeHistory.slice(-300).map((a) => a.puzzleId), ...avoidIds]);
   const puzzle =
     pickPuzzle(puzzles, level, {
       recentIds,
@@ -696,29 +704,120 @@ function GhostTaskView({
   );
 }
 
+function ReviewBar({
+  active,
+  due,
+  notice,
+  onStart,
+  onStop,
+}: {
+  active: boolean;
+  due: number;
+  notice: string | null;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  if (active) {
+    return (
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-700/60 bg-amber-950/40 px-3 py-1.5">
+        <span className="text-sm font-semibold text-amber-300" data-testid="ghost-review-status">
+          Review: a puzzle you missed · {due} left
+        </span>
+        <button
+          type="button"
+          data-testid="ghost-review-stop"
+          onClick={onStop}
+          className="min-h-12 rounded-xl px-3 text-sm font-semibold text-amber-200 hover:bg-amber-900/50"
+        >
+          Stop review
+        </button>
+      </div>
+    );
+  }
+  if (due > 0) {
+    return (
+      <button
+        type="button"
+        data-testid="ghost-review-start"
+        onClick={onStart}
+        className="min-h-12 w-full rounded-2xl border border-amber-700/60 bg-amber-950/40 px-4 text-sm font-semibold text-amber-200 hover:bg-amber-900/50"
+      >
+        Review missed puzzles ({due} due)
+      </button>
+    );
+  }
+  if (notice) {
+    return (
+      <p className="text-center text-sm text-emerald-400" data-testid="ghost-review-notice">
+        {notice}
+      </p>
+    );
+  }
+  return null;
+}
+
 export function GhostPly() {
   const { puzzles, error } = usePuzzles();
+  const [searchParams] = useSearchParams();
   const [boardless, setBoardless] = useState<boolean>(readBoardlessPref);
   const [taskState, setTaskState] = useState<GhostSessionState | null>(null);
   const [taskKey, setTaskKey] = useState(0);
+  const [queue, setQueue] = useState<ReviewItem[]>([]);
+  const [reviewItem, setReviewItem] = useState<ReviewItem | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   useWakeLock(Boolean(puzzles && taskState && !error));
 
   const boardlessRef = useRef(boardless);
   boardlessRef.current = boardless;
-  const historyRef = useRef<GhostAttempt[]>([]);
+  /** Every Ghost-Ply attempt, oldest first: the review queue needs more than the ladder's 300. */
+  const allHistoryRef = useRef<GhostAttempt[]>([]);
+  const queueRef = useRef<ReviewItem[]>([]);
+  const reviewItemRef = useRef<ReviewItem | null>(null);
   const sessionIdRef = useRef(newSessionId());
   const sessionStartedRef = useRef(false);
   const statsRef = useRef({ reps: 0, correct: 0 });
+  const wantReviewRef = useRef(searchParams.get('review') === '1');
 
   useEffect(() => () => cancelSpeech(), []);
+
+  /** The next task: a due review when `review` is set and one is left, else the ladder's pick. */
+  const showNext = useCallback(
+    (mode: boolean, review: boolean) => {
+      if (!puzzles || puzzles.length === 0) return;
+      cancelSpeech();
+      let item: ReviewItem | null = null;
+      let task: ReturnType<typeof buildGhostTask> | null = null;
+      if (review) {
+        for (const due of dueReviews(queueRef.current, mode, Date.now())) {
+          const p = puzzles.find((x) => x.id === due.puzzleId);
+          if (!p) continue;
+          item = due;
+          task = buildGhostTask(p, Math.min(due.plies, maxPlies(p)), Math.random);
+          break;
+        }
+        setReviewNotice(task ? null : 'All due reviews done. Back to the ladder.');
+      }
+      if (!task) {
+        const avoid = queueRef.current.filter((i) => i.boardless === mode).map((i) => i.puzzleId);
+        task = nextTaskForHistory(puzzles, allHistoryRef.current.slice(-300), mode, avoid);
+      }
+      reviewItemRef.current = item;
+      setReviewItem(item);
+      setTaskState(createGhostSession(task));
+      setTaskKey((k) => k + 1);
+    },
+    [puzzles],
+  );
 
   useEffect(() => {
     if (!puzzles || puzzles.length === 0) return;
     let cancelled = false;
     (async () => {
-      const history = await recentGhostAttempts(300);
+      const history = await allGhostAttempts();
       if (cancelled) return;
-      historyRef.current = history;
+      allHistoryRef.current = history;
+      queueRef.current = reviewQueue(history);
+      setQueue(queueRef.current);
       if (!sessionStartedRef.current) {
         sessionStartedRef.current = true;
         void startSessionRecord({
@@ -729,18 +828,29 @@ export function GhostPly() {
           correct: 0,
         }).catch((e) => console.error('ghost startSessionRecord failed', e));
       }
-      setTaskState(createGhostSession(nextTaskForHistory(puzzles, history, boardlessRef.current)));
-      setTaskKey((k) => k + 1);
+      // Dashboard link (#/ghost?review=1): open the mode that has reviews due.
+      let mode = boardlessRef.current;
+      const review = wantReviewRef.current;
+      if (review) {
+        const counts = dueCounts(queueRef.current, Date.now());
+        const here = mode ? counts.boardless : counts.board;
+        const there = mode ? counts.board : counts.boardless;
+        if (here === 0 && there > 0) {
+          mode = !mode;
+          boardlessRef.current = mode;
+          setBoardless(mode);
+        }
+      }
+      showNext(mode, review);
     })().catch((e) => console.error('ghost load history failed', e));
     return () => {
       cancelled = true;
     };
-  }, [puzzles]);
+  }, [puzzles, showNext]);
 
   const handleToggleBoardless = useCallback(
     (next: boolean) => {
       if (next === boardlessRef.current) return;
-      cancelSpeech();
       boardlessRef.current = next;
       setBoardless(next);
       try {
@@ -748,16 +858,19 @@ export function GhostPly() {
       } catch {
         // Ignore storage errors.
       }
-      if (!puzzles || puzzles.length === 0) return;
-      setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current, next)));
-      setTaskKey((k) => k + 1);
+      setReviewNotice(null);
+      // Switching mode leaves review: each mode has its own queue and its own button.
+      showNext(next, false);
     },
-    [puzzles],
+    [showNext],
   );
 
   const handleCompleted = useCallback((finished: GhostSessionState, isBoardless: boolean) => {
-    const attempt = toGhostAttempt(finished, sessionIdRef.current, Date.now(), isBoardless);
-    historyRef.current = [...historyRef.current, attempt].slice(-300);
+    const isReview = reviewItemRef.current !== null;
+    const attempt = toGhostAttempt(finished, sessionIdRef.current, Date.now(), isBoardless, isReview);
+    allHistoryRef.current = [...allHistoryRef.current, attempt];
+    queueRef.current = reviewQueue(allHistoryRef.current);
+    setQueue(queueRef.current);
     statsRef.current = {
       reps: statsRef.current.reps + 1,
       correct: statsRef.current.correct + (attempt.checkCorrect && attempt.moveCorrect ? 1 : 0),
@@ -769,11 +882,10 @@ export function GhostPly() {
   }, []);
 
   const handleNext = useCallback(() => {
-    if (!puzzles || puzzles.length === 0) return;
-    cancelSpeech();
-    setTaskState(createGhostSession(nextTaskForHistory(puzzles, historyRef.current, boardlessRef.current)));
-    setTaskKey((k) => k + 1);
-  }, [puzzles]);
+    showNext(boardlessRef.current, reviewItemRef.current !== null);
+  }, [showNext]);
+
+  const due = dueReviews(queue, boardless, Date.now()).length;
 
   if (error) {
     return (
@@ -792,13 +904,22 @@ export function GhostPly() {
   }
 
   return (
-    <GhostTaskView
-      key={taskKey}
-      initialState={taskState}
-      boardless={boardless}
-      onToggleBoardless={handleToggleBoardless}
-      onCompleted={handleCompleted}
-      onNext={handleNext}
-    />
+    <div className="flex flex-col gap-3">
+      <ReviewBar
+        active={reviewItem !== null}
+        due={due}
+        notice={reviewNotice}
+        onStart={() => showNext(boardlessRef.current, true)}
+        onStop={() => showNext(boardlessRef.current, false)}
+      />
+      <GhostTaskView
+        key={taskKey}
+        initialState={taskState}
+        boardless={boardless}
+        onToggleBoardless={handleToggleBoardless}
+        onCompleted={handleCompleted}
+        onNext={handleNext}
+      />
+    </div>
   );
 }

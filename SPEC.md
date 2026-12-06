@@ -113,4 +113,11 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Replay audits:** `replayAuditMode` 'weakest' (default) asks the quadrant with the lowest recent audit accuracy (unexplored quadrants first, ≥ 2 pieces); 'busiest' keeps the M3 behaviour.
 - **Daily Warmup (R19):** five stages, still 50 reps: Color 10 → Coordinates 15 → Name 10 → Geometry 9 → Knight Route 6 (`src/engine/warmup.ts`).
 - **Replay resume (R19):** a replay left mid-game (reload, navigation) is offered back in the library, paused at the same move with its finished audits and candidates; the checkpoint lives in `localStorage`, so no schema change.
-- **Progress:** per-day accuracy and median per drill (like-for-like input methods, as the gates), this week vs last week, Ghost-Ply success per day per mode, and a training streak (local calendar days; it survives until the end of the next day). `src/engine/trends.ts` must stay chess.js-free because the Dashboard uses it.
+- **Progress (M4):** per-day accuracy and median per drill (like-for-like input methods, as the gates), this week vs last week, Ghost-Ply success per day per mode, and a training streak (local calendar days; it survives until the end of the next day). `src/engine/trends.ts` must stay chess.js-free because the Dashboard uses it.
+
+## Milestone 5 (in progress, started 2026-12-07)
+- **Missed-puzzle review (R22, `src/engine/ghostReview.ts`):**
+  - A missed Ghost-Ply task (wrong square check, wrong move, or gave up) is due again 1 local calendar day later, then 3, then 7. Passing the 7-day review retires it. A miss at any stage resets it to 1 day. A pass before the due day earns nothing.
+  - Board and no-board modes have separate queues. A review replays the same puzzle at the plies it was missed at, with a fresh square check.
+  - Review attempts carry `review: true` (optional, not indexed, so no Dexie version change) and are left out of the difficulty ladder (`ghostHistoryFor`). Puzzles in the queue are kept out of normal picks.
+  - Ghost-Ply shows "Review missed puzzles (n due)". The Dashboard card links to `#/ghost?review=1`, which opens the mode that has reviews due. `ghostReview.ts` is chess.js-free, because the Dashboard uses it.

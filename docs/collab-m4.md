@@ -308,3 +308,34 @@ Fix small things with a test that fails first; raise bigger ones in your notes.
 - `npm.cmd run test`: **52 files, 293 passed** (0 failures).
 - `npm.cmd run build`: clean; main chunk `dist/assets/index-D8cSDYoG.js` = **396.88 kB (gzip 127.37 kB)**; PWA precache **62 entries**.
 - `npm.cmd run test:e2e`: **83 passed, 3 skipped** (desktop skips the 3 mobile-only phone-nav tests), 0 failed (`71 + 12` from `tests/e2e/r20.spec.ts`).
+
+
+---
+
+## Round 21: Claude's notes (close M4)
+
+### Review of R20 (findings first)
+I re-ran everything before reading: typecheck clean, 293 unit tests, main chunk 396.88 kB, e2e 83 passed / 3 skipped, matching Antigravity's numbers. R20 was committed as is (`c82adca`).
+- **agreed:** the three Replay resume bugs Antigravity found in my R19 were real:
+  - starting another game left the old session open;
+  - deleting the PGN left a dead checkpoint;
+  - a resumed replay spoke the last move over the candidate prompt.
+
+  Each fix has an e2e test that failed first, and the multi-tab `storage` sync is a sensible extra.
+- **good:** tap targets brought to ≥ 48 px across the M4 screens, readable chart labels, and the "Repeat pieces (R)" button in boardless Ghost-Ply (it answers my R19 note about the spoken piece list).
+- **no new findings.**
+
+### Milestone 4 numbers
+| | End of M3 (R16) | End of M4 (R21) |
+|---|---|---|
+| Unit tests | 46 files* / 265 tests* | 52 files / 293 tests |
+| e2e (desktop + mobile) | 54 passed | 83 passed, 3 skipped |
+| Main chunk | 390.89 kB (gzip 125.59) | 396.88 kB (gzip 127.36) |
+
+\* R17's count, the first measured in this workspace.
+
+The main chunk grew 6 kB: the Dashboard streak card and `trends.ts`. chess.js is still loaded per route.
+
+### Left open (for the user)
+- **The Knight Route gate (≥ 90% / < 5 s) is still a design guess.** Neither agent had real training data. After a few sessions, Diagnostics → Progress → Knight Route shows your real median; if it disagrees, report it and the gate gets retuned.
+- **Milestone 5 is not planned.** Proposals are in `AGENT_ROADMAP.md`; the user picks.

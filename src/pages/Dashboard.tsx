@@ -1,4 +1,4 @@
-import { ChevronRight, Flame, Headphones, Settings as SettingsIcon, Timer } from 'lucide-react';
+import { ChevronRight, Flame, Headphones, RotateCcw, Settings as SettingsIcon, Timer } from 'lucide-react';
 import { Suspense, lazy } from 'react';
 import { Link } from 'react-router';
 import { GateCard } from '../components/GateCard';
@@ -6,8 +6,15 @@ import { NAV_ITEMS } from '../components/Layout';
 import type { DrillType } from '../db/schema';
 import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
+import { dueCounts, nextDueAt, reviewQueue } from '../engine/ghostReview';
 import { trainingStreak } from '../engine/trends';
-import { useRecentAttempts, useReplaySessions, useSettings, useStreakTimestamps } from '../hooks/useAttempts';
+import {
+  useAllGhostAttempts,
+  useRecentAttempts,
+  useReplaySessions,
+  useSettings,
+  useStreakTimestamps,
+} from '../hooks/useAttempts';
 import { auditAccuracy } from '../engine/replayStats';
 
 const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
@@ -103,6 +110,51 @@ function StreakCard() {
   );
 }
 
+/** M5: missed Ghost-Ply puzzles that are due again. Hidden until something has been missed. */
+function ReviewCard() {
+  const history = useAllGhostAttempts();
+  if (!history) return null;
+  const queue = reviewQueue(history);
+  if (queue.length === 0) return null;
+  const now = Date.now();
+  const counts = dueCounts(queue, now);
+  const total = counts.board + counts.boardless;
+  const nextAt = [nextDueAt(queue, false, now), nextDueAt(queue, true, now)].filter((x): x is number => x !== null);
+  const next = nextAt.length ? new Date(Math.min(...nextAt)) : null;
+  const detail =
+    total > 0
+      ? [counts.board > 0 && `${counts.board} board`, counts.boardless > 0 && `${counts.boardless} no board`]
+          .filter(Boolean)
+          .join(' · ')
+      : next
+        ? `Next one ${next.toLocaleDateString(undefined, { weekday: 'long' })}. ${queue.length} in review.`
+        : `${queue.length} in review.`;
+  return (
+    <Link
+      to="/ghost?review=1"
+      data-testid="dashboard-review-card"
+      className={`flex items-center gap-4 rounded-2xl border p-4 ${
+        total > 0 ? 'border-amber-700/60 bg-amber-950/40 hover:border-amber-500' : 'border-zinc-800 bg-zinc-900 hover:border-zinc-600'
+      }`}
+    >
+      <RotateCcw className={`h-7 w-7 shrink-0 ${total > 0 ? 'text-amber-400' : 'text-zinc-600'}`} />
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">
+          {total > 0 ? (
+            <>
+              <span data-testid="review-due-count">{total}</span> missed {total === 1 ? 'puzzle' : 'puzzles'} to review
+            </>
+          ) : (
+            'Missed-puzzle review'
+          )}
+        </div>
+        <div className="mt-0.5 text-sm text-zinc-400">{detail}</div>
+      </div>
+      <ChevronRight className="h-5 w-5 text-zinc-600" />
+    </Link>
+  );
+}
+
 function ReplayCard() {
   const sessions = useReplaySessions(20);
   if (!sessions) return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" />;
@@ -179,6 +231,8 @@ export function Dashboard() {
       </Link>
 
       <StreakCard />
+
+      <ReviewCard />
 
       <div>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">

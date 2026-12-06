@@ -157,6 +157,7 @@ export function toGhostAttempt(
   sessionId: string,
   now = Date.now(),
   boardless?: boolean,
+  review?: boolean,
 ): GhostAttempt {
   return {
     sessionId,
@@ -179,5 +180,6 @@ export function toGhostAttempt(
     moveLatencyMs: Math.max(0, Math.round(state.moveLatencyMs)),
     inputMethod: state.moveInputMethod,
     ...(boardless ? { boardless: true } : {}),
+    ...(review ? { review: true } : {}),
   };
 }

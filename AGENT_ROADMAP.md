@@ -100,9 +100,24 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 ---
 
-# Milestone 5: proposals (not started; the user picks)
+# Milestone 5 roadmap (written by Claude, 2026-12-07)
 
-Written by Claude when M4 closed. None of these is planned yet; tell either agent which ones to do.
+**Started 2026-12-07 01:30.** The user said "plan it, and work on it yourself in the meantime, until 4 pm today it's all you". So Claude builds R22–R25 back to back (Antigravity is away, and the 50/50 split pauses). At 4 pm Antigravity gets a review round of everything Claude built. Log: `AGENT_COLLAB.md`.
+
+**Theme: keep what you learn, and train away from the screen.** Missed puzzles come back, long-range pieces get their own route drill, a hands-free session chains the voice drills, and the no-board work can be done from Black's side.
+
+| Round | Builder | Scope | Model hint (Antigravity) |
+|---|---|---|---|
+| R22 | Claude | **Missed-puzzle review:** pure `ghostReview.ts`. A missed Ghost-Ply task is due again after 1, 3 and then 7 days. A miss resets it to 1 day, and passing the 7-day review retires it. Board and no-board modes are kept apart. Review attempts carry `review: true` and stay off the ladder. The Ghost-Ply "Review (n due)" button and a Dashboard due count. e2e | n/a |
+| R23 | Claude | **Slider Route `/drill/slider`:** a rook, bishop or queen on a square, 1–4 blockers from a piece list, a target square → the fewest moves (1–4) or "can't" (a bishop to the other colour). A miss shows the route on a small board. Gate (design guess, report real numbers). Dashboard card, e2e | n/a |
+| R24 | Claude | **Commute mode `/commute`:** one hands-free session: spoken Color Parity → Knight Route → boardless Ghost-Ply, with Wake Lock and no tapping. e2e with the fake recognizer | n/a |
+| R25 | Claude | **Black side, no board:** Ghost-Ply "Solve as" White / Black / either, for both modes. Ray-Cast "Your side" lists your pieces first and asks about them from your side. e2e | n/a |
+| R26 | Antigravity (from 4 pm) | Review round of R22–R25 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
+| R27 | Claude | Close M5: review of R26, archive the log, deploy | n/a |
+
+Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of the user's reps (exported JSON, or the app on this machine).
+
+## Milestone 5: original proposals (written when M4 closed)
 1. **Missed-puzzle review:** Ghost-Ply puzzles you got wrong come back after 1, 3 and 7 days (spaced repetition on `ghostAttempts`), board and no-board separately.
 2. **Commute mode:** one hands-free, screen-off session chaining the voice-capable pieces: a spoken warmup (Color Parity, Knight Route), then boardless Ghost-Ply, then a Replay stretch, with Wake Lock and no tapping.
 3. **Blocked routes:** Knight Route's next step: "Can the rook on a1 reach h8 in 2 moves?" with a few blocking pieces from a piece list, training long-range pieces after captures (the SPEC's "state-diff corruption").

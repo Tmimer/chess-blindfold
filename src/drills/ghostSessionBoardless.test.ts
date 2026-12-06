@@ -44,3 +44,14 @@ describe('toGhostAttempt boardless flag', () => {
     expect(isValidGhostAttempt(explicitFalse)).toBe(true);
   });
 });
+
+describe('toGhostAttempt review flag (M5)', () => {
+  it('sets review: true only for a review task, and backups validate it', () => {
+    const state = completedSession();
+    const review = toGhostAttempt(state, 's1', 1000, true, true);
+    expect(review).toMatchObject({ boardless: true, review: true });
+    expect(isValidGhostAttempt(review)).toBe(true);
+    expect('review' in toGhostAttempt(state, 's1', 1000, true)).toBe(false);
+    expect(isValidGhostAttempt({ ...review, review: 'yes' })).toBe(false);
+  });
+});

@@ -95,6 +95,11 @@ export interface GhostAttempt {
    * indexed, so no Dexie version change; missing means the classic board mode.
    */
   boardless?: boolean;
+  /**
+   * M5: the task was a missed-puzzle review (src/engine/ghostReview.ts). Reviews stay off the
+   * difficulty ladder. Optional and not indexed, so no Dexie version change.
+   */
+  review?: boolean;
 }
 
 /** One reconstruction at a checkpoint of a blindfold game (Pillar 3). */
