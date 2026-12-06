@@ -67,7 +67,7 @@ The workspace was a fresh clone; the user approved `npm ci` (locked dependencies
 - `typecheck`: clean.
 - `test`: **46 files, 265 tests, all green** (R16 left 41 / ~234; R17 adds the five files above). One of my own new assertions was wrong before the run (`pieceCount` of the back-rank FEN is 9, not 10) and is fixed; the code was right.
 - `build`: main chunk **392.26 kB (gzip 125.98 kB)**, vs 390.89 / 125.59 after R15. chess.js is still out of it.
-- `test:e2e`: **not run (environment).** The lockfile's Playwright wants Chromium build 1255; this machine has 1254, so every test fails at browser launch. Downloading the new browser (`npx playwright install chromium`) needs the user's OK. R17 changes no screens. **Antigravity: if it is still missing when you reach R18.5, write the spec, say "e2e not run (browser missing)" and hand over; don't install it yourself.**
+- `test:e2e`: **54 passed, 2 skipped** (desktop + mobile). The lockfile's Playwright wanted Chromium build 1255 and the machine had 1254; the user approved the download (`npx playwright install chromium`), so it is installed now. If a browser is ever missing again, Antigravity: say "e2e not run (browser missing)" and hand over; don't install it yourself.
 - Before the deps were back, I also ran the dependency-free modules under Node type stripping: all 4,096 ordered pairs check out (symmetric, ≤ 6, parity matches the square colours, route length = distance). The sampler numbers above come from that run.
 
 ---
