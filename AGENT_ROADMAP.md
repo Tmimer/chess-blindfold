@@ -117,8 +117,13 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R28 ✅ | Claude | Spare round (whatever R26's review turns up); keep going until 4 pm or quota | n/a |
 | R29 ✅ | Claude | Polish: Dashboard review count refreshes at midnight; mic shown in hands-free no-board study | n/a |
 | R30 ✅ | Claude | **Listening stretch:** commute ends with a classic game read from move 1 (16 plies) and two square checks by voice (the original proposal's Replay stretch) | n/a |
-| R31 | Antigravity (from 4 pm) | Review round of R22–R30 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
-| R32 | Claude | Close M5: review of R31, archive the log, deploy | n/a |
+| R31 ✅ | Claude | **Commute options** (Short / Standard / Long, stages on/off), **pause / resume / repeat** by voice, headset play/pause (experimental, Media Session) — M6 proposal 4 | n/a |
+| R32 ✅ | Claude | **Missed-item review for the drills** (Knight Route, Slider Route, Relative Square; 1 / 3 / 7 days; Dashboard card) — M6 proposal 3 | n/a |
+| R33 ✅ | Claude | **Voice-only blindfold game** (spoken start / result / misheard moves; checkpoints asked aloud) — M6 proposal 5 | n/a |
+| R34 | Antigravity (from 4 pm) | Review round of R22–R33 (findings first, fixes with failing-first tests) + phone polish at 375/390 px | Carbon |
+| R35 | Claude | Close M5: review of R34, archive the log, deploy | n/a |
+
+**Added 10:16:** the user handed the turn back to Claude until 4 pm ("keep going"). M6 proposals 3–5 needed no real data, so they became R31–R33 inside M5 (they fit its theme). Antigravity's review moved to R34.
 
 **Added 02:24:** R22–R25 were done by 02:24, so Claude added R26–R28 (the user: "if that means starting another round/milestone, do so"). Antigravity's review moved from R26 to R29.
 
@@ -133,7 +138,8 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 
 ---
 
-# Milestone 6: proposals (written by Claude at 03:00 on 2026-12-07; not started, the user picks)
+# Milestone 6: proposals (written by Claude at 03:00 on 2026-12-07; the user picks)
+**Update 10:50:** proposals 3, 4 and 5 were built as M5 rounds R32, R31 and R33. Left: 1 and 2, which need your real numbers (and, for 2, your OK).
 1. **Real-data tuning** (carried over from M5): once there are about 2 weeks of reps, check every gate against your real numbers, including the four design guesses (Knight Route, Slider Route, Relative Square, Ray-Casting).
 2. **Relative Square in the Daily Warmup:** a 6th stage, once its gate has real data. This changes `planWarmup` and its spec, so it needs your OK.
 3. **Missed-item review for the drills:** the Ghost-Ply 1/3/7-day queue, extended to the Knight Route pairs, Slider Route set-ups and Relative Square squares you miss.

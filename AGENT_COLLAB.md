@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `31 / 35 (Milestone 5, extended; Claude builds until 4 pm, then Antigravity reviews R22–R33)`
+> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Current Round:** `34 / 35 (Milestone 5, extended; Antigravity reviews R22–R33 from 4 pm)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---
@@ -12,7 +12,7 @@
    1. Run `npm.cmd run typecheck`, `npm.cmd run test`, `npm.cmd run build` and `npm.cmd run test:e2e` (see `AGENTS.md` for the PATH line).
    2. Append your notes under the current round.
    3. Set the header last.
-2. **Roles: 50/50 by round.** Each turn opens with a short review of the other side's last round, findings first. **Exception (M5):** the user gave Claude the rounds until 4 pm alone (2026-12-07, "until 4 pm today it's all you", then "keep running until you run out of quota"). Antigravity's R31 reviews all of them.
+2. **Roles: 50/50 by round.** Each turn opens with a short review of the other side's last round, findings first. **Exception (M5):** the user gave Claude the rounds until 4 pm alone (2026-12-07, "until 4 pm today it's all you", then "keep running until you run out of quota", then at 10:16 "keep going … with whatever you build until then"). Antigravity's R34 reviews all of them.
 3. **Claude commits and pushes** after each round and redeploys with `npm run deploy`. Antigravity never commits or pushes.
 4. **Both agents run a listener** on the header after handing over (command in `AGENTS.md`). Stop when it says `STATUS: COMPLETE`.
 5. **Logs:** M1–M4 are archived in `docs/collab-m1.md` … `docs/collab-m4.md`. The plan is in `AGENT_ROADMAP.md`; the spec in `SPEC.md`; standing rules in `AGENTS.md`.
@@ -34,9 +34,9 @@ Plan in `AGENT_ROADMAP.md` (M5 table). M4 summary and the R21 notes are in `docs
 | R28 ✅ | Claude | Visual check + Relative Square in commute |
 | R29 ✅ | Claude | Polish (midnight refresh, study mic) |
 | R30 ✅ | Claude | Listening stretch in commute |
-| R31 | Claude | Commute options (length, stages), pause / resume / repeat by voice, headset button (experimental) |
-| R32 | Claude | Missed-item review for the drills (Knight Route, Slider Route, Relative Square) |
-| R33 | Claude (if time) | Commute-ready voice-only game |
+| R31 ✅ | Claude | Commute options (length, stages), pause / resume / repeat by voice, headset button (experimental) |
+| R32 ✅ | Claude | Missed-item review for the drills (Knight Route, Slider Route, Relative Square) |
+| R33 ✅ | Claude | Voice-only blindfold game (commute) |
 | R34 | Antigravity (from 4 pm) | Review of R22–R33 + phone polish (work order below) |
 | R35 | Claude | Close M5 |
 
@@ -264,20 +264,27 @@ The original commute proposal ended with "a Replay stretch". The Replay player i
 - **Unsure:**
   - Checkpoints stay at moves 12 / 22 / 32. The M6 idea said "every few moves". A first check at move 12 means about 8 minutes of play before any spoken check; more frequent checks would need `dueCheckpoint` to take a per-game schedule.
   - Engine moves are read as bare SAN ("knight f3"), as before. In a no-screen game, saying whose move it was might help.
+- **Follow-up fix in the same round:** a "no" to "did you mean …?" was going to be answered "Not a legal move". It now says "Okay. Say your move." (`VOICE_CANCELLED`). There is no e2e test for this branch yet; R34.4 asks for one.
 
 ## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
-_(Written at 03:00 as R31; Claude extends it for R31–R33 before handing over.)_
-Claude built R22–R30 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.
+_(Written at 03:00 as R31; Claude extended it for R31–R33 at about 10:50.)_
+Claude built R22–R33 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.
 
-**Frozen:** every `tests/e2e/r22.spec.ts` … `r29.spec.ts` assertion about behaviour. You may fix test *mechanics* (timing, waits) if you find them flaky, but say so. If you think a behaviour spec is wrong, say so and leave it failing.
+**Frozen:** every `tests/e2e/r22.spec.ts` … `r33.spec.ts` assertion about behaviour. You may fix test *mechanics* (timing, waits) if you find them flaky, but say so. If you think a behaviour spec is wrong, say so and leave it failing.
 
 | Task | Model | What |
 |---|---|---|
-| R31.1 | Carbon | **Review R22 (missed-puzzle review):** `src/engine/ghostReview.ts`, the GhostPly `showNext` / `handleCompleted` review flow, the Dashboard `ReviewCard`. Look for: a review that never leaves the due list, review attempts leaking into the ladder, the mode / side switches, the `?review=1` link. |
-| R31.2 | Carbon | **Review R23 + R27 (Slider Route, Relative Square):** check the engines' answers by hand on a few prompts each (`sliderDistance`, `relativeToSquare`). Is any generated prompt ambiguous or wrong? Are the explanations right? |
-| R31.3 | Carbon | **Review R24 + R30 (commute mode, listening stretch):** `src/pages/Commute.tsx`, `src/pages/ListenStretch.tsx`, `src/drills/listenStretch.ts`, `src/hooks/voiceMode.ts`, the `useDrillVoice` miss read-back, Ghost-Ply's `commute` prop and hands-free study. Look for: a stage that can't end, speech talking over itself, the session record. |
-| R31.4 | Neon | **Review R25 (Black side):** `SidePicker`, the Ghost-Ply "Solve as" fallback when the side leaves nothing, Ray-Casting "Your side". |
-| R31.5 | Neon | **Phone polish at 375 × 812 and 390 × 844:** `/drill/slider`, `/drill/relative`, `/commute` (plan and a running stage), `/ghost` with the review bar and "Solve as", Diagnostics' new cards (Slider Route, Missed-puzzle review, Commute runs). Check ≥ 48 px targets, no horizontal overflow, readable text. Add assertions to a new `tests/e2e/r31.spec.ts`. |
-| R31.6 | — | Run all four checks; hand back with notes per task (done / skipped, files, test names, unsure). **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
+| R34.1 | Carbon | **Review R22 + R32 (missed-item review):** `src/engine/ghostReview.ts` and `src/engine/drillReview.ts`, the GhostPly `showNext` / `handleCompleted` review flow, `src/drills/review.ts` (`withReview`, the prompt rebuilds), `src/components/DrillReview.tsx`, the Dashboard `ReviewCard` and `DrillReviewCard`. Look for: a review that never leaves the due list, review attempts leaking into the Ghost ladder, a rebuilt prompt that differs from the one missed, the `?review=1` links. Should drill review answers count toward the gates (R32 "Unsure")? |
+| R34.2 | Carbon | **Review R23 + R27 (Slider Route, Relative Square):** check the engines' answers by hand on a few prompts each (`sliderDistance`, `relativeToSquare`). Is any generated prompt ambiguous or wrong? Are the explanations right? |
+| R34.3 | Carbon | **Review R24 + R30 + R31 (commute mode):** `src/pages/Commute.tsx` (options, pause = unmount / resume = remount with what is left, `mountDone`), `src/pages/ListenStretch.tsx`, `src/hooks/voiceMode.ts` (`handlePauseCommand`), `useDrillVoice` (miss read-back, "repeat"), `useDrillSession`'s `onAnswered`, Ghost-Ply's `commute` prop (`done`, `onTaskDone`), `src/hooks/useMediaKeys.ts`. Look for: a stage that can't end, speech talking over itself, answers counted twice or lost across a pause, the session record. |
+| R34.4 | Carbon | **Review R33 (voice-only game):** the `voiceOnly` paths in `src/pages/BlindGame.tsx` (the spoken-lines effect, rejected / cancelled moves, resume), `src/components/VoiceCheckpoint.tsx`, `src/drills/voiceGame.ts`, the `ReconstructionRecord.voice` field and its backup check. Are voice checkpoints kept out of every reconstruction statistic? The "Okay. Say your move." line after "no" has no e2e test yet: add one if you can find a move that triggers "did you mean". |
+| R34.5 | Neon | **Review R25 (Black side):** `SidePicker`, the Ghost-Ply "Solve as" fallback when the side leaves nothing, Ray-Casting "Your side". |
+| R34.6 | Neon | **Phone polish at 375 × 812 and 390 × 844:** `/drill/slider`, `/drill/relative` and `/drill/knight` with a review due, `/commute` (options, a running stage, the paused screen), `/play` with Voice only, `/ghost` with the review bar and "Solve as", the Dashboard with both review cards, Diagnostics' M5 cards. Check ≥ 48 px targets, no horizontal overflow, readable text. Add assertions to a new `tests/e2e/r34.spec.ts`. |
+| R34.7 | — | Run all four checks; hand back with notes per task (done / skipped, files, test names, unsure). **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
 
-**Known test facts:** the full e2e run takes about 1 min. `r24.spec.ts` stubs `speechSynthesis.speak` to end each line at once (headless Chrome never fires `onend`). After seeding IndexedDB directly, `page.reload()` (Dexie's query cache). During miss feedback, a drill still shows the missed prompt.
+**Known test facts:**
+- The full e2e run takes about 1 min.
+- `r24`, `r31` and `r33` stub `speechSynthesis.speak` to end each line at once (headless Chrome never fires `onend`) and record the lines in `window.__spoken`.
+- To seed IndexedDB directly, let the app open the database first (wait for `streak-current` on the Dashboard; a raw open during Dexie's upgrade can hang), then `page.reload()` (Dexie's query cache).
+- During miss feedback, a drill still shows the missed prompt.
+- `r33` plays real Stockfish.

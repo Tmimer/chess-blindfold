@@ -33,7 +33,7 @@ import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { useSearchParams } from 'react-router';
 import { VoiceCheckpoint } from '../components/VoiceCheckpoint';
-import { gameOverLine, VOICE_NOT_A_MOVE, voiceChecksRight, voiceGameStartLine } from '../drills/voiceGame';
+import { gameOverLine, VOICE_CANCELLED, VOICE_NOT_A_MOVE, voiceChecksRight, voiceGameStartLine } from '../drills/voiceGame';
 
 type PlayPhase = 'setup' | 'starting' | 'error' | 'playing' | 'gameover';
 type ColorChoice = 'white' | 'black' | 'random';
@@ -433,10 +433,11 @@ export function BlindGame() {
           voiceLang,
         );
       } else if (next.phase === 'rejected' && voiceOnlyRef.current && next.heard.trim()) {
-        // R33: with no screen, silence after a misheard move would leave you guessing.
+        // R33: with no screen, silence after a misheard move (or a "no" to "did you mean")
+        // would leave you guessing.
         voiceRef.current?.stop();
         speakThen(
-          VOICE_NOT_A_MOVE,
+          next.reason === 'cancelled' ? VOICE_CANCELLED : VOICE_NOT_A_MOVE,
           () => {
             if (phaseRef.current === 'playing' && userTurnRef.current) voiceRef.current?.start();
           },

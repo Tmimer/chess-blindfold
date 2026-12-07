@@ -138,3 +138,14 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - Kind `rank`: "Black's 3rd rank, c-file" → c6. Kind `grid`: "As Black: 2nd file from your left, 3rd rank" → g6 (Black's left is the h-file).
   - Black 70% / grid 50%, both leaning toward what you miss. Errors are classified like Coordinate Lock (rank flip, file mirror...).
   - A miss shows the board from that side. Gate per side: ≥ 95% / < 3 s (a design guess).
+- **Commute options (R31):** Length Short / Standard / Long (drills × 0.5 with a minimum of 4 / × 1 / × 1.5; puzzles 2 / 3 / 5; moves read 5 / 8 / 12) and a switch per stage, saved per device.
+  - Voice "repeat" rereads a prompt in any hands-free drill.
+  - "pause" pauses a commute run, and "resume" (or a button, Enter or Space) carries on with what is left of the stage. A puzzle in progress starts fresh; the listening stretch restarts.
+  - Headset play/pause toggles pause (experimental, off by default).
+- **Missed-item review for the drills (R32, `src/engine/drillReview.ts`):** Ghost-Ply's 1 / 3 / 7-day rules for Knight Route pairs (either direction), Slider Route set-ups and Relative Square squares.
+  - Each drill page shows "Review missed (n due)", up to 20 per session, most overdue first. The Dashboard card links to `?review=1`.
+  - Review answers are logged with `meta.review = true` and count like any answer.
+- **Voice-only blindfold game (R33):** the Blindfold Game's "Voice only (commute)" switch (or `/play?voice=1`, linked from Commute).
+  - It is hands-free on an empty board, and every move is read.
+  - Start, misheard moves and the result are spoken.
+  - The move-12 / 22 / 32 checkpoints ask 3 squares aloud ("What is on e5?"). They are stored as a skipped reconstruction carrying `voice` checks, so board-reconstruction stats ignore them.

@@ -77,6 +77,8 @@ export function voiceGameStartLine(userColor: 'white' | 'black', engineFirstMove
 }
 
 export const VOICE_NOT_A_MOVE = 'Not a legal move. Say it again, or say repeat.';
+/** After "no" to "did you mean …?". */
+export const VOICE_CANCELLED = 'Okay. Say your move.';
 
 /** What is said when the game ends, from the user's side. */
 export function gameOverLine(g: Pick<BlindGame, 'userColor' | 'result' | 'termination'>): string {

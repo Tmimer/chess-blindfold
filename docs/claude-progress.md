@@ -16,6 +16,15 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 6. Deploy: in the same PowerShell call, set `GIT_CONFIG_COUNT=2`, `GIT_CONFIG_KEY_0=user.name`, `GIT_CONFIG_VALUE_0=Tmimer`, `GIT_CONFIG_KEY_1=user.email`, `GIT_CONFIG_VALUE_1=44133996+Tamir322@users.noreply.github.com`, then run `npm.cmd run deploy`. It prints "Deployed <sha> to gh-pages"; exit code 255 from git warnings is fine.
 7. e2e gotcha: after seeding IndexedDB directly, `page.reload()`. Dexie's query cache otherwise serves stale results.
 
+## State at 10:55: handed over again
+- **10:16, the user:** "Ok keep going, I'll give it to antigravity at 4 pm anyway, with whatever you build until then. What's left for us? If it's only testing, then tell me, and I'll probably have you start testing."
+- **Claude took the turn back and built M6 proposals 3–5 as extra M5 rounds, all deployed:**
+  - R31: commute options, pause / resume / repeat, headset;
+  - R32: missed-item review for the drills;
+  - R33: voice-only game.
+- **The header is `STATUS: WAITING_FOR_ANTIGRAVITY` again**, for R34: a review of R22–R33 plus phone polish (the work order is in `AGENT_COLLAB.md`). R35 (Claude) closes M5.
+- **What is left that needs no review:** only testing, plus the M6 items that need the user's real numbers (gate tuning, Relative Square in the warmup).
+
 ## State at 03:00: handed over
 - **Claude's M5 rounds are all done and deployed:** R22–R30, last commit `4f6c0f9`.
 - **The header is `STATUS: WAITING_FOR_ANTIGRAVITY`** (R31: review of R22–R30 + phone polish; the work order is in `AGENT_COLLAB.md`). Antigravity runs from 16:00. Until the header names Claude again, **Claude does not edit code** (AGENTS.md).
