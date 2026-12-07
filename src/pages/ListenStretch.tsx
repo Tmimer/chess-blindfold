@@ -11,6 +11,7 @@ import { speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
 import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
+import { handlePauseCommand, useHandsFree } from '../hooks/voiceMode';
 
 /** Pause after each spoken move before the next one. */
 const GAP_MS = 800;
@@ -35,6 +36,9 @@ export function ListenStretchView({
 }) {
   const settings = useSettings();
   const lang = settings.voiceLang ?? 'en-US';
+  const { onPause } = useHandsFree();
+  const onPauseRef = useRef(onPause);
+  onPauseRef.current = onPause;
   const [stretch, setStretch] = useState<ListenStretch | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [revealed, setRevealed] = useState(0);
@@ -113,6 +117,7 @@ export function ListenStretchView({
   const onResult = useCallback(
     (event: VoiceResultEvent) => {
       if (phaseRef.current !== 'check' || busyRef.current) return;
+      if (handlePauseCommand(onPauseRef.current, event.alternatives)) return;
       for (const alt of event.alternatives) {
         const piece = parseSpokenPiece(alt);
         if (piece) {

@@ -7,7 +7,7 @@ import { allGhostAttempts, finishSessionRecord, logGhostAttempt, startSessionRec
 import type { GhostAttempt, InputMethod, Orientation, Square } from '../db/schema';
 import { createGhostSession, ghostFeedbackLine, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
 import { GHOST_STUDY_CUE, parseStudyCommand } from '../engine/commute';
-import { useHandsFree } from '../hooks/voiceMode';
+import { handlePauseCommand, useHandsFree } from '../hooks/voiceMode';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
 import { pointerInputMethod } from '../engine/drill';
@@ -140,7 +140,9 @@ function GhostTaskView({
   intro?: string | null;
 }) {
   const settings = useSettings();
-  const { handsFree } = useHandsFree();
+  const { handsFree, onPause } = useHandsFree();
+  const onPauseRef = useRef(onPause);
+  onPauseRef.current = onPause;
   const [state, dispatch] = useReducer(ghostReducer, initialState);
   const [moveText, setMoveText] = useState('');
   const checkShownAtRef = useRef<number | null>(null);
@@ -250,6 +252,8 @@ function GhostTaskView({
     (event: VoiceResultEvent) => {
       const p = phaseRef.current;
       const t = taskRef.current;
+      // R31: "pause" ends this task in commute mode (it restarts with a fresh puzzle on resume).
+      if (handlePauseCommand(onPauseRef.current, event.alternatives)) return;
       if (p === 'study') {
         // M5: hands-free no-board study: "start" begins the narration, "repeat" rereads the pieces.
         for (const alt of event.alternatives) {
@@ -826,8 +830,13 @@ function ReviewBar({
 
 /** Commute mode (M5): a fixed number of no-board tasks, then hand back. */
 export interface GhostCommute {
+  /** Tasks in this mount (after a pause: what is left). */
   tasks: number;
+  /** R31: tasks of this stage done before a pause; the label counts on from them. */
+  done?: number;
   intro: string;
+  /** R31: called as each task finishes (check and move right). */
+  onTaskDone?: (solved: boolean) => void;
   /** Called on "next" after the last task, with each task's success (check and move right). */
   onFinished: (results: boolean[]) => void;
 }
@@ -958,6 +967,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
     setQueue(queueRef.current);
     if (commuteRef.current) {
       commuteResultsRef.current = [...commuteResultsRef.current, attempt.checkCorrect && attempt.moveCorrect];
+      commuteRef.current.onTaskDone?.(attempt.checkCorrect && attempt.moveCorrect);
     }
     statsRef.current = {
       reps: statsRef.current.reps + 1,
@@ -1024,7 +1034,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
       )}
       {commute && (
         <p className="text-sm font-semibold text-sky-300" data-testid="commute-ghost-progress">
-          Puzzle {commuteTask} of {commute.tasks}
+          Puzzle {(commute.done ?? 0) + commuteTask} of {(commute.done ?? 0) + commute.tasks}
         </p>
       )}
       <GhostTaskView

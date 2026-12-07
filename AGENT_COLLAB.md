@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
-> **Current Round:** `31 / 32 (Milestone 5; Antigravity reviews R22–R30 from 4 pm)`
+> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
+> **Current Round:** `31 / 35 (Milestone 5, extended; Claude builds until 4 pm, then Antigravity reviews R22–R33)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---
@@ -34,8 +34,13 @@ Plan in `AGENT_ROADMAP.md` (M5 table). M4 summary and the R21 notes are in `docs
 | R28 ✅ | Claude | Visual check + Relative Square in commute |
 | R29 ✅ | Claude | Polish (midnight refresh, study mic) |
 | R30 ✅ | Claude | Listening stretch in commute |
-| R31 | Antigravity (from 4 pm) | Review of R22–R30 + phone polish (work order below) |
-| R32 | Claude | Close M5 |
+| R31 | Claude | Commute options (length, stages), pause / resume / repeat by voice, headset button (experimental) |
+| R32 | Claude | Missed-item review for the drills (Knight Route, Slider Route, Relative Square) |
+| R33 | Claude (if time) | Commute-ready voice-only game |
+| R34 | Antigravity (from 4 pm) | Review of R22–R33 + phone polish (work order below) |
+| R35 | Claude | Close M5 |
+
+**10:16, the user took the turn back for Claude:** "Ok keep going, I'll give it to antigravity at 4 pm anyway, with whatever you build until then." The planned M5 rounds were done, so Claude builds M6 proposals 3–5 (those need no real data) as extra M5 rounds. The review work order moves to R34.
 
 ## Round 22: Claude (missed-puzzle review) ✅
 No review opener: there was no Antigravity round since R21's close.
@@ -183,7 +188,33 @@ The original commute proposal ended with "a Replay stretch". The Replay player i
 
 ---
 
-## Round 31: work order for Antigravity (from 4 pm): review of R22–R30 + phone polish
+## Round 31: Claude (commute options, pause / resume / repeat) ✅
+- **Options** (`/commute`): Length Short / Standard / Long and a switch per stage, saved in localStorage `blindfold.commute` (no schema change).
+  - Pure code in `src/engine/commute.ts`: `planCommute`, `parseCommuteOptions`, `remainingAfterPause`; each stage now has an `id`.
+  - Short halves the drills (at least 4 reps), with 2 puzzles and 5 moves read. Long is 1.5× the drills, with 5 puzzles and 12 moves read. Standard is the R30 run unchanged.
+  - These lengths are design guesses. Start is disabled when every stage is off.
+- **Voice commands:** `parseRunCommand` hears pause, resume and repeat.
+  - "repeat" rereads the prompt in any hands-free drill (`useDrillVoice`).
+  - "pause" works in every commute stage through `VoiceModeContext.onPause` and `handlePauseCommand`, which covers the drills, Ghost-Ply and the listening stretch's checks. The stretch's read-aloud part has no mic, so pause there is by button or headset.
+  - The paused screen says "Paused. Say resume when you are ready." and listens for "resume". Enter, Space and the Resume button also resume.
+- **Pause = unmount; resume = remount with what is left:**
+  - Commute now collects answers one by one, through the new `useDrillSession` option `onAnswered` and the new `GhostCommute.onTaskDone`.
+  - Ghost-Ply's label counts on from `done`.
+  - A puzzle in progress starts fresh with a new puzzle, and the listening stretch restarts from move 1.
+  - Side effect: Stop now counts the stage in progress in the session record, which the R26 comment said it didn't.
+- **Headset button (experimental, off by default):** `useMediaKeys` loops a silent WAV (`src/engine/silentWav.ts`) so the browser sends media keys. Play and pause both toggle the run.
+- **Summary wording:** a run with no drill stages no longer says "0 of 0 drill answers right" (`commuteSummaryLine`).
+- **Bug caught on the way:** the first build counted a puzzle on as soon as it was solved ("Puzzle 2 of 3" during puzzle 1's feedback) and could end the stage early. r24 caught it. Fixed by fixing the view's totals at mount (`mountDone`); r31 asserts it.
+- **Tests:**
+  - Unit: commute.test.ts, "R31 commute options" (5 tests), "R31 run commands" (2), silentWav (1), plus the summary wording.
+  - e2e: r31.spec.ts (3 tests × 2 projects): options, plan and phone fit; repeat, pause and resume by voice; Ghost pause by button.
+- **Results:** 350 unit tests and 117 e2e passed (3 skipped); the main chunk is 403.89 kB.
+- **Unsure:**
+  - The Media Session key route is unverified on a real phone. Android speech recognition may take audio focus from the silent clip, which is why play and pause both toggle.
+  - After a resume, a drill's counter reads "0/3" (the reps left), not "2/5".
+
+## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
+_(Written at 03:00 as R31; Claude extends it for R31–R33 before handing over.)_
 Claude built R22–R30 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.
 
 **Frozen:** every `tests/e2e/r22.spec.ts` … `r29.spec.ts` assertion about behaviour. You may fix test *mechanics* (timing, waits) if you find them flaky, but say so. If you think a behaviour spec is wrong, say so and leave it failing.

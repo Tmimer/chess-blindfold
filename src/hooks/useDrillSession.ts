@@ -60,6 +60,8 @@ export interface DrillSessionOptions {
   /** Reuse a session id across chained stages (warmup). */
   sessionId?: string;
   onComplete?: (attempts: readonly AttemptLog[]) => void;
+  /** R31: called once per answer (commute mode keeps a stage's progress across a pause). */
+  onAnswered?: (attempt: AttemptLog) => void;
   rng?: Rng;
   /** Set false in demos/tests to skip IndexedDB writes. */
   persist?: boolean;
@@ -223,6 +225,7 @@ export function useDrillSession<P extends DrillPromptBase, A>(
       };
       stateRef.current = next;
       setState(next);
+      optsRef.current.onAnswered?.(attempt);
       if (pause <= 0) goNext();
       else timerRef.current = setTimeout(goNext, pause);
     },

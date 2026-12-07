@@ -3,25 +3,44 @@
 
 import type { AttemptLog, DrillType } from '../db/schema';
 
+/** R31: a stable id per stage, for the saved options. */
+export type CommuteStageId = 'color' | 'relative' | 'knight' | 'slider' | 'ghost' | 'listen';
+
 export type CommuteStage =
   | {
+      id: CommuteStageId;
       kind: 'drill';
       drill: Extract<DrillType, 'color_parity' | 'relative_square' | 'knight_route' | 'slider_route'>;
       reps: number;
       title: string;
       intro: string;
     }
-  | { kind: 'ghost'; tasks: number; title: string; intro: string }
+  | { id: CommuteStageId; kind: 'ghost'; tasks: number; title: string; intro: string }
   /** R30: the opening of a classic game read from move 1, then square checks by voice. */
-  | { kind: 'listen'; plies: number; title: string; intro: string };
+  | { id: CommuteStageId; kind: 'listen'; plies: number; title: string; intro: string };
 
-/** About 7-9 minutes: two checksum drills, two route drills, then three no-board puzzles. */
+/** The standard run: two checksum drills, two route drills, three no-board puzzles, a listening stretch. */
 export const COMMUTE_STAGES: readonly CommuteStage[] = [
-  { kind: 'drill', drill: 'color_parity', reps: 10, title: 'Color Parity', intro: 'Color parity. Say light or dark.' },
+  { id: 'color', kind: 'drill', drill: 'color_parity', reps: 10, title: 'Color Parity', intro: 'Color parity. Say light or dark.' },
   // R28: the rank-inversion drill works by voice too ("c six").
-  { kind: 'drill', drill: 'relative_square', reps: 8, title: 'Relative Square', intro: 'Relative square. Say the real square.' },
-  { kind: 'drill', drill: 'knight_route', reps: 8, title: 'Knight Route', intro: 'Knight route. Say the number of knight moves.' },
   {
+    id: 'relative',
+    kind: 'drill',
+    drill: 'relative_square',
+    reps: 8,
+    title: 'Relative Square',
+    intro: 'Relative square. Say the real square.',
+  },
+  {
+    id: 'knight',
+    kind: 'drill',
+    drill: 'knight_route',
+    reps: 8,
+    title: 'Knight Route',
+    intro: 'Knight route. Say the number of knight moves.',
+  },
+  {
+    id: 'slider',
     kind: 'drill',
     drill: 'slider_route',
     reps: 6,
@@ -29,18 +48,94 @@ export const COMMUTE_STAGES: readonly CommuteStage[] = [
     intro: 'Slider route. Your own pawns block the way. Say the number of moves, or never.',
   },
   {
+    id: 'ghost',
     kind: 'ghost',
     tasks: 3,
     title: 'Ghost-Ply, no board',
     intro: 'Ghost-Ply, no board. Listen to the pieces, then the moves.',
   },
   {
+    id: 'listen',
     kind: 'listen',
     plies: 16,
     title: 'Listen: a classic opening',
     intro: 'Last stage. Follow a classic game from move one, then name two squares.',
   },
 ];
+
+// ---------------------------------------------------------------------------------------------
+// R31: commute options (length and which stages), saved per device.
+
+export type CommuteLength = 'short' | 'standard' | 'long';
+
+export interface CommuteOptions {
+  length: CommuteLength;
+  /** Stages left out of the run. */
+  skip: CommuteStageId[];
+  /** Experimental: a headset play/pause button pauses and resumes the run (Media Session). */
+  headset: boolean;
+}
+
+export const DEFAULT_COMMUTE_OPTIONS: CommuteOptions = { length: 'standard', skip: [], headset: false };
+export const COMMUTE_OPTIONS_KEY = 'blindfold.commute';
+
+const DRILL_SCALE: Record<CommuteLength, number> = { short: 0.5, standard: 1, long: 1.5 };
+const GHOST_TASKS: Record<CommuteLength, number> = { short: 2, standard: 3, long: 5 };
+const LISTEN_PLIES: Record<CommuteLength, number> = { short: 10, standard: 16, long: 24 };
+/** A drill stage shorter than this is barely a warm-up. */
+const MIN_DRILL_REPS = 4;
+
+/** The run for these options, in the standard order. Empty when every stage is skipped. */
+export function planCommute(opts: CommuteOptions): CommuteStage[] {
+  return COMMUTE_STAGES.filter((s) => !opts.skip.includes(s.id)).map((s): CommuteStage => {
+    if (s.kind === 'drill') return { ...s, reps: Math.max(MIN_DRILL_REPS, Math.round(s.reps * DRILL_SCALE[opts.length])) };
+    if (s.kind === 'ghost') return { ...s, tasks: GHOST_TASKS[opts.length] };
+    return { ...s, plies: LISTEN_PLIES[opts.length] };
+  });
+}
+
+/** Saved options, or the defaults for anything missing or malformed. */
+export function parseCommuteOptions(raw: string | null): CommuteOptions {
+  if (!raw) return { ...DEFAULT_COMMUTE_OPTIONS, skip: [] };
+  try {
+    const v = JSON.parse(raw) as Partial<Record<keyof CommuteOptions, unknown>>;
+    const ids = new Set<string>(COMMUTE_STAGES.map((s) => s.id));
+    return {
+      length: v.length === 'short' || v.length === 'long' ? v.length : 'standard',
+      skip: Array.isArray(v.skip) ? [...new Set(v.skip.filter((x): x is CommuteStageId => typeof x === 'string' && ids.has(x)))] : [],
+      headset: v.headset === true,
+    };
+  } catch {
+    return { ...DEFAULT_COMMUTE_OPTIONS, skip: [] };
+  }
+}
+
+/** What is left of a stage after a pause, given how much of it was done (answers or puzzles). */
+export function remainingAfterPause(stage: CommuteStage, done: number): number {
+  if (stage.kind === 'drill') return Math.max(0, stage.reps - done);
+  if (stage.kind === 'ghost') return Math.max(0, stage.tasks - done);
+  // The listening stretch restarts from move 1: half a game read back is no use.
+  return stage.plies;
+}
+
+// ---------------------------------------------------------------------------------------------
+// R31: run commands, heard in any hands-free stage.
+
+export type RunCommand = 'pause' | 'resume' | 'repeat';
+
+const PAUSE_RE = /\b(pause|hold on|wait)\b/i;
+const RESUME_RE = /\b(resume|continue|go on|carry on|unpause)\b/i;
+const RUN_REPEAT_RE = /\b(repeat|say again|again)\b/i;
+
+/** "pause" / "resume" / "repeat", or null. "unpause" is resume. */
+export function parseRunCommand(transcript: string): RunCommand | null {
+  if (RESUME_RE.test(transcript)) return 'resume';
+  if (PAUSE_RE.test(transcript)) return 'pause';
+  if (RUN_REPEAT_RE.test(transcript)) return 'repeat';
+  return null;
+}
+
+export const PAUSED_LINE = 'Paused. Say resume when you are ready.';
 
 /** What a hands-free drill says before the next prompt after a miss. */
 export function missedLine(expected: string): string {
@@ -81,7 +176,9 @@ export function commuteResult(
 
 /** "Commute done. 21 of 24 drill answers right, 2 of 3 puzzles solved, and 1 of 2 squares named." */
 export function commuteSummaryLine(r: CommuteResult): string {
-  const parts = [`${r.correct} of ${r.reps} drill answers right`];
+  const parts: string[] = [];
+  // R31: a run without drill stages doesn't say "0 of 0 drill answers right".
+  if (r.reps > 0 || (r.puzzles === 0 && r.squares === 0)) parts.push(`${r.correct} of ${r.reps} drill answers right`);
   if (r.puzzles > 0) parts.push(`${r.puzzlesSolved} of ${r.puzzles} ${r.puzzles === 1 ? 'puzzle' : 'puzzles'} solved`);
   if (r.squares > 0) parts.push(`${r.squaresRight} of ${r.squares} ${r.squares === 1 ? 'square' : 'squares'} named`);
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}` : parts[0];

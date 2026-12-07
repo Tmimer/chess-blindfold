@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { VoiceBar } from '../components/VoiceBar';
 import type { DrillDefinition, DrillPromptBase } from '../engine/drill';
-import { handsFreePromptText } from '../engine/commute';
+import { handsFreePromptText, parseRunCommand } from '../engine/commute';
 import { speakThen } from '../engine/speech';
 import { useSettings } from './useAttempts';
-import { useHandsFree } from './voiceMode';
+import { handlePauseCommand, useHandsFree } from './voiceMode';
 import type { DrillSession } from './useDrillSession';
 import { useVoice, type VoiceResultEvent } from './useVoice';
 
@@ -28,8 +28,15 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
   hint,
 }: UseDrillVoiceOptions<P, A>): ReactNode {
   const settings = useSettings();
-  const { handsFree, intro } = useHandsFree();
+  const { handsFree, intro, onPause } = useHandsFree();
   const lang = settings.voiceLang ?? 'en-US';
+  const onPauseRef = useRef(onPause);
+  onPauseRef.current = onPause;
+  const defRef = useRef(def);
+  defRef.current = def;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
 
   const phaseRef = useRef(session.phase);
   phaseRef.current = session.phase;
@@ -46,6 +53,22 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
 
   const onResult = useCallback((event: VoiceResultEvent) => {
     if (phaseRef.current !== 'prompt') return;
+    // R31: "pause" (commute) and "repeat" (any hands-free drill) before the answer parse.
+    if (handlePauseCommand(onPauseRef.current, event.alternatives)) return;
+    const prompt = sessionRef.current.prompt;
+    if (handsFreeRef.current && prompt && event.alternatives.some((a) => parseRunCommand(a) === 'repeat')) {
+      setUnmatchedHint(null);
+      voiceRef.current?.stop();
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = speakThen(
+        defRef.current.speak(prompt),
+        () => {
+          if (phaseRef.current === 'prompt' && sessionRef.current.prompt === prompt) voiceRef.current?.start();
+        },
+        langRef.current,
+      );
+      return;
+    }
     for (const alt of event.alternatives) {
       const parsed = parseRef.current(alt);
       if (parsed !== null) {
@@ -81,7 +104,7 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
       intro: sessionRef.current.answered === 0 ? intro : null,
       missedExpected: last && !last.grade.isCorrect ? last.grade.expected : null,
     });
-    return speakThen(
+    const cancel = speakThen(
       text,
       () => {
         if (phaseRef.current === 'prompt') {
@@ -90,6 +113,12 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
       },
       lang,
     );
+    return () => {
+      cancel();
+      // A "repeat" read-back of this prompt must not outlive it.
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+    };
   }, [handsFree, session.phase, promptKey, session.prompt, def, lang, intro]);
 
   return (
