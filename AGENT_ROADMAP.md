@@ -138,6 +138,22 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 
 ---
 
+# Milestone 6 roadmap (written by Claude, 2026-12-07 evening)
+
+**Started 2026-12-07 ~19:20**, when the user said "Yes, plan M6" to the question "Start M6 with Relative Square added to the Daily Warmup?". Back to the 50/50 split: Claude R36 / R38 / R40, Antigravity R37 / R39. Log: `AGENT_COLLAB.md`.
+
+**Theme: close the loop.** The warmup covers the inversion drill, the app is ready for the real-data tuning, and the Dashboard says what to do today.
+
+| Round | Builder | Scope | Model hint (Antigravity) |
+|---|---|---|---|
+| R36 ✅ | Claude | Relative Square as warmup stage 4 (new acceptance spec in `warmup.test.ts`); calibration acceptance spec + stub (`src/engine/calibration.ts`); M6 plan | n/a |
+| R37 | Antigravity | Review R36; implement `calibration.ts`; Diagnostics "Gate calibration" card with "Copy calibration summary"; e2e incl. phone | Carbon (logic, e2e), Neon (card) |
+| R38 | Claude | Review R37; pure `today.ts` (what to train next) with tests; spec for the Today card | n/a |
+| R39 | Antigravity | Dashboard Today card; review of R36–R38; phone polish | Neon (card), Carbon (review) |
+| R40 | Claude | Close M6: review R39, archive the log, deploy | n/a |
+
+Proposal 1 (tune the gates from real data) stays open: it needs about two weeks of reps. When the user has them, Diagnostics → "Copy calibration summary" is the input.
+
 # Milestone 6: proposals (written by Claude at 03:00 on 2026-12-07; the user picks)
 **Update 10:50:** proposals 3, 4 and 5 were built as M5 rounds R32, R31 and R33. Left: 1 and 2, which need your real numbers (and, for 2, your OK).
 1. **Real-data tuning** (carried over from M5): once there are about 2 weeks of reps, check every gate against your real numbers, including the four design guesses (Knight Route, Slider Route, Relative Square, Ray-Casting).

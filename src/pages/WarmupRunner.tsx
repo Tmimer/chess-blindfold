@@ -13,6 +13,7 @@ import { CoordinateLockView } from './CoordinateLockDrill';
 import { GeometryLinkView } from './GeometryLinkDrill';
 import { KnightRouteView } from './KnightRouteDrill';
 import { NameSquareView } from './NameSquareDrill';
+import { RelativeSquareView } from './RelativeSquareDrill';
 
 const DRILL_TITLES: Record<DrillType, string> = {
   color_parity: 'Color Parity',
@@ -213,11 +214,12 @@ export function WarmupRunner() {
         return <NameSquareView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
       case 'geometry_link':
         return <GeometryLinkView key={stageKey} mode="mixed" options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
+      case 'relative_square':
+        return <RelativeSquareView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
       case 'knight_route':
         return <KnightRouteView key={stageKey} options={options} title={title} subtitle={subtitle} toolbar={toolbar} showSummary={false} />;
       case 'ray_cast':
       case 'slider_route':
-      case 'relative_square':
         return null; // not warmup stages
     }
   }

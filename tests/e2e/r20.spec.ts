@@ -380,12 +380,13 @@ test('R20.0 Replay resume: resuming with Speak moves on does not clobber Candida
   expect(spokenOnCandidate).not.toContain('d takes e5');
 });
 
-test('R20.0 Dashboard warmup blurb mentions five drills', async ({ page }) => {
+// R36: Relative Square joined the warmup, so the blurb now says six (changed by Claude with the behaviour).
+test('R20.0 Dashboard warmup blurb mentions six drills', async ({ page }) => {
   await page.goto('/#/');
   const cta = page.getByTestId('warmup-cta');
   await expect(cta).toBeVisible();
-  await expect(cta).toContainText(/five/i);
-  await expect(cta).not.toContainText(/four/i);
+  await expect(cta).toContainText(/six/i);
+  await expect(cta).not.toContainText(/five/i);
 });
 
 test('R20.1 Phone polish at 375x812 and 390x844 (touch, no overflow, >= 48px targets, above-the-fold Knight Route, readable Progress SVG)', async ({

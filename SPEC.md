@@ -115,7 +115,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Replay resume (R19):** a replay left mid-game (reload, navigation) is offered back in the library, paused at the same move with its finished audits and candidates; the checkpoint lives in `localStorage`, so no schema change.
 - **Progress (M4):** per-day accuracy and median per drill (like-for-like input methods, as the gates), this week vs last week, Ghost-Ply success per day per mode, and a training streak (local calendar days; it survives until the end of the next day). `src/engine/trends.ts` must stay chess.js-free because the Dashboard uses it.
 
-## Milestone 5 (in progress, started 2026-12-07)
+## Milestone 5 (done 2026-12-07; log in `docs/collab-m5.md`)
 - **Missed-puzzle review (R22, `src/engine/ghostReview.ts`):**
   - A missed Ghost-Ply task (wrong square check, wrong move, or gave up) is due again 1 local calendar day later, then 3, then 7. Passing the 7-day review retires it. A miss at any stage resets it to 1 day. A pass before the due day earns nothing.
   - Board and no-board modes have separate queues. A review replays the same puzzle at the plies it was missed at, with a fresh square check.
@@ -149,3 +149,11 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - It is hands-free on an empty board, and every move is read.
   - Start, misheard moves and the result are spoken.
   - The move-12 / 22 / 32 checkpoints ask 3 squares aloud ("What is on e5?"). They are stored as a skipped reconstruction carrying `voice` checks, so board-reconstruction stats ignore them.
+
+## Milestone 6 (in progress, started 2026-12-07): close the loop
+The warmup trains the inversion drill, the app gets ready for the real-data tuning, and the Dashboard says what to train today.
+- **Relative Square in the Daily Warmup (R36, the user's OK on 2026-12-07):** six stages, still 50 reps: Color 9 → Coordinates 13 → Name 9 → Relative Square 6 → Geometry 7 → Knight Route 6. Leftover reps go coords → name → relative → color → geometry → knight. Its per-side gate (≥ 95% / < 3 s) decides its maintenance share like any other stage.
+- **Gate calibration report (R36 spec, R37 build; `src/engine/calibration.ts`):** for every gate side, the user's real numbers next to the gate: reps, distinct days, accuracy, p50 / p75 latency (valid reps only), the gate's own last-40 window, and a verdict (not enough data below 200 reps or 10 days; then met / accuracy short / too slow / both short).
+  - It never changes a gate. Diagnostics shows it, and "Copy calibration summary" gives JSON to paste to Claude for the tuning round (M6 proposal 1, once there are about two weeks of reps).
+  - The four design-guess gates (Ray-Casting, Knight Route, Slider Route, Relative Square) are marked.
+- **Today (R38 engine, R39 card):** a short Dashboard list of what to train next, from data the app already has (warmup done today?, reviews due, the nearest gate not yet met). Spec in R38.

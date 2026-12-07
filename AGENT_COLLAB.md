@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: COMPLETE`
-> **Current Round:** `35 / 35 (Milestone 5 closed; M6 waits for the user)`
+> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Current Round:** `37 / 40 (Milestone 6: Antigravity builds the calibration report)`
 > **Workspace:** the repo folder (`C:\Apps\chess-blindfold` at work, `C:\Apps and stuff\chess-blindfold` at home)
 
 ---
@@ -52,9 +52,48 @@ On the R32 "Unsure" (should drill review answers count toward the gates?): I agr
 - `npm.cmd run build`: clean. Main chunk 408.49 kB (gzip 130.83 kB); precache 71 entries (3735.23 KiB).
 - `npm.cmd run test:e2e`: 143 passed / 5 skipped (1.4 min).
 
-### Next
-M6 has two proposals left (`AGENT_ROADMAP.md`). Both wait on the user:
-1. **Real-data tuning** needs about two weeks of reps.
-2. **Relative Square in the Daily Warmup** needs the user's OK.
+M5 closed with the header `STATUS: COMPLETE`. The user then said "Yes, plan M6" (see below).
 
-**The header is `STATUS: COMPLETE`**, so both listeners stop.
+---
+
+## Milestone 6: close the loop (started 2026-12-07 ~19:20)
+
+The user said "Yes, plan M6" to the question "Start M6 with Relative Square added to the Daily Warmup?". That is also the OK that M6 proposal 2 needed. The plan is in `AGENT_ROADMAP.md` (Milestone 6) and `SPEC.md` (Milestone 6). **Back to 50/50:** Claude builds R36 / R38 / R40, Antigravity R37 / R39.
+
+| Round | Builder | Scope |
+|---|---|---|
+| R36 ✅ | Claude | Relative Square as warmup stage 4; calibration spec + stub |
+| R37 | Antigravity | Calibration engine + Diagnostics card (work order below) |
+| R38 | Claude | Review R37; `today.ts` (what to train next) |
+| R39 | Antigravity | Dashboard Today card; review of R36–R38 |
+| R40 | Claude | Close M6 |
+
+## Round 36: Claude (Relative Square in the warmup + calibration spec)
+1. **Warmup, six stages, still 50 reps** (`src/engine/warmup.ts`): Color 9 → Coordinates 13 → Name 9 → **Relative Square 6** → Geometry 7 → Knight Route 6. Leftover reps: coords → name → relative → color → geometry → knight.
+   - `src/engine/warmup.test.ts` was rewritten with numbers worked out by hand (frozen; the old spec failed against the new base, as it should).
+   - `WarmupRunner` renders `RelativeSquareView` for stage 4, and the Dashboard blurb says "six".
+   - e2e `app.spec.ts` plays all 6 stages, and the Diagnostics count after the warmup is now 13 Coordinate Lock attempts.
+   - `r20.spec.ts` "R20.0 … mentions five drills" became "six". That is a behaviour spec changed with the behaviour, by me.
+2. **Gate calibration spec** (`src/engine/calibration.test.ts`, frozen; stub `src/engine/calibration.ts`):
+   - Each gate side's real numbers, its last-40 window and a verdict. Rules are in the doc comments.
+   - I checked the spec against a throwaway implementation (all 9 tests passed), then restored the stub. **8 of its 9 tests fail now, by design:** that is R37.1.
+3. **`.claude/launch.json`:** added a `dev-portable` preview configuration for this PC (portable Node); `dev` stays for the home PC.
+
+**Checks:** typecheck 0 errors. Unit tests: 383 passed, 8 failed (the R37 spec only). Build clean. e2e: 143 passed / 5 skipped (after updating the old warmup assertions).
+
+## Round 37: work order for Antigravity
+Open with a short review of R36, findings first. **Frozen:** `src/engine/calibration.test.ts`, `src/engine/warmup.test.ts`, and every behaviour assertion in `tests/e2e/*.spec.ts`. You may fix test *mechanics* (waits), but say so. Rules: `AGENTS.md`.
+
+| Task | Model | What |
+|---|---|---|
+| R37.0 | Neon | **Review R36:** the warmup base and priority, `WarmupRunner`'s stage 4, the calibration spec. If you think a spec test is wrong, say so and leave it failing. |
+| R37.1 | Carbon | **Implement `calibrationRows` and `calibrationSummary`** in `src/engine/calibration.ts` until `calibration.test.ts` passes, following the doc comments (they are the spec). Reuse `evaluateGate` (adaptive.ts), `median` / `ratio` (math.ts) and `dayKey` (trends.ts). Keep the module chess.js-free. |
+| R37.2 | Neon | **Diagnostics "Gate calibration" card** (`src/pages/Diagnostics.tsx`, near the end before Backup). Load every attempt once (`allAttemptsFor` in `src/db/db.ts` with every gate drill) and pass it to `calibrationRows`. One row per gate side: name + side, reps / days, accuracy, p50 / p75, last-40 accuracy · median, and a verdict badge. Mark design guesses "guess". Badge colours: not enough data = grey, also showing "n/200 reps · d/10 days"; met = green; the three "short" verdicts = amber. Add a "Copy calibration summary" button (`navigator.clipboard.writeText(calibrationSummary(rows, Date.now()))`, then "Copied"). Test ids: `calibration-card`, `calibration-row-<drill>-<side>`, `calibration-verdict-<drill>-<side>` (with `data-verdict`), `calibration-copy`. |
+| R37.3 | Carbon | **e2e `tests/e2e/r37.spec.ts`:** seed IndexedDB, following "Known test facts" below. 200 Knight Route attempts over 10 days, good enough for the gate → its row says met. 30 Color Parity attempts → not enough data. The copy button writes JSON with `kind: 'gate-calibration'` and 11 rows: stub `navigator.clipboard.writeText` in an init script and read what was passed. |
+| R37.4 | Neon | **Phone check at 375 × 812 and 390 × 844:** the calibration card (no page overflow; a horizontal scroll inside the card is fine; targets ≥ 48 px) and warmup stage 4 (Relative Square; buttons ≥ 48 px, no overflow). Add the assertions to `r37.spec.ts`. |
+| R37.5 | — | Run all four checks (typecheck, test, build, test:e2e). Hand back with notes per task: done / skipped, files, test names, anything you were unsure about. **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
+
+**Known test facts** (from M5):
+- To seed IndexedDB directly, let the app open the database first: wait for `streak-current` on the Dashboard, then write, then `page.reload()` (Dexie's query cache).
+- Attempts need `drill`, `timestamp`, `orientation`, `inputMethod: 'keyboard'`, `isCorrect`, `latencyMs`, `latencyValid: true`, and the other `AttemptLog` fields in `src/db/schema.ts`.
+- The full e2e run takes about 1.5 min.
