@@ -135,7 +135,9 @@ export function KnightRouteDrill() {
     <DrillWithReview
       drill="knight_route"
       fromSource={knightPromptFrom}
-      render={(review) => <KnightRouteView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+      render={(review, onRestart) => (
+        <KnightRouteView review={review ?? undefined} options={review ? { reps: review.length, onRestart } : undefined} />
+      )}
     />
   );
 }

@@ -120,8 +120,8 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R31 ✅ | Claude | **Commute options** (Short / Standard / Long, stages on/off), **pause / resume / repeat** by voice, headset play/pause (experimental, Media Session) — M6 proposal 4 | n/a |
 | R32 ✅ | Claude | **Missed-item review for the drills** (Knight Route, Slider Route, Relative Square; 1 / 3 / 7 days; Dashboard card) — M6 proposal 3 | n/a |
 | R33 ✅ | Claude | **Voice-only blindfold game** (spoken start / result / misheard moves; checkpoints asked aloud) — M6 proposal 5 | n/a |
-| R34 | Antigravity (from 4 pm) | Review round of R22–R33 (findings first, fixes with failing-first tests) + phone polish at 375/390 px | Carbon |
-| R35 | Claude | Close M5: review of R34, archive the log, deploy | n/a |
+| R34 ✅ | Antigravity (from 4 pm) | Review round of R22–R33 (findings first, fixes with failing-first tests) + phone polish at 375/390 px | Carbon |
+| R35 ✅ | Claude | Close M5: review of R34, archive the log, deploy | n/a |
 
 **Added 10:16:** the user handed the turn back to Claude until 4 pm ("keep going"). M6 proposals 3–5 needed no real data, so they became R31–R33 inside M5 (they fit its theme). Antigravity's review moved to R34.
 

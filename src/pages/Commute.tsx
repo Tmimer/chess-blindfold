@@ -373,12 +373,12 @@ export function Commute() {
   const next = stages[stageIndex + 1];
   const subtitle = next ? `Next: ${next.title}` : 'Last stage';
   const toolbar = (
-    <span className="flex items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1">
       <button
         type="button"
         data-testid="commute-pause"
         onClick={pause}
-        className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        className="min-h-12 min-w-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
       >
         Pause
       </button>
@@ -397,7 +397,7 @@ export function Commute() {
           cancelSpeech();
           setPhase('ready');
         }}
-        className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        className="min-h-12 min-w-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
       >
         Stop
       </button>
@@ -411,7 +411,7 @@ export function Commute() {
   if (paused) {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>
@@ -421,7 +421,7 @@ export function Commute() {
   } else if (stage.kind === 'ghost') {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>
@@ -434,7 +434,7 @@ export function Commute() {
   } else if (stage.kind === 'listen') {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>

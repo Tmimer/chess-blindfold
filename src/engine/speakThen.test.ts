@@ -159,4 +159,17 @@ describe('speakThen', () => {
     vi.advanceTimersByTime(speechHardCapMs(TEXT) + 1000);
     expect(onEnd).not.toHaveBeenCalled();
   });
+
+  it('R34.7: cancels speechSynthesis when giving up at the hard cap so a late utterance cannot speak over the mic', () => {
+    const onEnd = vi.fn();
+    const cancelSpy = vi.spyOn(synth, 'cancel');
+    speakThen('b8', onEnd);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    synth.speaking = true;
+    synth.current!.onstart?.();
+    vi.advanceTimersByTime(speechHardCapMs('b8') + 500);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(cancelSpy).toHaveBeenCalledTimes(2);
+    expect(synth.speaking).toBe(false);
+  });
 });

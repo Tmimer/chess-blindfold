@@ -6,7 +6,7 @@ import { VoiceBar } from '../components/VoiceBar';
 import type { PieceCode } from '../engine/chess';
 import { START_FEN } from '../engine/blindGame';
 import { checkFeedbackLine, pickStretch, type ListenStretch } from '../drills/listenStretch';
-import { isGiveUp } from '../engine/commute';
+import { isGiveUp, parseRunCommand } from '../engine/commute';
 import { parsePgnGames } from '../engine/repertoire';
 import { speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
@@ -49,7 +49,18 @@ export function ListenStretchView({
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,9 +112,11 @@ export function ListenStretchView({
       const line = checkFeedbackLine(check, answer);
       setFeedback(line);
       voiceRef.current?.stop();
-      speakThen(
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = speakThen(
         line,
         () => {
+          if (!mountedRef.current) return;
           busyRef.current = false;
           setFeedback(null);
           if (checkIndex + 1 < stretch.checks.length) setCheckIndex(checkIndex + 1);
@@ -115,10 +128,34 @@ export function ListenStretchView({
     [stretch, checkIndex, lang, onFinished],
   );
 
+  const askCheck = useCallback(() => {
+    if (!stretch) return () => undefined;
+    const check = stretch.checks[checkIndex];
+    if (!check) return () => undefined;
+    voiceRef.current?.stop();
+    cancelSpeechRef.current?.();
+    const cancel = speakThen(
+      `What is on ${check.square}?`,
+      () => {
+        if (mountedRef.current && phaseRef.current === 'check' && !busyRef.current) voiceRef.current?.start();
+      },
+      lang,
+    );
+    cancelSpeechRef.current = cancel;
+    return () => {
+      cancel();
+      if (cancelSpeechRef.current === cancel) cancelSpeechRef.current = null;
+    };
+  }, [stretch, checkIndex, lang]);
+
   const onResult = useCallback(
     (event: VoiceResultEvent) => {
       if (phaseRef.current !== 'check' || busyRef.current) return;
       if (handlePauseCommand(onPauseRef.current, event.alternatives)) return;
+      if (event.alternatives.some((t) => parseRunCommand(t) === 'repeat')) {
+        askCheck();
+        return;
+      }
       // Testing pass: "don't know" by voice, as the button.
       if (event.alternatives.some(isGiveUp)) {
         finishCheck(null);
@@ -132,7 +169,7 @@ export function ListenStretchView({
         }
       }
     },
-    [finishCheck],
+    [finishCheck, askCheck],
   );
 
   const voice = useVoice({ enabled: phase === 'check', handsFree: true, lang, onResult });
@@ -141,15 +178,8 @@ export function ListenStretchView({
   // Ask each check aloud, then listen.
   useEffect(() => {
     if (phase !== 'check' || !stretch) return;
-    voiceRef.current?.stop();
-    return speakThen(
-      `What is on ${stretch.checks[checkIndex]!.square}?`,
-      () => {
-        if (phaseRef.current === 'check' && !busyRef.current) voiceRef.current?.start();
-      },
-      lang,
-    );
-  }, [phase, stretch, checkIndex, lang]);
+    return askCheck();
+  }, [phase, stretch, askCheck]);
 
   if (phase === 'loading') return <p className="py-8 text-center text-zinc-500">Picking a game…</p>;
   if (phase === 'error' || !stretch) {

@@ -16,6 +16,9 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 6. Deploy: in the same PowerShell call, set `GIT_CONFIG_COUNT=2`, `GIT_CONFIG_KEY_0=user.name`, `GIT_CONFIG_VALUE_0=Tmimer`, `GIT_CONFIG_KEY_1=user.email`, `GIT_CONFIG_VALUE_1=44133996+Tamir322@users.noreply.github.com`, then run `npm.cmd run deploy`. It prints "Deployed <sha> to gh-pages"; exit code 255 from git warnings is fine.
 7. e2e gotcha: after seeding IndexedDB directly, `page.reload()`. Dexie's query cache otherwise serves stale results.
 
+## State at 19:20: M5 closed (R35), header COMPLETE
+- Antigravity did R34 (review, 7 fixes). Claude reviewed it, archived the log to `docs/collab-m5.md`, committed, pushed, deployed. M6 waits for the user (real data, or an OK for Relative Square in the warmup).
+
 ## State at 11:25: testing pass done, handed over, PC shut down
 - **10:45, the user:** "Yes, start testing". The testing pass (notes in `AGENT_COLLAB.md`, section "Testing pass") found and fixed two problems:
   - the mic opening while the app still talked (`speakThen`);

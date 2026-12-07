@@ -173,6 +173,13 @@ export function speakThen(text: string, onEnd: () => void, lang?: string): () =>
         timer = setTimeout(onTimeout, Math.min(SPEAKING_POLL_MS, capMs - (Date.now() - startedAt)));
         return;
       }
+      if (busy || !started) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancellation errors.
+        }
+      }
       finish();
     };
     timer = setTimeout(onTimeout, timeoutMs);

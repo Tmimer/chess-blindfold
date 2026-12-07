@@ -65,7 +65,7 @@ function Segmented<T extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.id)}
           data-testid={testId ? `${testId}-${o.id}` : undefined}
-          className={`min-h-11 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
+          className={`min-h-12 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
             value === o.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >
@@ -405,7 +405,7 @@ function BlindGamesSection() {
                       void navigator.clipboard?.writeText(pgn);
                       setCopiedId(g.id);
                     }}
-                    className="rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+                    className="min-h-12 rounded bg-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
                   >
                     {copiedId === g.id ? 'Copied' : 'Copy PGN'}
                   </button>
@@ -422,8 +422,8 @@ function BlindGamesSection() {
 function Bar({ label, n, of, testId }: { label: string; n: number; of: number; testId?: string }) {
   const pct = of > 0 ? Math.round((n / of) * 100) : 0;
   return (
-    <li className="grid grid-cols-[7.5rem_1fr_5rem] items-center gap-2 text-sm tabular-nums" data-testid={testId}>
-      <span className="truncate text-zinc-300">{label}</span>
+    <li className="grid grid-cols-[9.5rem_1fr_4.75rem] items-center gap-2 text-sm tabular-nums sm:grid-cols-[11rem_1fr_5rem]" data-testid={testId}>
+      <span className="leading-tight text-zinc-300">{label}</span>
       <span className="h-3 overflow-hidden rounded bg-zinc-800">
         <span className="block h-full bg-sky-500" style={{ width: `${pct}%` }} />
       </span>

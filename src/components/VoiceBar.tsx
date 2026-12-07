@@ -74,7 +74,7 @@ export function VoiceBar({
         aria-pressed={listening}
         aria-label={listening ? 'Stop microphone' : 'Start microphone'}
         data-testid="voice-mic-btn"
-        className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1 font-medium transition-colors disabled:opacity-40 ${
+        className={`inline-flex min-h-12 min-w-12 shrink-0 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors disabled:opacity-40 ${
           listening
             ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300'
             : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700'

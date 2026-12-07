@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ChessBoard, type BoardMark } from '../components/ChessBoard';
 import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { VoiceBar } from '../components/VoiceBar';
@@ -899,7 +899,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
       }
       if (!task) {
         const avoid = queueRef.current.filter((i) => i.boardless === mode).map((i) => i.puzzleId);
-        task = nextTaskForHistory(puzzles, allHistoryRef.current.slice(-300), mode, avoid, sideFilter(sideRef.current));
+        task = nextTaskForHistory(puzzles, allHistoryRef.current, mode, avoid, sideFilter(sideRef.current));
       }
       reviewItemRef.current = item;
       setReviewItem(item);
@@ -996,7 +996,8 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
     showNext(boardlessRef.current, reviewItemRef.current !== null);
   }, [showNext]);
 
-  const due = dueReviews(queue, boardless, Date.now()).length;
+  const puzzleIds = useMemo(() => new Set(puzzles?.map((p) => p.id)), [puzzles]);
+  const due = dueReviews(queue, boardless, Date.now()).filter((i) => puzzleIds.has(i.puzzleId)).length;
 
   if (error) {
     return (

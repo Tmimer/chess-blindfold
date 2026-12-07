@@ -38,15 +38,33 @@ export function VoiceCheckpoint({
   const [feedback, setFeedback] = useState<string | null>(null);
   const answersRef = useRef<Answer[]>([]);
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef(Date.now());
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+    };
+  }, []);
+
   const finish = useCallback(() => {
     const rec = voiceCheckpointRecord(move, fen, checks, answersRef.current, Date.now() - startedAtRef.current);
     voiceRef.current?.stop();
-    speakThen(rec.voice!.length ? voiceCheckpointDone(rec.voice!) : 'Back to the game.', () => onDoneRef.current(rec), lang);
+    cancelSpeechRef.current?.();
+    cancelSpeechRef.current = speakThen(
+      rec.voice!.length ? voiceCheckpointDone(rec.voice!) : 'Back to the game.',
+      () => {
+        if (mountedRef.current) onDoneRef.current(rec);
+      },
+      lang,
+    );
   }, [move, fen, checks, lang]);
 
   const answer = useCallback(
@@ -58,9 +76,11 @@ export function VoiceCheckpoint({
       const line = checkFeedbackLine(check, a);
       setFeedback(line);
       voiceRef.current?.stop();
-      speakThen(
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = speakThen(
         line,
         () => {
+          if (!mountedRef.current) return;
           busyRef.current = false;
           setFeedback(null);
           if (index + 1 < checks.length) setIndex(index + 1);
@@ -77,14 +97,20 @@ export function VoiceCheckpoint({
       const check = checks[index];
       if (!check) return () => undefined;
       voiceRef.current?.stop();
+      cancelSpeechRef.current?.();
       const text = [withIntro ? voiceCheckpointIntro(move, checks.length) : null, voiceCheckQuestion(check)].filter(Boolean).join(' ');
-      return speakThen(
+      const cancel = speakThen(
         text,
         () => {
-          if (!busyRef.current) voiceRef.current?.start();
+          if (mountedRef.current && !busyRef.current) voiceRef.current?.start();
         },
         lang,
       );
+      cancelSpeechRef.current = cancel;
+      return () => {
+        cancel();
+        if (cancelSpeechRef.current === cancel) cancelSpeechRef.current = null;
+      };
     },
     [checks, index, move, lang],
   );

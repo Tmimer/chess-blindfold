@@ -146,7 +146,9 @@ export function SliderRouteDrill() {
     <DrillWithReview
       drill="slider_route"
       fromSource={sliderPromptFrom}
-      render={(review) => <SliderRouteView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+      render={(review, onRestart) => (
+        <SliderRouteView review={review ?? undefined} options={review ? { reps: review.length, onRestart } : undefined} />
+      )}
     />
   );
 }

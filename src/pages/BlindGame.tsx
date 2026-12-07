@@ -95,6 +95,20 @@ export function BlindGame() {
   const sessionIdRef = useRef('');
   const moveInputElRef = useRef<HTMLInputElement>(null);
   const lastSpokenPlyRef = useRef(-1);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // Ignore cancellation errors.
+      }
+    },
+    [],
+  );
 
   // R33: voice-only (commute) game: hands-free, every move spoken, checkpoints asked aloud.
   const [searchParams] = useSearchParams();
@@ -355,6 +369,17 @@ export function BlindGame() {
           if (choice === 'no') {
             setVoiceResignState(false);
             setVoiceTurnState(IDLE);
+            if (voiceOnlyRef.current) {
+              voiceRef.current?.stop();
+              cancelSpeechRef.current?.();
+              cancelSpeechRef.current = speakThen(
+                VOICE_CANCELLED,
+                () => {
+                  if (phaseRef.current === 'playing' && userTurnRef.current) voiceRef.current?.start();
+                },
+                voiceLang,
+              );
+            }
             return;
           }
         }
@@ -366,7 +391,8 @@ export function BlindGame() {
         const lastEngine = [...g.moves].reverse().find((m) => m.by === 'engine');
         const msg = lastEngine ? spokenSan(lastEngine.san) : 'No engine move yet';
         voiceRef.current?.stop();
-        speakThen(
+        cancelSpeechRef.current?.();
+        cancelSpeechRef.current = speakThen(
           msg,
           () => {
             if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current) {
@@ -384,7 +410,8 @@ export function BlindGame() {
           .map((m) => spokenSan(m.san))
           .join(', ');
         voiceRef.current?.stop();
-        speakThen(
+        cancelSpeechRef.current?.();
+        cancelSpeechRef.current = speakThen(
           lastSix || 'No moves yet',
           () => {
             if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current) {
@@ -400,7 +427,8 @@ export function BlindGame() {
         setVoiceResignState(true);
         setVoiceTurnState(IDLE);
         voiceRef.current?.stop();
-        speakThen(
+        cancelSpeechRef.current?.();
+        cancelSpeechRef.current = speakThen(
           'Resign? Say yes',
           () => {
             if (phaseRef.current === 'playing' && userTurnRef.current) {
@@ -423,7 +451,8 @@ export function BlindGame() {
       } else if (next.phase === 'confirm') {
         const q = confirmPrompt(next.options);
         voiceRef.current?.stop();
-        speakThen(
+        cancelSpeechRef.current?.();
+        cancelSpeechRef.current = speakThen(
           q,
           () => {
             if (phaseRef.current === 'playing' && userTurnRef.current) {
@@ -436,7 +465,8 @@ export function BlindGame() {
         // R33: with no screen, silence after a misheard move (or a "no" to "did you mean")
         // would leave you guessing.
         voiceRef.current?.stop();
-        speakThen(
+        cancelSpeechRef.current?.();
+        cancelSpeechRef.current = speakThen(
           next.reason === 'cancelled' ? VOICE_CANCELLED : VOICE_NOT_A_MOVE,
           () => {
             if (phaseRef.current === 'playing' && userTurnRef.current) voiceRef.current?.start();
@@ -573,7 +603,7 @@ export function BlindGame() {
               value={elo}
               data-testid="play-elo-slider"
               onChange={(e) => setElo(Number(e.target.value))}
-              className="h-2 w-full cursor-pointer accent-sky-500"
+              className="h-12 w-full cursor-pointer accent-sky-500"
             />
           </div>
 
@@ -712,7 +742,7 @@ export function BlindGame() {
             type="button"
             data-testid={resignConfirm ? 'play-resign-confirm' : 'play-resign'}
             onClick={handleResignClick}
-            className={`rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+            className={`min-h-12 min-w-12 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
               resignConfirm ? 'bg-red-700 text-white hover:bg-red-600' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
             }`}
           >
@@ -861,7 +891,7 @@ export function BlindGame() {
                   void navigator.clipboard?.writeText(pgn);
                   setCopiedPgn(true);
                 }}
-                className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                className="flex min-h-12 items-center gap-1 rounded-lg bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
               >
                 {copiedPgn ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedPgn ? 'Copied' : 'Copy PGN'}
@@ -881,7 +911,7 @@ export function BlindGame() {
             type="button"
             data-testid="play-toggle-movelist"
             onClick={() => setHideMoveList((h) => !h)}
-            className="flex items-center gap-1 rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            className="flex min-h-12 items-center gap-1 rounded px-3 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
           >
             {hideMoveList ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             {hideMoveList ? 'Show move list' : 'Hide move list'}

@@ -197,6 +197,7 @@ describe('backup blindGames', () => {
     expect(isValidReconstruction({ ...makeReconstruction(), skipped: true, voice })).toBe(true);
     expect(isValidReconstruction({ ...makeReconstruction(), voice: [{ square: 'e5', expected: 'bP', answer: 3 }] })).toBe(false);
     expect(isValidReconstruction({ ...makeReconstruction(), voice: 'e5' })).toBe(false);
+    expect(isValidReconstruction({ ...makeReconstruction(), skipped: true, voice: [{ square: 'z9', expected: 'bP', answer: null }] })).toBe(false);
   });
 
   it('resetAll clears blindGames', async () => {
