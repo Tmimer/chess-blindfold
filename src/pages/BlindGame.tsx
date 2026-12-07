@@ -31,6 +31,9 @@ import { useBlindGames, useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
 import { useWakeLock } from '../hooks/useWakeLock';
+import { useSearchParams } from 'react-router';
+import { VoiceCheckpoint } from '../components/VoiceCheckpoint';
+import { gameOverLine, VOICE_NOT_A_MOVE, voiceChecksRight, voiceGameStartLine } from '../drills/voiceGame';
 
 type PlayPhase = 'setup' | 'starting' | 'error' | 'playing' | 'gameover';
 type ColorChoice = 'white' | 'black' | 'random';
@@ -46,6 +49,24 @@ function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `bg-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+const VOICE_ONLY_KEY = 'blindfold.voiceGame';
+
+function readVoiceOnly(): boolean {
+  try {
+    return localStorage.getItem(VOICE_ONLY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeVoiceOnly(v: boolean): void {
+  try {
+    localStorage.setItem(VOICE_ONLY_KEY, v ? '1' : '0');
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 export function BlindGame() {
@@ -75,7 +96,19 @@ export function BlindGame() {
   const moveInputElRef = useRef<HTMLInputElement>(null);
   const lastSpokenPlyRef = useRef(-1);
 
-  const handsFree = settings.voiceHandsFree ?? false;
+  // R33: voice-only (commute) game: hands-free, every move spoken, checkpoints asked aloud.
+  const [searchParams] = useSearchParams();
+  const [voiceOnly, setVoiceOnlyState] = useState<boolean>(() => searchParams.get('voice') === '1' || readVoiceOnly());
+  const setVoiceOnly = (v: boolean) => {
+    setVoiceOnlyState(v);
+    writeVoiceOnly(v);
+  };
+  const voiceOnlyRef = useRef(voiceOnly);
+  voiceOnlyRef.current = voiceOnly;
+  const startSpokenRef = useRef(false);
+  const overSpokenRef = useRef(false);
+  const handsFree = voiceOnly || (settings.voiceHandsFree ?? false);
+  const speakEngine = voiceOnly || settings.ghostSpeak;
   const voiceLang = settings.voiceLang ?? 'en-US';
   const [voiceTurn, setVoiceTurn] = useState<VoiceTurnState>(IDLE);
   const voiceTurnRef = useRef<VoiceTurnState>(IDLE);
@@ -135,6 +168,8 @@ export function BlindGame() {
       setCopiedPgn(false);
       setEngineError(null);
       lastSpokenPlyRef.current = g.moves.length;
+      startSpokenRef.current = g.moves.length > 0;
+      overSpokenRef.current = g.status === 'over';
       setVoiceTurnState(IDLE);
       setVoiceResignState(false);
       setPhase('starting');
@@ -172,10 +207,11 @@ export function BlindGame() {
       id: newId(),
       userColor,
       engineElo: elo,
-      visibility: stage,
+      // A voice-only game has no board to look at.
+      visibility: voiceOnly ? 'empty' : stage,
     });
     void bootEngineAndStart(g, [], 0);
-  }, [elo, colorChoice, stage, bootEngineAndStart]);
+  }, [elo, colorChoice, stage, voiceOnly, bootEngineAndStart]);
 
   const resumeSavedGame = useCallback(
     (rec: BlindGameRecord) => {
@@ -226,12 +262,12 @@ export function BlindGame() {
   const fenNow = game ? currentFen(game) : '';
   const dests = useMemo(() => (userTurn && fenNow ? legalDests(fenNow) : new Map<Square, Square[]>()), [userTurn, fenNow]);
 
-  // Autofocus move box on the user's turn.
+  // Autofocus move box on the user's turn (not in a voice-only game: it would pop up a phone keyboard).
   useEffect(() => {
-    if (userTurn) {
+    if (userTurn && !voiceOnly) {
       moveInputElRef.current?.focus();
     }
-  }, [userTurn]);
+  }, [userTurn, voiceOnly]);
 
   const submitUserMove = (raw: string) => {
     if (!game || phase !== 'playing' || !isUserTurn(game)) return;
@@ -396,6 +432,16 @@ export function BlindGame() {
           },
           voiceLang,
         );
+      } else if (next.phase === 'rejected' && voiceOnlyRef.current && next.heard.trim()) {
+        // R33: with no screen, silence after a misheard move would leave you guessing.
+        voiceRef.current?.stop();
+        speakThen(
+          VOICE_NOT_A_MOVE,
+          () => {
+            if (phaseRef.current === 'playing' && userTurnRef.current) voiceRef.current?.start();
+          },
+          voiceLang,
+        );
       }
     },
     [persistGame, setVoiceResignState, setVoiceTurnState, voiceLang],
@@ -422,21 +468,33 @@ export function BlindGame() {
     const plyCount = game.moves.length;
     const lastMove = plyCount > 0 ? game.moves[plyCount - 1]! : null;
     const canListen = phase === 'playing' && userTurn && checkpointDue === null && handsFree;
+    const listenAfter = () => {
+      if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current && checkpointDueRef.current === null) {
+        voiceRef.current?.start();
+      }
+    };
 
+    const lines: string[] = [];
     if ((phase === 'playing' || phase === 'gameover') && lastMove?.by === 'engine' && plyCount > lastSpokenPlyRef.current) {
       lastSpokenPlyRef.current = plyCount;
-      if (settings.ghostSpeak) {
-        voiceRef.current?.stop();
-        return speakThen(
-          spokenSan(lastMove.san),
-          () => {
-            if (handsFreeRef.current && phaseRef.current === 'playing' && userTurnRef.current && checkpointDueRef.current === null) {
-              voiceRef.current?.start();
-            }
-          },
-          voiceLang,
-        );
+      if (speakEngine) {
+        // R33: a fresh voice-only game as Black opens with who plays what.
+        const first = voiceOnly && !startSpokenRef.current && plyCount === 1;
+        if (first) startSpokenRef.current = true;
+        lines.push(first ? voiceGameStartLine(game.userColor, spokenSan(lastMove.san)) : spokenSan(lastMove.san));
       }
+    }
+    if (voiceOnly && phase === 'playing' && plyCount === 0 && !startSpokenRef.current) {
+      startSpokenRef.current = true;
+      lines.push(voiceGameStartLine(game.userColor));
+    }
+    if (voiceOnly && phase === 'gameover' && !overSpokenRef.current) {
+      overSpokenRef.current = true;
+      lines.push(gameOverLine(game));
+    }
+    if (lines.length > 0) {
+      voiceRef.current?.stop();
+      return speakThen(lines.join(' '), listenAfter, voiceLang);
     }
 
     if (canListen) {
@@ -444,7 +502,7 @@ export function BlindGame() {
     } else if (handsFree) {
       voiceRef.current?.stop();
     }
-  }, [phase, game, userTurn, checkpointDue, handsFree, settings.ghostSpeak, voiceLang]);
+  }, [phase, game, userTurn, checkpointDue, handsFree, speakEngine, voiceOnly, voiceLang]);
 
   if (phase === 'setup') {
     return (
@@ -518,7 +576,26 @@ export function BlindGame() {
             />
           </div>
 
-          <div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={voiceOnly}
+            data-testid="play-voice-only"
+            onClick={() => setVoiceOnly(!voiceOnly)}
+            className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border px-4 py-2 text-left ${
+              voiceOnly ? 'border-sky-500 bg-sky-950/50' : 'border-zinc-800 bg-zinc-950 hover:border-zinc-600'
+            }`}
+          >
+            <span>
+              <span className="block text-sm font-semibold">Voice only (commute)</span>
+              <span className="block text-xs text-zinc-400">
+                No board. Every move is read aloud and you answer by voice; checkpoints ask &ldquo;what is on e5?&rdquo;.
+              </span>
+            </span>
+            <span className="text-sm font-semibold text-zinc-300">{voiceOnly ? 'On' : 'Off'}</span>
+          </button>
+
+          <div className={voiceOnly ? 'hidden' : undefined}>
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">Visibility stage</h2>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {STAGE_ORDER.map((s) => (
@@ -589,6 +666,14 @@ export function BlindGame() {
   }
 
   if (!game) return null;
+
+  if (checkpointDue !== null && voiceOnly) {
+    return (
+      <section className="flex flex-col items-center gap-3" data-testid="play-checkpoint" data-voice="true">
+        <VoiceCheckpoint key={checkpointDue} game={game} move={checkpointDue} lang={voiceLang} onDone={handleCheckpointDone} />
+      </section>
+    );
+  }
 
   if (checkpointDue !== null) {
     return (
@@ -755,7 +840,12 @@ export function BlindGame() {
             <div className="text-sm text-zinc-300">
               Checkpoints:{' '}
               {reconstructions
-                .map((r) => `Move ${r.move}: ${r.skipped ? 'skipped' : `${Math.round(r.accuracy * 100)}%`}`)
+                .map(
+                  (r) =>
+                    `Move ${r.move}: ${
+                      r.voice ? `${voiceChecksRight(r.voice)}/${r.voice.length} squares` : r.skipped ? 'skipped' : `${Math.round(r.accuracy * 100)}%`
+                    }`,
+                )
                 .join(' · ')}
             </div>
           )}

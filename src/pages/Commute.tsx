@@ -351,6 +351,18 @@ export function Commute() {
             Dashboard
           </Link>
         </div>
+        {/* R33: the other commute option, a whole game by voice. */}
+        <Link
+          to="/play?voice=1"
+          data-testid="commute-voice-game"
+          className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-3 hover:border-zinc-600"
+        >
+          <span>
+            <span className="block font-semibold">Or play a voice-only game</span>
+            <span className="block text-xs text-zinc-500">Stockfish reads its moves; you say yours. Checkpoints ask what is on a square.</span>
+          </span>
+          <span aria-hidden className="text-zinc-500">›</span>
+        </Link>
         {plan.length === 0 && <p className="text-sm text-amber-400">Pick at least one stage.</p>}
       </section>
     );

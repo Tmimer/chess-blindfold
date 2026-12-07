@@ -128,6 +128,18 @@ export interface ReconstructionRecord {
   latencyMs: number;
   /** True when the user skipped the checkpoint. */
   skipped: boolean;
+  /**
+   * R33 voice-only game: the checkpoint was asked aloud ("what is on e5?") instead of rebuilt.
+   * Such records are also `skipped: true`, so board-reconstruction stats ignore them.
+   */
+  voice?: VoiceCheck[];
+}
+
+/** One spoken square check (R33). Pieces as PieceCode ('wN') or 'empty'; answer null = "don't know". */
+export interface VoiceCheck {
+  square: string;
+  expected: string;
+  answer: string | null;
 }
 
 /** A blindfold game against Stockfish (Pillar 3). Dexie version 3. */

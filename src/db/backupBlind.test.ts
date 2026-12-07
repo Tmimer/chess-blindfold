@@ -189,6 +189,16 @@ describe('backup blindGames', () => {
     expect(isValidBlindGame(valid)).toBe(true);
   });
 
+  it('R33: accepts spoken checks on a reconstruction and rejects malformed ones', () => {
+    const voice = [
+      { square: 'e5', expected: 'bP', answer: 'bP' },
+      { square: 'f3', expected: 'empty', answer: null },
+    ];
+    expect(isValidReconstruction({ ...makeReconstruction(), skipped: true, voice })).toBe(true);
+    expect(isValidReconstruction({ ...makeReconstruction(), voice: [{ square: 'e5', expected: 'bP', answer: 3 }] })).toBe(false);
+    expect(isValidReconstruction({ ...makeReconstruction(), voice: 'e5' })).toBe(false);
+  });
+
   it('resetAll clears blindGames', async () => {
     const d = freshDb();
     await saveBlindGame(makeBlindGame({ id: 'g1', startedAt: 100 }), d);

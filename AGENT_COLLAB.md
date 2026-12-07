@@ -238,6 +238,33 @@ The original commute proposal ended with "a Replay stretch". The Replay player i
   - Review answers count toward gates and Diagnostics like any answer. They are items you missed, so they pull accuracy down slightly. Ghost-Ply keeps review out of its ladder; for drills I left them in, so the gates stay conservative. Your call.
   - Every miss enters the queue, so a bad day can leave many items due (the session cap is 20).
 
+## Round 33: Claude (voice-only game) ✅
+**Schema note (written before the change, per AGENTS.md):** `ReconstructionRecord` gains an optional `voice?: VoiceCheck[]` (square, expected, answer), a TypeScript-only change. No Dexie version bump: the field isn't indexed. A voice-only game's checkpoint is stored as a reconstruction with `skipped: true` (no board was rebuilt), so every reconstruction statistic (stage suggestion, Diagnostics, ProgressCards) keeps ignoring it. The spoken checks live in `voice`. `isValidReconstruction` (backup) validates the field.
+
+- **The existing Blindfold Game already took voice moves** (plus "repeat", "move list" and "resign") in hands-free mode. R33 adds a **Voice only (commute)** switch (`/play`, saved in localStorage `blindfold.voiceGame`; `?voice=1` turns it on). It:
+  - forces hands-free and engine-move speech, whatever Settings say;
+  - plays on the Empty Board stage (the visibility picker is hidden);
+  - says "You play White. Your move." at the start, or "You play Black. Stockfish plays e4." with the engine's first move;
+  - says "Not a legal move. Say it again, or say repeat." for a misheard move;
+  - speaks the result ("Checkmate. You win.", "You resigned. Stockfish wins.", the draw cases);
+  - doesn't autofocus the move box (a phone would pop its keyboard up).
+- **Checkpoints (moves 12 / 22 / 32)** in a voice-only game are asked aloud by `src/components/VoiceCheckpoint.tsx`: "Checkpoint, move 12. 3 squares. What is on e5?".
+  - The squares are 3 distinct ones the last 8 plies touched or near the last move (`pickVoiceChecks`, reusing Ghost-Ply's `pickSquareCheck`).
+  - Each answer gets the listening stretch's "Right." / "No, e5 has a black pawn.", then "2 of 3 right. Back to the game."
+  - "repeat" rereads the question, and a "Don't know" button counts as wrong.
+  - The game-over panel shows "Move 12: 2/3 squares".
+- **Pure code:** `src/drills/voiceGame.ts` (`pickVoiceChecks`, `voiceCheckpointRecord`, `voiceChecksRight`, the spoken lines, `gameOverLine`).
+- **Commute page:** a link "Or play a voice-only game" (`/play?voice=1`).
+- **Tests:**
+  - Unit: voiceGame.test.ts (4 tests); backupBlind.test.ts gained "R33: accepts spoken checks…".
+  - e2e: r33.spec.ts (2 tests × 2 projects), against real Stockfish:
+    - from the Commute link: spoken start, "e four", a misheard move, resign by voice, the spoken result;
+    - a seeded Opera Game at 24 plies, resumed: the move-12 checkpoint by voice (1 wrong of 3), saved as `skipped: true` with the 3 spoken checks.
+- **Results:** 368 unit tests and 125 e2e passed (3 skipped); the main chunk is 406.80 kB.
+- **Unsure:**
+  - Checkpoints stay at moves 12 / 22 / 32. The M6 idea said "every few moves". A first check at move 12 means about 8 minutes of play before any spoken check; more frequent checks would need `dueCheckpoint` to take a per-game schedule.
+  - Engine moves are read as bare SAN ("knight f3"), as before. In a no-screen game, saying whose move it was might help.
+
 ## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
 _(Written at 03:00 as R31; Claude extends it for R31–R33 before handing over.)_
 Claude built R22–R30 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.

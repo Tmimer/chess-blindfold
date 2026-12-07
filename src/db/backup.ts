@@ -134,7 +134,11 @@ export function isValidReconstruction(x: unknown): x is ReconstructionRecord {
     isNum(x.missing) &&
     isNum(x.phantom) &&
     isNum(x.latencyMs) &&
-    typeof x.skipped === 'boolean'
+    typeof x.skipped === 'boolean' &&
+    // R33: optional spoken checks of a voice-only game.
+    (x.voice === undefined ||
+      (Array.isArray(x.voice) &&
+        x.voice.every((v) => isObj(v) && isStr(v.square) && isStr(v.expected) && (v.answer === null || isStr(v.answer)))))
   );
 }
 
