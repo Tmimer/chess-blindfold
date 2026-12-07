@@ -8,6 +8,7 @@ import {
   commuteTotals,
   DEFAULT_COMMUTE_OPTIONS,
   handsFreePromptText,
+  isGiveUp,
   missedLine,
   parseCommuteOptions,
   parseRunCommand,
@@ -105,6 +106,16 @@ describe('R31 run commands', () => {
     for (const t of ['dark', 'light', 'c six', '3', 'never', 'white knight', 'empty', 'knight f3', 'next']) {
       expect(parseRunCommand(t)).toBeNull();
     }
+  });
+});
+
+describe('isGiveUp (testing pass)', () => {
+  it('hears "don\'t know", "give up" and "pass"', () => {
+    for (const t of ["I don't know", 'dont know', 'do not know', 'no idea', 'I give up', 'pass', 'dunno']) expect(isGiveUp(t)).toBe(true);
+  });
+  it('ignores moves, pieces and other commands', () => {
+    for (const t of ['knight f3', 'pawn takes e5', 'empty', 'white knight', 'next', 'repeat', 'e4', 'passed pawn on e5'])
+      expect(isGiveUp(t)).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router';
 import { allGhostAttempts, finishSessionRecord, logGhostAttempt, startSessionRecord } from '../db/db';
 import type { GhostAttempt, InputMethod, Orientation, Square } from '../db/schema';
 import { createGhostSession, ghostFeedbackLine, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
-import { GHOST_STUDY_CUE, parseStudyCommand } from '../engine/commute';
+import { GHOST_STUDY_CUE, isGiveUp, parseStudyCommand } from '../engine/commute';
 import { handlePauseCommand, useHandsFree } from '../hooks/voiceMode';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
@@ -289,6 +289,13 @@ function GhostTaskView({
         return;
       }
       if (p === 'move') {
+        // Testing pass: "don't know" / "give up" by voice, as the Give up button.
+        if (event.alternatives.some(isGiveUp)) {
+          const shown = moveShownAtRef.current;
+          dispatch({ type: 'give_up', latencyMs: shown === null ? 0 : Math.max(0, Math.round(event.timeStamp - shown)), inputMethod: 'voice' });
+          setVoiceTurnState(IDLE);
+          return;
+        }
         const base = voiceTurnRef.current.phase === 'confirm' ? voiceTurnRef.current : { phase: 'listening' as const };
         const next = voiceTurnReducer(base, { type: 'heard', fen: t.futureFen, alternatives: event.alternatives });
         setVoiceTurnState(next);

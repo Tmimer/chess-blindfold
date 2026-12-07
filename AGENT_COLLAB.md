@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
-> **Current Round:** `34 / 35 (Milestone 5, extended; Antigravity reviews R22–R33 from 4 pm)`
+> **Current Round:** `34 / 35 (Milestone 5, extended; Antigravity reviews R22–R33 and Claude's testing pass from 4 pm)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---
@@ -266,11 +266,36 @@ The original commute proposal ended with "a Replay stretch". The Replay player i
   - Engine moves are read as bare SAN ("knight f3"), as before. In a no-screen game, saying whose move it was might help.
 - **Follow-up fix in the same round:** a "no" to "did you mean …?" was going to be answered "Not a legal move". It now says "Okay. Say your move." (`VOICE_CANCELLED`). There is no e2e test for this branch yet; R34.4 asks for one.
 
+## Testing pass: Claude (10:45 until 4 pm, before R34)
+The user, at 10:45: "Yes, start testing". Claude took the turn back to test what the automated suites don't cover: the live GitHub Pages build, edge cases of R31–R33, and real speech synthesis without stubs. Findings first; each fix gets a test that fails before it.
+
+**Findings**
+1. **Live site OK.** Every route renders with no console errors, and every request returns 200 (chunks, `puzzles/ghost.json`, `pgn/classics.pgn`). Stockfish loads on GitHub Pages and answered 1.e4 with e5. All large files are precached (Stockfish 1.8 MB, puzzles 1.1 MB), and auto-update is on.
+2. **Bug (fixed): the mic opened while the app was still talking.**
+   - Real speech in the browser pane took 5.0 s for "Color parity. Say light or dark. a1" (35 characters, 143 ms each). `speakThen`'s safety timer (90 ms per character) fired at 3.2 s and opened the mic mid-sentence, and that intro contains the answers.
+   - A short prompt like "a4" has a 400 ms timer, which a phone's speech engine can miss just starting.
+   - Fix (`src/engine/speech.ts`): when the timer runs out, keep waiting while the line plays, is queued, or hasn't started, up to `speechHardCapMs(text)` (about 250 ms per character, at least the timer + 5 s, at most 60 s, which bounds Chrome's "long line never ends" bug). Go on early only when a started line went quiet without `onend`.
+   - Tests: `src/engine/speakThen.test.ts` (9 tests; the first 4 failed before the fix).
+   - `tests/e2e/realspeech.spec.ts` runs a short commute with real speech and the fake recognizer: a miss, pause / resume and repeat. It found 130 overlap samples (about 3.3 s) with the old code and 0 with the fix.
+3. **Gap (fixed): no way to give up by voice.**
+   - A hands-free Ghost-Ply move could only end with some legal move, and the listening stretch and the voice checkpoint only took a piece name.
+   - `isGiveUp` (`src/engine/commute.ts`) now hears "don't know" / "give up" / "pass" in all three places. The commute's Ghost-Ply intro says "If you are stuck, say give up." and the hints mention "don't know".
+   - Tests: commute.test.ts "isGiveUp"; e2e `tests/e2e/testingpass.spec.ts`, which also adds the voice-only "did you mean" → "no" → "Okay. Say your move." test R34.4 asked for (1.d4 d5 2.Nf3 Nf6, "knight d2"). The listening-stretch e2e failed before the fix.
+4. **Not a bug (test environment):** with the browser pane hidden, animation frames don't run, so a drill never timestamps its prompt and ignores answers. On a phone with the screen on, frames run; with the screen off, recognition stops anyway.
+
+**Open (for R34)**
+- **Overlap under contention:** with 4 browsers sharing the Windows speech engine (`--repeat-each=4 --workers=4`), the real-speech test still saw 14–79 overlap samples per run, on lines whose `end` hadn't fired. The cause is not in `speakThen` (ruled out by the tests above); it may be OS sharing, or a speak path that doesn't stop the mic first. So `realspeech.spec.ts` only runs alone: `$env:REAL_SPEECH='1'; npx.cmd playwright test realspeech --project=desktop`.
+- **R32 flake:** `r32.spec.ts` "missed drill items come back…" (desktop) failed once in three full runs under load and passed 16 of 16 alone. The error wasn't captured.
+
+**Results:** 379 unit tests; e2e 133 passed, 5 skipped (the 3 old ones, plus real speech in both projects unless `REAL_SPEECH=1`); the main chunk is 406.80 kB. Real speech alone: passed.
+
+**Handover:** the user asked for the PC to be shut down when done, so no Claude listener is running. Start Claude again for R35.
+
 ## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
 _(Written at 03:00 as R31; Claude extended it for R31–R33 at about 10:50.)_
 Claude built R22–R33 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.
 
-**Frozen:** every `tests/e2e/r22.spec.ts` … `r33.spec.ts` assertion about behaviour. You may fix test *mechanics* (timing, waits) if you find them flaky, but say so. If you think a behaviour spec is wrong, say so and leave it failing.
+**Frozen:** every `tests/e2e/r22.spec.ts` … `r33.spec.ts`, `testingpass.spec.ts` and `realspeech.spec.ts` assertion about behaviour. You may fix test *mechanics* (timing, waits) if you find them flaky, but say so. If you think a behaviour spec is wrong, say so and leave it failing.
 
 | Task | Model | What |
 |---|---|---|
@@ -280,7 +305,8 @@ Claude built R22–R33 alone while you were away (the user's call). This round i
 | R34.4 | Carbon | **Review R33 (voice-only game):** the `voiceOnly` paths in `src/pages/BlindGame.tsx` (the spoken-lines effect, rejected / cancelled moves, resume), `src/components/VoiceCheckpoint.tsx`, `src/drills/voiceGame.ts`, the `ReconstructionRecord.voice` field and its backup check. Are voice checkpoints kept out of every reconstruction statistic? The "Okay. Say your move." line after "no" has no e2e test yet: add one if you can find a move that triggers "did you mean". |
 | R34.5 | Neon | **Review R25 (Black side):** `SidePicker`, the Ghost-Ply "Solve as" fallback when the side leaves nothing, Ray-Casting "Your side". |
 | R34.6 | Neon | **Phone polish at 375 × 812 and 390 × 844:** `/drill/slider`, `/drill/relative` and `/drill/knight` with a review due, `/commute` (options, a running stage, the paused screen), `/play` with Voice only, `/ghost` with the review bar and "Solve as", the Dashboard with both review cards, Diagnostics' M5 cards. Check ≥ 48 px targets, no horizontal overflow, readable text. Add assertions to a new `tests/e2e/r34.spec.ts`. |
-| R34.7 | — | Run all four checks; hand back with notes per task (done / skipped, files, test names, unsure). **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
+| R34.7 | Carbon | **Review Claude's testing pass** (section above): the `speakThen` wait rules in `src/engine/speech.ts`, `isGiveUp` and its three call sites. Look into the open overlap-under-contention question if you can (run `realspeech.spec.ts` alone and with `--repeat-each=4 --workers=4`), and the one-off `r32` failure. |
+| R34.8 | — | Run all four checks; hand back with notes per task (done / skipped, files, test names, unsure). **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
 
 **Known test facts:**
 - The full e2e run takes about 1 min.

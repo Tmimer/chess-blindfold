@@ -52,7 +52,7 @@ export const COMMUTE_STAGES: readonly CommuteStage[] = [
     kind: 'ghost',
     tasks: 3,
     title: 'Ghost-Ply, no board',
-    intro: 'Ghost-Ply, no board. Listen to the pieces, then the moves.',
+    intro: 'Ghost-Ply, no board. Listen to the pieces, then the moves. If you are stuck, say give up.',
   },
   {
     id: 'listen',
@@ -136,6 +136,16 @@ export function parseRunCommand(transcript: string): RunCommand | null {
 }
 
 export const PAUSED_LINE = 'Paused. Say resume when you are ready.';
+
+const GIVE_UP_RE = /\b(don'?t know|do not know|dunno|no idea|give up|pass)\b/i;
+
+/**
+ * Testing pass: "don't know" / "give up" / "pass" by voice. Without it a hands-free Ghost-Ply
+ * move could only end with some legal move, and a square check only with a piece name.
+ */
+export function isGiveUp(transcript: string): boolean {
+  return GIVE_UP_RE.test(transcript);
+}
 
 /** What a hands-free drill says before the next prompt after a miss. */
 export function missedLine(expected: string): string {

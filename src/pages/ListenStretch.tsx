@@ -6,6 +6,7 @@ import { VoiceBar } from '../components/VoiceBar';
 import type { PieceCode } from '../engine/chess';
 import { START_FEN } from '../engine/blindGame';
 import { checkFeedbackLine, pickStretch, type ListenStretch } from '../drills/listenStretch';
+import { isGiveUp } from '../engine/commute';
 import { parsePgnGames } from '../engine/repertoire';
 import { speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
@@ -118,6 +119,11 @@ export function ListenStretchView({
     (event: VoiceResultEvent) => {
       if (phaseRef.current !== 'check' || busyRef.current) return;
       if (handlePauseCommand(onPauseRef.current, event.alternatives)) return;
+      // Testing pass: "don't know" by voice, as the button.
+      if (event.alternatives.some(isGiveUp)) {
+        finishCheck(null);
+        return;
+      }
       for (const alt of event.alternatives) {
         const piece = parseSpokenPiece(alt);
         if (piece) {
@@ -184,7 +190,7 @@ export function ListenStretchView({
               listening={voice.listening}
               error={voice.error}
               heard={voice.lastHeard}
-              hint='Say "white knight", "black pawn" or "empty"'
+              hint={'Say "white knight", "black pawn", "empty" or "don’t know"'}
               enabled={!busyRef.current}
               onStart={voice.start}
               onStop={voice.stop}

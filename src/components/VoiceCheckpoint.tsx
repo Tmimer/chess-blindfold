@@ -13,7 +13,7 @@ import {
 } from '../drills/voiceGame';
 import { currentFen, type BlindGame } from '../engine/blindGame';
 import type { PieceCode } from '../engine/chess';
-import { parseRunCommand } from '../engine/commute';
+import { isGiveUp, parseRunCommand } from '../engine/commute';
 import { speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
@@ -96,6 +96,10 @@ export function VoiceCheckpoint({
         ask(false);
         return;
       }
+      if (e.alternatives.some(isGiveUp)) {
+        answer(null);
+        return;
+      }
       for (const alt of e.alternatives) {
         const piece = parseSpokenPiece(alt);
         if (piece) {
@@ -145,7 +149,7 @@ export function VoiceCheckpoint({
           listening={voice.listening}
           error={voice.error}
           heard={voice.lastHeard}
-          hint='Say "white knight", "black pawn" or "empty"'
+          hint={'Say "white knight", "black pawn", "empty" or "don’t know"'}
           enabled={!busyRef.current}
           onStart={voice.start}
           onStop={voice.stop}
