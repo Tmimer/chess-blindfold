@@ -12,6 +12,7 @@ const page = <K extends string>(load: () => Promise<Record<K, React.ComponentTyp
 const BlindGame = page(() => import('./pages/BlindGame'), 'BlindGame');
 const BoardLab = page(() => import('./pages/BoardLab'), 'BoardLab');
 const ColorParityDrill = page(() => import('./pages/ColorParityDrill'), 'ColorParityDrill');
+const Commute = page(() => import('./pages/Commute'), 'Commute');
 const CoordinateLockDrill = page(() => import('./pages/CoordinateLockDrill'), 'CoordinateLockDrill');
 const Diagnostics = page(() => import('./pages/Diagnostics'), 'Diagnostics');
 const GeometryLinkDrill = page(() => import('./pages/GeometryLinkDrill'), 'GeometryLinkDrill');
@@ -43,6 +44,7 @@ export function App() {
           <Route path="play" element={<BlindGame />} />
           <Route path="replay" element={<Replay />} />
           <Route path="warmup" element={<WarmupRunner />} />
+          <Route path="commute" element={<Commute />} />
           <Route path="stats" element={<Diagnostics />} />
           <Route path="settings" element={<Settings />} />
           <Route path="lab/board" element={<BoardLab />} />

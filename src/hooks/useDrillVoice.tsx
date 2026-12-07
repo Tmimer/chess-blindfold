@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { VoiceBar } from '../components/VoiceBar';
 import type { DrillDefinition, DrillPromptBase } from '../engine/drill';
+import { handsFreePromptText } from '../engine/commute';
 import { speakThen } from '../engine/speech';
 import { useSettings } from './useAttempts';
+import { useHandsFree } from './voiceMode';
 import type { DrillSession } from './useDrillSession';
 import { useVoice, type VoiceResultEvent } from './useVoice';
 
@@ -26,7 +28,7 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
   hint,
 }: UseDrillVoiceOptions<P, A>): ReactNode {
   const settings = useSettings();
-  const handsFree = settings.voiceHandsFree ?? false;
+  const { handsFree, intro } = useHandsFree();
   const lang = settings.voiceLang ?? 'en-US';
 
   const phaseRef = useRef(session.phase);
@@ -72,7 +74,13 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
       return;
     }
     voiceRef.current?.stop();
-    const text = def.speak(session.prompt);
+    // M5: hands-free means eyes-free, so a miss is spoken before the next prompt, and a
+    // commute stage's intro before its first prompt.
+    const last = sessionRef.current.last;
+    const text = handsFreePromptText(def.speak(session.prompt), {
+      intro: sessionRef.current.answered === 0 ? intro : null,
+      missedExpected: last && !last.grade.isCorrect ? last.grade.expected : null,
+    });
     return speakThen(
       text,
       () => {
@@ -82,7 +90,7 @@ export function useDrillVoice<P extends DrillPromptBase, A>({
       },
       lang,
     );
-  }, [handsFree, session.phase, promptKey, session.prompt, def, lang]);
+  }, [handsFree, session.phase, promptKey, session.prompt, def, lang, intro]);
 
   return (
     <VoiceBar

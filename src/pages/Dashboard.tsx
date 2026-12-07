@@ -233,6 +233,19 @@ export function Dashboard() {
         <ChevronRight className="h-5 w-5" />
       </Link>
 
+      <Link
+        to="/commute"
+        data-testid="commute-cta"
+        className="flex items-center gap-4 rounded-2xl border border-sky-800/60 bg-zinc-900 p-4 hover:border-sky-600"
+      >
+        <Headphones className="h-7 w-7 shrink-0 text-sky-400" />
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">Commute Mode</div>
+          <div className="text-sm text-zinc-400">Hands-free and eyes-free: three voice drills, then no-board Ghost-Ply.</div>
+        </div>
+        <ChevronRight className="h-5 w-5 text-zinc-600" />
+      </Link>
+
       <StreakCard />
 
       <ReviewCard />

@@ -1,5 +1,6 @@
 import type { GhostAttempt, InputMethod, Square } from '../db/schema';
-import { pieceAt, type PieceCode } from '../engine/chess';
+import { PIECE_NAMES, pieceAt, type PieceCode } from '../engine/chess';
+import { spokenSan } from '../engine/speech';
 import { gradeGhostMove, type GhostTask, type MoveGrade } from '../engine/ghostPly';
 
 export type GhostPhase = 'study' | 'narrate' | 'check' | 'move' | 'feedback';
@@ -150,6 +151,19 @@ export function ghostReducer(state: GhostSessionState, action: GhostAction): Gho
         moveInputMethod: action.inputMethod,
       };
   }
+}
+
+/**
+ * M5 eyes-free feedback, spoken in hands-free mode: "e4 had a white knight. The move was Queen
+ * takes b2, check. Say next." Correct parts are short ("Square right. Correct move.").
+ */
+export function ghostFeedbackLine(state: GhostSessionState): string {
+  const { task } = state;
+  const check = state.checkCorrect
+    ? 'Square right.'
+    : `${task.check.square} had ${task.check.answer === 'empty' ? 'nothing' : `a ${PIECE_NAMES[task.check.answer].toLowerCase()}`}.`;
+  const move = state.moveResult?.correct ? 'Correct move.' : `The move was ${spokenSan(task.expected.san)}.`;
+  return `${check} ${move} Say next.`;
 }
 
 export function toGhostAttempt(

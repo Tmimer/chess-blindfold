@@ -58,7 +58,7 @@ export interface AttemptLog {
   meta?: Record<string, unknown>;
 }
 
-export type SessionKind = DrillType | 'warmup' | 'ghost_ply' | 'blind_game' | 'replay';
+export type SessionKind = DrillType | 'warmup' | 'ghost_ply' | 'blind_game' | 'replay' | 'commute';
 
 export interface SessionRecord {
   id: string;

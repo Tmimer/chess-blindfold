@@ -108,9 +108,9 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 
 | Round | Builder | Scope | Model hint (Antigravity) |
 |---|---|---|---|
-| R22 | Claude | **Missed-puzzle review:** pure `ghostReview.ts`. A missed Ghost-Ply task is due again after 1, 3 and then 7 days. A miss resets it to 1 day, and passing the 7-day review retires it. Board and no-board modes are kept apart. Review attempts carry `review: true` and stay off the ladder. The Ghost-Ply "Review (n due)" button and a Dashboard due count. e2e | n/a |
-| R23 | Claude | **Slider Route `/drill/slider`:** a rook, bishop or queen on a square, 1–4 blockers from a piece list, a target square → the fewest moves (1–4) or "can't" (a bishop to the other colour). A miss shows the route on a small board. Gate (design guess, report real numbers). Dashboard card, e2e | n/a |
-| R24 | Claude | **Commute mode `/commute`:** one hands-free session: spoken Color Parity → Knight Route → boardless Ghost-Ply, with Wake Lock and no tapping. e2e with the fake recognizer | n/a |
+| R22 ✅ | Claude | **Missed-puzzle review:** pure `ghostReview.ts`. A missed Ghost-Ply task is due again after 1, 3 and then 7 days. A miss resets it to 1 day, and passing the 7-day review retires it. Board and no-board modes are kept apart. Review attempts carry `review: true` and stay off the ladder. The Ghost-Ply "Review (n due)" button and a Dashboard due count. e2e | n/a |
+| R23 ✅ | Claude | **Slider Route `/drill/slider`:** a rook, bishop or queen on a square, 1–4 blockers from a piece list, a target square → the fewest moves (1–4) or "can't" (a bishop to the other colour). A miss shows the route on a small board. Gate (design guess, report real numbers). Dashboard card, e2e | n/a |
+| R24 ✅ | Claude | **Commute mode `/commute`:** one hands-free session: spoken Color Parity → Knight Route → boardless Ghost-Ply, with Wake Lock and no tapping. e2e with the fake recognizer | n/a |
 | R25 | Claude | **Black side, no board:** Ghost-Ply "Solve as" White / Black / either, for both modes. Ray-Cast "Your side" lists your pieces first and asks about them from your side. e2e | n/a |
 | R26 | Antigravity (from 4 pm) | Review round of R22–R25 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
 | R27 | Claude | Close M5: review of R26, archive the log, deploy | n/a |

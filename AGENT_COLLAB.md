@@ -47,7 +47,7 @@ No review opener: there was no Antigravity round since R21's close.
 - **R22.4 e2e:** `tests/e2e/r22.spec.ts`. It covers the Dashboard card → review → pass → stored `review: true` → nothing due. It also covers the no-board-only queue (button per mode, Stop review, and the link switching mode).
 - **Found while testing (worth knowing for every seeded e2e test):** seeding IndexedDB directly bypasses **Dexie's query cache**. Once any component has run the same query (now the Dashboard's "all ghost attempts"), later hash navigations get the cached, stale result. `m4.spec.ts` "No horizontal overflow at 375 and 390 px…" broke this way. It now reloads after seeding (a comment says why). The app itself always writes through Dexie, so the cache stays correct there. **Rule: reload the page after seeding the DB.**
 
-**Verification:** typecheck clean · 54 files / 305 unit tests · e2e 87 passed / 3 skipped · main chunk 400.06 kB (gzip 128.39 kB), +3 kB for the review card.
+**Verification:** typecheck clean · 53 files / 305 unit tests · e2e 87 passed / 3 skipped · main chunk 400.06 kB (gzip 128.39 kB), +3 kB for the review card.
 
 **User update (01:43):** "Keep running until you run out of quota, if that means starting another round/milestone, do so." Claude keeps `docs/claude-progress.md` current, and a scheduled task resumes the work at 06:21. Antigravity still gets R26 at 16:00 or when Claude's rounds are done, whichever is first.
 
@@ -62,4 +62,30 @@ No review opener: there was no Antigravity round since R21's close.
 - **R23.4 Tests:** `src/engine/sliderRoute.test.ts` (14), e.g. "a pawn on the line forces a detour (the trap)", "blocked_line puzzles have a pawn on the direct line and a real distance of 2-4", "prompts are valid, never repeat the previous one, and mix the kinds". e2e `tests/e2e/r23.spec.ts` (keys, buttons, miss reveal with pawns, nav/Dashboard, 375 px fit).
 - **Unsure:** the 6 s gate, and whether 1-move "open" prompts (≈ 1/4 of open prompts) are too easy. Real data will tell.
 
-**Verification:** typecheck clean · 55 files / 319 unit tests · e2e 91 passed / 3 skipped · main chunk 401.06 kB (gzip 128.70 kB); `SliderRouteDrill` chunk 7.59 kB.
+**Verification:** typecheck clean · 54 files / 319 unit tests · e2e 91 passed / 3 skipped · main chunk 401.06 kB (gzip 128.70 kB); `SliderRouteDrill` chunk 7.59 kB.
+
+## Round 24: Claude (Commute mode) ✅
+- **R24.1 Pure:** done. `src/engine/commute.ts` has:
+  - `COMMUTE_STAGES`: Color Parity 10 → Knight Route 8 → Slider Route 6 → no-board Ghost-Ply 3;
+  - `handsFreePromptText` (intro, then "Missed, it was X.", then the prompt) and `missedLine`;
+  - `parseStudyCommand` (start / repeat), `commuteResult` and `commuteSummaryLine`.
+
+  `ghostFeedbackLine` is in `ghostSession.ts`. Tests: `src/engine/commute.test.ts` (6).
+- **R24.2 Voice plumbing:**
+  - `src/hooks/voiceMode.ts` adds `VoiceModeContext` and `useHandsFree()`. The commute page forces hands-free inside it, whatever Settings say, and gives each stage an intro line.
+  - `useDrillVoice` now reads a miss back before the next prompt, **in every hands-free drill, not only in commute**: hands-free means eyes-free.
+  - Ghost-Ply hands-free:
+    - No-board study now speaks the piece list plus "Say start when ready, or repeat." and listens for start / repeat. Before, a hands-free user had to tap Start.
+    - Feedback is spoken (`ghostFeedbackLine`), then it listens for "next".
+- **R24.3 UI:**
+  - `/commute` (`src/pages/Commute.tsx`, lazy chunk 5 kB): plan, Start (Enter), stages with Stop, a spoken and shown summary, Wake Lock while running, and session kind `'commute'` (`SessionKind` widened; backup accepts any string kind). There is a Dashboard "Commute Mode" card.
+  - Ghost-Ply takes a `commute` prop: no board forced, no mode toggle or review bar, "Puzzle n of 3", and it hands back after the last "next".
+- **R24.4 e2e:** `tests/e2e/r24.spec.ts` runs a whole commute by fake voice, with one deliberate miss: 24 drill answers, 3 puzzles, the spoken miss and the summary. It also covers Stop and the 375 px fit. While writing it, I found and fixed a real bug: the "Puzzle n of 3" label counted finished puzzles, so it read "2 of 3" during puzzle 1's feedback.
+- **Test lessons:**
+  1. Headless Chrome has TTS voices but never fires `onend`, so each spoken prompt waits out `speechFallbackMs` (90 ms per character). A stage intro plus prompt takes about 12 s, and this test takes about 75 s.
+  2. During miss feedback the drill still shows the **missed** prompt. Wait for the mic to be listening before reading the next one, or you answer the old prompt.
+- **Unsure / for review:**
+  - Commute's 1.4–2.6 s miss pauses are silent until the read-back. On a real phone, check that "Missed, it was …" plus the prompt doesn't feel slow.
+  - The Ghost-Ply narration speed in commute uses the Settings value (1.5 s per ply).
+
+**Verification:** typecheck clean · 55 files / 325 unit tests · e2e 95 passed / 3 skipped · main chunk 401.91 kB (gzip 128.87 kB); `Commute` chunk 5.01 kB.

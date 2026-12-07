@@ -18,17 +18,8 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 
 ## State
 - **R22 (missed-puzzle review):** done, committed as `5daa10c` and deployed.
-- **R23 (Slider Route `/drill/slider`):** in progress, uncommitted. Written so far:
-  - `src/engine/sliderRoute.ts` (pure)
-  - `src/drills/sliderRoute.ts`
-  - `src/pages/SliderRouteDrill.tsx`
-  - `parseSpokenSliderAnswer` in `rayVoice.ts`
-  - `glyphs` prop on `SquareGrid`
-  - `slider_route` added to DrillType, backup DRILLS, GATES (≥90% / <6 s, a design guess), SAMPLER_TARGET_MS, the Dashboard lists, the Diagnostics PROGRESS_DRILLS, the Layout nav (icon Castle), the App route, and the WarmupRunner titles (not a warmup stage).
-
-  Typecheck is clean. Still to do:
-  - unit tests (`sliderRoute.test.ts` for the engine and drill, plus a voice parser test);
-  - e2e `tests/e2e/r23.spec.ts`;
-  - a check that the phone nav and e2e still pass with the extra nav item;
-  - SPEC and COLLAB notes, then commit and deploy.
-- **R24 (commute mode `/commute`)**, **R25 (Black side, no board):** not started. Scope is in `AGENT_ROADMAP.md`.
+- **R23 (Slider Route):** done, committed as `d33cd8c` and deployed.
+- **R24 (commute mode):** done and committed (see `git log`), then deployed.
+- **R25 (Black side, no board):** next. Scope in `AGENT_ROADMAP.md`: Ghost-Ply "Solve as" White / Black / either for both modes (filter puzzles by the solver's side = side to move after the narration, i.e. `sideToMove(futureFen)`), and Ray-Cast "Your side" (list your pieces first, ask from your side). Read `src/pages/RayCastDrill.tsx` and `src/drills/rayCast.ts` first.
+- **Then:** write the R26 work order for Antigravity and set the header (see "Standing instructions").
+- **e2e timing:** the full suite takes about 2.7 min, because the R24 commute run alone is about 75 s (headless TTS fallback timers).

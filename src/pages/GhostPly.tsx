@@ -4,7 +4,9 @@ import { VoiceBar } from '../components/VoiceBar';
 import { useSearchParams } from 'react-router';
 import { allGhostAttempts, finishSessionRecord, logGhostAttempt, startSessionRecord } from '../db/db';
 import type { GhostAttempt, InputMethod, Square } from '../db/schema';
-import { createGhostSession, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
+import { createGhostSession, ghostFeedbackLine, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
+import { GHOST_STUDY_CUE, parseStudyCommand } from '../engine/commute';
+import { useHandsFree } from '../hooks/voiceMode';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { PIECE_NAMES, sideToMove, type PieceCode } from '../engine/chess';
 import { pointerInputMethod } from '../engine/drill';
@@ -113,14 +115,21 @@ function GhostTaskView({
   onToggleBoardless,
   onCompleted,
   onNext,
+  showModeToggle = true,
+  intro = null,
 }: {
   initialState: GhostSessionState;
   boardless: boolean;
   onToggleBoardless: (next: boolean) => void;
   onCompleted: (state: GhostSessionState, isBoardless: boolean) => void;
   onNext: () => void;
+  /** Commute mode (M5) fixes the mode to no board. */
+  showModeToggle?: boolean;
+  /** Commute mode: spoken before the piece list of the stage's first task. */
+  intro?: string | null;
 }) {
   const settings = useSettings();
+  const { handsFree } = useHandsFree();
   const [state, dispatch] = useReducer(ghostReducer, initialState);
   const [moveText, setMoveText] = useState('');
   const checkShownAtRef = useRef<number | null>(null);
@@ -131,7 +140,6 @@ function GhostTaskView({
   const boardInputRef = useRef<InputMethod>('pointer');
   const moveInputElRef = useRef<HTMLInputElement>(null);
 
-  const handsFree = settings.voiceHandsFree ?? false;
   const voiceLang = settings.voiceLang ?? 'en-US';
   const [voiceTurn, setVoiceTurn] = useState<VoiceTurnState>(IDLE);
   const voiceTurnRef = useRef<VoiceTurnState>(IDLE);
@@ -141,6 +149,8 @@ function GhostTaskView({
   }, []);
 
   const { task, phase } = state;
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const startDesc = describeGhostStart(task);
   const [whiteLine, blackLine] = splitDescription(startDesc.text);
 
@@ -171,9 +181,9 @@ function GhostTaskView({
     return () => clearTimeout(id);
   }, [phase, state.revealedPlies, settings.ghostMsPerPly]);
 
-  // Speak starting piece list once in boardless study phase.
+  // Speak starting piece list once in boardless study phase (hands-free: see the phase effect).
   useEffect(() => {
-    if (!boardless || phase !== 'study' || (!settings.ghostSpeak && !handsFree)) return;
+    if (!boardless || phase !== 'study' || handsFree || !settings.ghostSpeak) return;
     if (spokenStartRef.current) return;
     spokenStartRef.current = true;
     speak(startDesc.spoken, voiceLang);
@@ -218,10 +228,35 @@ function GhostTaskView({
   onNextRef.current = onNext;
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
 
+  const studySpeechRef = useRef('');
+  studySpeechRef.current = startDesc.spoken;
+
   const onVoiceResult = useCallback(
     (event: VoiceResultEvent) => {
       const p = phaseRef.current;
       const t = taskRef.current;
+      if (p === 'study') {
+        // M5: hands-free no-board study: "start" begins the narration, "repeat" rereads the pieces.
+        for (const alt of event.alternatives) {
+          const cmd = parseStudyCommand(alt);
+          if (cmd === 'start') {
+            dispatch({ type: 'start_narration' });
+            return;
+          }
+          if (cmd === 'repeat') {
+            voiceRef.current?.stop();
+            speakThen(
+              `${studySpeechRef.current} ${GHOST_STUDY_CUE}`,
+              () => {
+                if (phaseRef.current === 'study') voiceRef.current?.start();
+              },
+              voiceLang,
+            );
+            return;
+          }
+        }
+        return;
+      }
       if (p === 'check') {
         for (const alt of event.alternatives) {
           const piece = parseSpokenPiece(alt);
@@ -269,7 +304,7 @@ function GhostTaskView({
   );
 
   const voice = useVoice({
-    enabled: phase === 'check' || phase === 'move' || phase === 'feedback',
+    enabled: phase === 'check' || phase === 'move' || phase === 'feedback' || (phase === 'study' && boardless && handsFree),
     handsFree,
     lang: voiceLang,
     onResult: onVoiceResult,
@@ -280,6 +315,16 @@ function GhostTaskView({
     setVoiceTurnState(IDLE);
     voiceRef.current?.stop();
     if (!handsFree) return;
+    if (phase === 'study') {
+      if (!boardless) return;
+      return speakThen(
+        [intro, studySpeechRef.current, GHOST_STUDY_CUE].filter(Boolean).join(' '),
+        () => {
+          if (phaseRef.current === 'study') voiceRef.current?.start();
+        },
+        voiceLang,
+      );
+    }
     if (phase === 'check') {
       return speakThen(
         `What is on ${task.check.square}?`,
@@ -299,9 +344,16 @@ function GhostTaskView({
       );
     }
     if (phase === 'feedback') {
-      voiceRef.current?.start();
+      // Eyes-free: say how it went, then listen for "next".
+      return speakThen(
+        ghostFeedbackLine(stateRef.current),
+        () => {
+          if (phaseRef.current === 'feedback') voiceRef.current?.start();
+        },
+        voiceLang,
+      );
     }
-  }, [phase, handsFree, task.check.square, voiceLang, setVoiceTurnState]);
+  }, [phase, handsFree, boardless, intro, task.check.square, voiceLang, setVoiceTurnState]);
 
   // Phase hotkeys: study, narrate, feedback.
   useHotkeys(
@@ -379,6 +431,7 @@ function GhostTaskView({
           </span>
         </div>
 
+        {showModeToggle && (
         <div
           role="group"
           aria-label="Ghost-Ply display mode"
@@ -408,6 +461,7 @@ function GhostTaskView({
             No board
           </button>
         </div>
+        )}
       </div>
 
       {boardless && phase !== 'feedback' ? (
@@ -756,10 +810,23 @@ function ReviewBar({
   return null;
 }
 
-export function GhostPly() {
+/** Commute mode (M5): a fixed number of no-board tasks, then hand back. */
+export interface GhostCommute {
+  tasks: number;
+  intro: string;
+  /** Called on "next" after the last task, with each task's success (check and move right). */
+  onFinished: (results: boolean[]) => void;
+}
+
+export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
   const { puzzles, error } = usePuzzles();
   const [searchParams] = useSearchParams();
-  const [boardless, setBoardless] = useState<boolean>(readBoardlessPref);
+  const [boardless, setBoardless] = useState<boolean>(() => (commute ? true : readBoardlessPref()));
+  const commuteRef = useRef(commute);
+  commuteRef.current = commute;
+  const commuteResultsRef = useRef<boolean[]>([]);
+  /** Commute: 1-based number of the puzzle on screen (counts tasks shown, not finished). */
+  const [commuteTask, setCommuteTask] = useState(0);
   const [taskState, setTaskState] = useState<GhostSessionState | null>(null);
   const [taskKey, setTaskKey] = useState(0);
   const [queue, setQueue] = useState<ReviewItem[]>([]);
@@ -776,7 +843,7 @@ export function GhostPly() {
   const sessionIdRef = useRef(newSessionId());
   const sessionStartedRef = useRef(false);
   const statsRef = useRef({ reps: 0, correct: 0 });
-  const wantReviewRef = useRef(searchParams.get('review') === '1');
+  const wantReviewRef = useRef(!commute && searchParams.get('review') === '1');
 
   useEffect(() => () => cancelSpeech(), []);
 
@@ -803,6 +870,7 @@ export function GhostPly() {
       }
       reviewItemRef.current = item;
       setReviewItem(item);
+      if (commuteRef.current) setCommuteTask((n) => n + 1);
       setTaskState(createGhostSession(task));
       setTaskKey((k) => k + 1);
     },
@@ -871,6 +939,9 @@ export function GhostPly() {
     allHistoryRef.current = [...allHistoryRef.current, attempt];
     queueRef.current = reviewQueue(allHistoryRef.current);
     setQueue(queueRef.current);
+    if (commuteRef.current) {
+      commuteResultsRef.current = [...commuteResultsRef.current, attempt.checkCorrect && attempt.moveCorrect];
+    }
     statsRef.current = {
       reps: statsRef.current.reps + 1,
       correct: statsRef.current.correct + (attempt.checkCorrect && attempt.moveCorrect ? 1 : 0),
@@ -882,6 +953,12 @@ export function GhostPly() {
   }, []);
 
   const handleNext = useCallback(() => {
+    const c = commuteRef.current;
+    if (c && commuteResultsRef.current.length >= c.tasks) {
+      cancelSpeech();
+      c.onFinished(commuteResultsRef.current);
+      return;
+    }
     showNext(boardlessRef.current, reviewItemRef.current !== null);
   }, [showNext]);
 
@@ -905,13 +982,20 @@ export function GhostPly() {
 
   return (
     <div className="flex flex-col gap-3">
-      <ReviewBar
-        active={reviewItem !== null}
-        due={due}
-        notice={reviewNotice}
-        onStart={() => showNext(boardlessRef.current, true)}
-        onStop={() => showNext(boardlessRef.current, false)}
-      />
+      {!commute && (
+        <ReviewBar
+          active={reviewItem !== null}
+          due={due}
+          notice={reviewNotice}
+          onStart={() => showNext(boardlessRef.current, true)}
+          onStop={() => showNext(boardlessRef.current, false)}
+        />
+      )}
+      {commute && (
+        <p className="text-sm font-semibold text-sky-300" data-testid="commute-ghost-progress">
+          Puzzle {commuteTask} of {commute.tasks}
+        </p>
+      )}
       <GhostTaskView
         key={taskKey}
         initialState={taskState}
@@ -919,6 +1003,8 @@ export function GhostPly() {
         onToggleBoardless={handleToggleBoardless}
         onCompleted={handleCompleted}
         onNext={handleNext}
+        showModeToggle={!commute}
+        intro={commute && commuteTask === 1 ? commute.intro : null}
       />
     </div>
   );
