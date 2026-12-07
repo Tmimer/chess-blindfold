@@ -126,7 +126,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - Kinds: `blocked_line` (target on the piece's line with a pawn between; base 35%, +5% per such miss in the last 50, max 60%), `never` (bishop to the other colour; 15% of bishop prompts, +10% per miss, max 40%), and `open` (a set distance with no pawn on a direct line).
   - A miss shows one shortest route on a small board with the pawns, plus "The pawn on a5 blocks the direct line" or the colour reason.
   - Gate: ≥ 90% over 40 reps, median < 6 s (a design guess, like Ray-Casting; report real numbers). It is not a warmup stage.
-- **Commute mode `/commute` (R24, `src/engine/commute.ts`, `src/pages/Commute.tsx`):** one hands-free, eyes-free run: Color Parity 10 → Relative Square 8 (R28) → Knight Route 8 → Slider Route 6 → no-board Ghost-Ply 3. Wake Lock on; Stop at any time; the summary is spoken.
+- **Commute mode `/commute` (R24, `src/engine/commute.ts`, `src/pages/Commute.tsx`):** one hands-free, eyes-free run: Color Parity 10 → Relative Square 8 (R28) → Knight Route 8 → Slider Route 6 → no-board Ghost-Ply 3 → listening stretch (R30: a classic game read from move 1 for 16 plies, then 2 squares named by voice). Wake Lock on; Stop at any time; the summary is spoken.
   - **Every hands-free drill** (not only commute) reads a miss back before the next prompt ("Missed, it was dark.").
   - **Hands-free no-board Ghost-Ply** speaks the pieces and listens for "start" / "repeat", and speaks its feedback, then waits for "next".
   - `VoiceModeContext` lets a page force hands-free regardless of Settings.

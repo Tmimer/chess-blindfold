@@ -115,8 +115,10 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R26 ✅ | Claude | **Self-review of R22–R25 + M5 Diagnostics:** a fresh read for bugs. Diagnostics adds Slider Route accuracy by kind and piece, the review queue (waiting / due / retired), and commute runs | n/a |
 | R27 ✅ | Claude | **Relative Square `/drill/relative`:** "Black's 3rd rank, c-file" → c6. Squares named from a side's own point of view, aimed straight at the rank-inversion bottleneck. Boardless, voice | n/a |
 | R28 ✅ | Claude | Spare round (whatever R26's review turns up); keep going until 4 pm or quota | n/a |
-| R29 | Antigravity (from 4 pm) | Review round of R22–R28 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
-| R30 | Claude | Close M5: review of R29, archive the log, deploy | n/a |
+| R29 ✅ | Claude | Polish: Dashboard review count refreshes at midnight; mic shown in hands-free no-board study | n/a |
+| R30 ✅ | Claude | **Listening stretch:** commute ends with a classic game read from move 1 (16 plies) and two square checks by voice (the original proposal's Replay stretch) | n/a |
+| R31 | Antigravity (from 4 pm) | Review round of R22–R30 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
+| R32 | Claude | Close M5: review of R31, archive the log, deploy | n/a |
 
 **Added 02:24:** R22–R25 were done by 02:24, so Claude added R26–R28 (the user: "if that means starting another round/milestone, do so"). Antigravity's review moved from R26 to R29.
 

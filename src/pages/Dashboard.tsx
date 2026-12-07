@@ -1,5 +1,5 @@
 import { ChevronRight, Flame, Headphones, RotateCcw, Settings as SettingsIcon, Timer } from 'lucide-react';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { GateCard } from '../components/GateCard';
 import { NAV_ITEMS } from '../components/Layout';
@@ -117,9 +117,18 @@ function StreakCard() {
 /** M5: missed Ghost-Ply puzzles that are due again. Hidden until something has been missed. */
 function ReviewCard() {
   const history = useAllGhostAttempts();
-  if (!history) return null;
-  const queue = reviewQueue(history);
-  if (queue.length === 0) return null;
+  const queue = history ? reviewQueue(history) : [];
+  // R29: re-render when the next item falls due (e.g. at midnight), so an open Dashboard
+  // doesn't keep showing yesterday's count.
+  const [, setTick] = useState(0);
+  const wakeAt = [nextDueAt(queue, false, Date.now()), nextDueAt(queue, true, Date.now())].filter((x): x is number => x !== null);
+  const nextWake = wakeAt.length ? Math.min(...wakeAt) : null;
+  useEffect(() => {
+    if (nextWake === null) return;
+    const id = setTimeout(() => setTick((n) => n + 1), Math.min(Math.max(0, nextWake - Date.now()) + 1000, 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [nextWake]);
+  if (!history || queue.length === 0) return null;
   const now = Date.now();
   const counts = dueCounts(queue, now);
   const total = counts.board + counts.boardless;

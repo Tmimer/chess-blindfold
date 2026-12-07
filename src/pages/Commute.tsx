@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { finishSessionRecord, startSessionRecord } from '../db/db';
 import type { AttemptLog } from '../db/schema';
-import { COMMUTE_STAGES, commuteResult, commuteSummaryLine, type CommuteResult } from '../engine/commute';
+import { COMMUTE_STAGES, commuteResult, commuteSummaryLine, commuteTotals, type CommuteResult } from '../engine/commute';
 import { speak } from '../engine/speech';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -12,6 +12,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { ColorParityView } from './ColorParityDrill';
 import { GhostPly } from './GhostPly';
 import { KnightRouteView } from './KnightRouteDrill';
+import { ListenStretchView } from './ListenStretch';
 import { RelativeSquareView } from './RelativeSquareDrill';
 import { SliderRouteView } from './SliderRouteDrill';
 
@@ -23,7 +24,7 @@ function newId(): string {
 
 function stageSize(i: number): string {
   const s = COMMUTE_STAGES[i]!;
-  return s.kind === 'drill' ? `${s.reps} reps` : `${s.tasks} puzzles`;
+  return s.kind === 'drill' ? `${s.reps} reps` : s.kind === 'ghost' ? `${s.tasks} puzzles` : `${s.plies / 2} moves`;
 }
 
 export function Commute() {
@@ -35,6 +36,7 @@ export function Commute() {
   const sessionIdRef = useRef('');
   const attemptsRef = useRef<AttemptLog[]>([]);
   const ghostRef = useRef<boolean[]>([]);
+  const listenRef = useRef<boolean[]>([]);
   const stageIndexRef = useRef(0);
   stageIndexRef.current = stageIndex;
   useWakeLock(phase === 'running');
@@ -43,6 +45,7 @@ export function Commute() {
     sessionIdRef.current = newId();
     attemptsRef.current = [];
     ghostRef.current = [];
+    listenRef.current = [];
     setResult(null);
     setStageIndex(0);
     setRun((n) => n + 1);
@@ -58,10 +61,10 @@ export function Commute() {
       setStageIndex(next);
       return;
     }
-    const r = commuteResult(attemptsRef.current, ghostRef.current);
+    const r = commuteResult(attemptsRef.current, ghostRef.current, listenRef.current);
     setResult(r);
     setPhase('done');
-    void finishSessionRecord(sessionIdRef.current, { reps: r.reps + r.puzzles, correct: r.correct + r.puzzlesSolved }).catch((e) =>
+    void finishSessionRecord(sessionIdRef.current, commuteTotals(r)).catch((e) =>
       console.error('commute finishSessionRecord failed', e),
     );
   }, []);
@@ -69,6 +72,14 @@ export function Commute() {
   const onDrillDone = useCallback(
     (attempts: readonly AttemptLog[]) => {
       attemptsRef.current = [...attemptsRef.current, ...attempts];
+      finishStage();
+    },
+    [finishStage],
+  );
+
+  const onListenDone = useCallback(
+    (results: boolean[]) => {
+      listenRef.current = results;
       finishStage();
     },
     [finishStage],
@@ -158,8 +169,8 @@ export function Commute() {
       onClick={() => {
         // R26: close the session record with what was done so far (it stayed open before).
         // Answers of the stage in progress are already in `attempts`, but not in this count.
-        const r = commuteResult(attemptsRef.current, ghostRef.current);
-        void finishSessionRecord(sessionIdRef.current, { reps: r.reps + r.puzzles, correct: r.correct + r.puzzlesSolved }).catch((e) =>
+        const r = commuteResult(attemptsRef.current, ghostRef.current, listenRef.current);
+        void finishSessionRecord(sessionIdRef.current, commuteTotals(r)).catch((e) =>
           console.error('commute finishSessionRecord failed', e),
         );
         setPhase('ready');
@@ -181,6 +192,14 @@ export function Commute() {
               {stop}
             </div>
             <GhostPly key={key} commute={{ tasks: stage.tasks, intro: stage.intro, onFinished: onGhostDone }} />
+          </>
+        ) : stage.kind === 'listen' ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-lg font-bold">{title}</h1>
+              {stop}
+            </div>
+            <ListenStretchView key={key} plies={stage.plies} intro={stage.intro} onFinished={onListenDone} />
           </>
         ) : stage.drill === 'color_parity' ? (
           <ColorParityView key={key} options={options} title={title} subtitle={subtitle} toolbar={stop} showSummary={false} />

@@ -83,17 +83,27 @@ test.beforeEach(async ({ page }) => {
     w.__FAKE_SPEECH__ = true;
     w.__spoken = [];
     if (w.speechSynthesis) {
-      const orig = w.speechSynthesis.speak.bind(w.speechSynthesis);
+      // R30: record what is said and finish each utterance at once. Headless Chrome never
+      // fires `onend`, so otherwise every line waits out the app's fallback timer (90 ms/char).
       w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
         w.__spoken!.push(u.text);
-        orig(u);
+        setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 20);
       };
     }
   });
   await page.route('**/puzzles/ghost.json', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PUZZLES) }),
   );
+  await page.route('**/pgn/classics.pgn', (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: OPERA }));
 });
+
+// R30 listening stretch: the Opera Game (16 plies are read; it has more).
+const OPERA = `[White "Morphy"]
+[Black "Duke Karl / Count Isouard"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 1-0
+`;
 
 test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-Ply, spoken summary', async ({ page }) => {
   test.setTimeout(180_000);
@@ -161,11 +171,27 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
     await sayUntil(page, 'rook a eight', async () => (await ghost.getAttribute('data-phase')) === 'feedback');
     await expect(page.getByTestId('ghost-feedback-move')).toContainText('✓');
     await sayUntil(page, 'next', async () =>
-      t < 2 ? (await page.getByTestId('commute-ghost-progress').innerText()) === `Puzzle ${t + 2} of 3` : (await page.getByTestId('commute-summary').count()) > 0,
+      t < 2 ? (await page.getByTestId('commute-ghost-progress').innerText()) === `Puzzle ${t + 2} of 3` : (await stage.getAttribute('data-stage')) === '5',
     );
   }
 
-  const summary = 'Commute done. 31 of 32 drill answers right, and 3 of 3 puzzles solved.';
+  // Stage 6 (R30): the Opera Game read from move 1, then two squares by voice.
+  await expect(stage).toHaveAttribute('data-stage', '5');
+  const listen = page.getByTestId('listen-stretch');
+  await expect(listen).toHaveAttribute('data-phase', 'check', { timeout: 30_000 });
+  await expect(page.getByTestId('listen-moves')).toContainText('8. Nc3 c6');
+  for (let c = 0; c < 2; c++) {
+    const el = page.getByTestId('listen-check-square');
+    const sq = (await el.innerText()).trim();
+    const fen = (await el.getAttribute('data-fen'))!;
+    await sayUntil(page, SPOKEN[pieceOnFen(fen, sq)]!, async () =>
+      c === 0
+        ? (await el.count()) > 0 && (await el.innerText()).trim() !== sq
+        : (await page.getByTestId('commute-summary').count()) > 0,
+    );
+  }
+
+  const summary = 'Commute done. 31 of 32 drill answers right, 3 of 3 puzzles solved, and 2 of 2 squares named.';
   await expect(page.getByTestId('commute-summary')).toHaveText(summary);
   const all = await page.evaluate(() => (window as unknown as W).__spoken ?? []);
   expect(all).toContain(summary);
@@ -177,6 +203,7 @@ test('R24: Stop returns to the plan; the page fits a 375 px phone', async ({ pag
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/#/commute');
   await expect(page.getByTestId('commute-plan-4')).toContainText('3 puzzles');
+  await expect(page.getByTestId('commute-plan-5')).toContainText('8 moves');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   await page.getByTestId('commute-start').click();
   await expect(page.getByTestId('color-prompt')).toBeVisible();

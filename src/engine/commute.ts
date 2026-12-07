@@ -11,7 +11,9 @@ export type CommuteStage =
       title: string;
       intro: string;
     }
-  | { kind: 'ghost'; tasks: number; title: string; intro: string };
+  | { kind: 'ghost'; tasks: number; title: string; intro: string }
+  /** R30: the opening of a classic game read from move 1, then square checks by voice. */
+  | { kind: 'listen'; plies: number; title: string; intro: string };
 
 /** About 7-9 minutes: two checksum drills, two route drills, then three no-board puzzles. */
 export const COMMUTE_STAGES: readonly CommuteStage[] = [
@@ -32,6 +34,12 @@ export const COMMUTE_STAGES: readonly CommuteStage[] = [
     title: 'Ghost-Ply, no board',
     intro: 'Ghost-Ply, no board. Listen to the pieces, then the moves.',
   },
+  {
+    kind: 'listen',
+    plies: 16,
+    title: 'Listen: a classic opening',
+    intro: 'Last stage. Follow a classic game from move one, then name two squares.',
+  },
 ];
 
 /** What a hands-free drill says before the next prompt after a miss. */
@@ -51,21 +59,38 @@ export interface CommuteResult {
   correct: number;
   puzzles: number;
   puzzlesSolved: number;
+  /** R30 listening stretch: square checks asked and answered right. */
+  squares: number;
+  squaresRight: number;
 }
 
-export function commuteResult(attempts: readonly Pick<AttemptLog, 'isCorrect'>[], ghost: readonly boolean[]): CommuteResult {
+export function commuteResult(
+  attempts: readonly Pick<AttemptLog, 'isCorrect'>[],
+  ghost: readonly boolean[],
+  listen: readonly boolean[] = [],
+): CommuteResult {
   return {
     reps: attempts.length,
     correct: attempts.filter((a) => a.isCorrect).length,
     puzzles: ghost.length,
     puzzlesSolved: ghost.filter(Boolean).length,
+    squares: listen.length,
+    squaresRight: listen.filter(Boolean).length,
   };
 }
 
-/** "Commute done. 21 of 24 drill answers right, and 2 of 3 puzzles solved." */
+/** "Commute done. 21 of 24 drill answers right, 2 of 3 puzzles solved, and 1 of 2 squares named." */
 export function commuteSummaryLine(r: CommuteResult): string {
-  const puzzles = r.puzzles > 0 ? `, and ${r.puzzlesSolved} of ${r.puzzles} ${r.puzzles === 1 ? 'puzzle' : 'puzzles'} solved` : '';
-  return `Commute done. ${r.correct} of ${r.reps} drill answers right${puzzles}.`;
+  const parts = [`${r.correct} of ${r.reps} drill answers right`];
+  if (r.puzzles > 0) parts.push(`${r.puzzlesSolved} of ${r.puzzles} ${r.puzzles === 1 ? 'puzzle' : 'puzzles'} solved`);
+  if (r.squares > 0) parts.push(`${r.squaresRight} of ${r.squares} ${r.squares === 1 ? 'square' : 'squares'} named`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}` : parts[0];
+  return `Commute done. ${list}.`;
+}
+
+/** Session-record totals: every answer of every stage. */
+export function commuteTotals(r: CommuteResult): { reps: number; correct: number } {
+  return { reps: r.reps + r.puzzles + r.squares, correct: r.correct + r.puzzlesSolved + r.squaresRight };
 }
 
 /** Spoken study-phase cue for hands-free no-board Ghost-Ply. */

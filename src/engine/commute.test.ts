@@ -4,6 +4,7 @@ import {
   COMMUTE_STAGES,
   commuteResult,
   commuteSummaryLine,
+  commuteTotals,
   handsFreePromptText,
   missedLine,
   parseStudyCommand,
@@ -12,13 +13,14 @@ import { buildGhostTask, type Puzzle } from './ghostPly';
 import { seededRng } from './rng';
 
 describe('commute plan', () => {
-  it('chains four voice drills, then no-board Ghost-Ply', () => {
-    expect(COMMUTE_STAGES.map((s) => (s.kind === 'drill' ? s.drill : 'ghost'))).toEqual([
+  it('chains four voice drills, no-board Ghost-Ply, then a listening stretch', () => {
+    expect(COMMUTE_STAGES.map((s) => (s.kind === 'drill' ? s.drill : s.kind))).toEqual([
       'color_parity',
       'relative_square',
       'knight_route',
       'slider_route',
       'ghost',
+      'listen',
     ]);
     for (const s of COMMUTE_STAGES) expect(s.intro.length).toBeGreaterThan(10);
   });
@@ -47,8 +49,13 @@ describe('study commands', () => {
 describe('commute summary', () => {
   it('counts drill answers and solved puzzles', () => {
     const r = commuteResult([{ isCorrect: true }, { isCorrect: false }, { isCorrect: true }], [true, false, true]);
-    expect(r).toEqual({ reps: 3, correct: 2, puzzles: 3, puzzlesSolved: 2 });
+    expect(r).toEqual({ reps: 3, correct: 2, puzzles: 3, puzzlesSolved: 2, squares: 0, squaresRight: 0 });
     expect(commuteSummaryLine(r)).toBe('Commute done. 2 of 3 drill answers right, and 2 of 3 puzzles solved.');
+    const full = commuteResult([{ isCorrect: true }], [true, false], [true, false]);
+    expect(commuteSummaryLine(full)).toBe(
+      'Commute done. 1 of 1 drill answers right, 1 of 2 puzzles solved, and 1 of 2 squares named.',
+    );
+    expect(commuteTotals(full)).toEqual({ reps: 5, correct: 3 });
     expect(commuteSummaryLine(commuteResult([{ isCorrect: true }], [true]))).toBe(
       'Commute done. 1 of 1 drill answers right, and 1 of 1 puzzle solved.',
     );

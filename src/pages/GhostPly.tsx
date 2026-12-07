@@ -739,7 +739,7 @@ function GhostTaskView({
         </div>
       )}
 
-      {(phase === 'check' || phase === 'move' || phase === 'feedback') && (
+      {(phase === 'check' || phase === 'move' || phase === 'feedback' || (phase === 'study' && boardless && handsFree)) && (
         <div className="w-full max-w-md">
           <VoiceBar
             supported={voice.supported}
@@ -752,9 +752,11 @@ function GhostTaskView({
                 ? "Didn't catch a legal move"
                 : phase === 'feedback'
                   ? 'Say "next" to continue'
-                  : null
+                  : phase === 'study'
+                    ? 'Say "start" or "repeat"'
+                    : null
             }
-            enabled={phase === 'check' || phase === 'move' || phase === 'feedback'}
+            enabled={phase === 'check' || phase === 'move' || phase === 'feedback' || phase === 'study'}
             onStart={() => {
               setVoiceTurnState({ phase: 'listening' });
               voice.start();
