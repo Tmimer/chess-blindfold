@@ -12,9 +12,10 @@ import { buildGhostTask, type Puzzle } from './ghostPly';
 import { seededRng } from './rng';
 
 describe('commute plan', () => {
-  it('chains three voice drills, then no-board Ghost-Ply', () => {
+  it('chains four voice drills, then no-board Ghost-Ply', () => {
     expect(COMMUTE_STAGES.map((s) => (s.kind === 'drill' ? s.drill : 'ghost'))).toEqual([
       'color_parity',
+      'relative_square',
       'knight_route',
       'slider_route',
       'ghost',

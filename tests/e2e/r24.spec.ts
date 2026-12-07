@@ -112,8 +112,17 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
     });
   }
 
-  // Stage 2: Knight Route, 8 by voice; the first one deliberately wrong.
+  // Stage 2 (R28): Relative Square, 8 by voice ("c 6").
   await expect(stage).toHaveAttribute('data-stage', '1');
+  for (let i = 0; i < 8; i++) {
+    await answerDrill(page, 'relative-prompt', async (el) => {
+      const sq = (await el.getAttribute('data-square'))!;
+      return `${sq[0]} ${sq[1]}`;
+    });
+  }
+
+  // Stage 3: Knight Route, 8 by voice; the first one deliberately wrong.
+  await expect(stage).toHaveAttribute('data-stage', '2');
   for (let i = 0; i < 8; i++) {
     await answerDrill(page, 'knight-prompt', async (el) => {
       const d = knightDistance((await el.getAttribute('data-a')) as Square, (await el.getAttribute('data-b')) as Square);
@@ -124,8 +133,8 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
   expect(spoken.some((t) => t.startsWith('Knight route.'))).toBe(true);
   expect(spoken.some((t) => /^Missed, it was \d\. Knight, /.test(t))).toBe(true);
 
-  // Stage 3: Slider Route, 6 by voice ("never" for a bishop to the other colour).
-  await expect(stage).toHaveAttribute('data-stage', '2');
+  // Stage 4: Slider Route, 6 by voice ("never" for a bishop to the other colour).
+  await expect(stage).toHaveAttribute('data-stage', '3');
   for (let i = 0; i < 6; i++) {
     await answerDrill(page, 'slider-prompt', async (el) => {
       const d = sliderDistance(
@@ -138,8 +147,8 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
     });
   }
 
-  // Stage 4: no-board Ghost-Ply, 3 puzzles, all by voice.
-  await expect(stage).toHaveAttribute('data-stage', '3');
+  // Stage 5: no-board Ghost-Ply, 3 puzzles, all by voice.
+  await expect(stage).toHaveAttribute('data-stage', '4');
   await expect(page.getByTestId('ghost-mode-toggle')).toHaveCount(0);
   const ghost = page.getByTestId('ghost-page');
   for (let t = 0; t < 3; t++) {
@@ -156,7 +165,7 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
     );
   }
 
-  const summary = 'Commute done. 23 of 24 drill answers right, and 3 of 3 puzzles solved.';
+  const summary = 'Commute done. 31 of 32 drill answers right, and 3 of 3 puzzles solved.';
   await expect(page.getByTestId('commute-summary')).toHaveText(summary);
   const all = await page.evaluate(() => (window as unknown as W).__spoken ?? []);
   expect(all).toContain(summary);
@@ -167,7 +176,7 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
 test('R24: Stop returns to the plan; the page fits a 375 px phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/#/commute');
-  await expect(page.getByTestId('commute-plan-3')).toContainText('3 puzzles');
+  await expect(page.getByTestId('commute-plan-4')).toContainText('3 puzzles');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   await page.getByTestId('commute-start').click();
   await expect(page.getByTestId('color-prompt')).toBeVisible();

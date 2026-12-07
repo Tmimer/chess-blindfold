@@ -114,7 +114,7 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R25 ✅ | Claude | **Black side, no board:** Ghost-Ply "Solve as" White / Black / either, for both modes. Ray-Cast "Your side" lists your pieces first and asks about them from your side. e2e | n/a |
 | R26 ✅ | Claude | **Self-review of R22–R25 + M5 Diagnostics:** a fresh read for bugs. Diagnostics adds Slider Route accuracy by kind and piece, the review queue (waiting / due / retired), and commute runs | n/a |
 | R27 ✅ | Claude | **Relative Square `/drill/relative`:** "Black's 3rd rank, c-file" → c6. Squares named from a side's own point of view, aimed straight at the rank-inversion bottleneck. Boardless, voice | n/a |
-| R28 | Claude | Spare round (whatever R26's review turns up); keep going until 4 pm or quota | n/a |
+| R28 ✅ | Claude | Spare round (whatever R26's review turns up); keep going until 4 pm or quota | n/a |
 | R29 | Antigravity (from 4 pm) | Review round of R22–R28 (findings first, fixes with failing-first tests) + phone polish of the new screens at 375/390 px | Carbon |
 | R30 | Claude | Close M5: review of R29, archive the log, deploy | n/a |
 

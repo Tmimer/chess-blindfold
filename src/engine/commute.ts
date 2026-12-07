@@ -4,12 +4,20 @@
 import type { AttemptLog, DrillType } from '../db/schema';
 
 export type CommuteStage =
-  | { kind: 'drill'; drill: Extract<DrillType, 'color_parity' | 'knight_route' | 'slider_route'>; reps: number; title: string; intro: string }
+  | {
+      kind: 'drill';
+      drill: Extract<DrillType, 'color_parity' | 'relative_square' | 'knight_route' | 'slider_route'>;
+      reps: number;
+      title: string;
+      intro: string;
+    }
   | { kind: 'ghost'; tasks: number; title: string; intro: string };
 
-/** About 6-8 minutes: two quick checksum drills, one route drill, then three no-board puzzles. */
+/** About 7-9 minutes: two checksum drills, two route drills, then three no-board puzzles. */
 export const COMMUTE_STAGES: readonly CommuteStage[] = [
   { kind: 'drill', drill: 'color_parity', reps: 10, title: 'Color Parity', intro: 'Color parity. Say light or dark.' },
+  // R28: the rank-inversion drill works by voice too ("c six").
+  { kind: 'drill', drill: 'relative_square', reps: 8, title: 'Relative Square', intro: 'Relative square. Say the real square.' },
   { kind: 'drill', drill: 'knight_route', reps: 8, title: 'Knight Route', intro: 'Knight route. Say the number of knight moves.' },
   {
     kind: 'drill',

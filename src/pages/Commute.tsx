@@ -12,6 +12,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { ColorParityView } from './ColorParityDrill';
 import { GhostPly } from './GhostPly';
 import { KnightRouteView } from './KnightRouteDrill';
+import { RelativeSquareView } from './RelativeSquareDrill';
 import { SliderRouteView } from './SliderRouteDrill';
 
 type Phase = 'ready' | 'running' | 'done';
@@ -183,6 +184,8 @@ export function Commute() {
           </>
         ) : stage.drill === 'color_parity' ? (
           <ColorParityView key={key} options={options} title={title} subtitle={subtitle} toolbar={stop} showSummary={false} />
+        ) : stage.drill === 'relative_square' ? (
+          <RelativeSquareView key={key} options={options} title={title} subtitle={subtitle} toolbar={stop} showSummary={false} />
         ) : stage.drill === 'knight_route' ? (
           <KnightRouteView key={key} options={options} title={title} subtitle={subtitle} toolbar={stop} showSummary={false} />
         ) : (

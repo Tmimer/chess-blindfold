@@ -31,7 +31,7 @@ Plan in `AGENT_ROADMAP.md` (M5 table). M4 summary and the R21 notes are in `docs
 | R25 ✅ | Claude | Black side, no board (Ghost-Ply "Solve as", Ray-Cast "Your side") |
 | R26 ✅ | Claude | Self-review of R22–R25 + M5 Diagnostics |
 | R27 ✅ | Claude | Relative Square drill `/drill/relative` |
-| R28 | Claude | Spare round |
+| R28 ✅ | Claude | Spare round |
 | R29 | Antigravity (from 4 pm) | Review of R22–R28 + phone polish |
 | R30 | Claude | Close M5 |
 
@@ -151,3 +151,11 @@ Tests: `reviewSummary (R26)` and `accuracyByMeta (R26)` in `ghostReview.test.ts`
 - **For the user:** this is the most direct trainer yet for "ranks and files inverted from Black's side". Consider making it a warmup stage once there is data (that changes `planWarmup` and its spec, so it is Claude's call with the user).
 
 **Verification:** typecheck clean · 57 files / 339 unit tests · e2e 107 passed / 3 skipped · main chunk 403.56 kB (gzip 129.40 kB); `RelativeSquareDrill` chunk 5.48 kB.
+
+## Round 28: Claude (visual check + Relative Square in commute) ✅
+- **Visual check:** done in the local preview, at 1280 px and at 375 px. Slider Route prompt and miss reveal: the route is right, the pawns are drawn, and the explanation is correct (a4→e8 is 3 via b3 and f7, because b5 blocks). Relative Square miss: "Black's 2nd rank is rank 7 (9 − 2), so d7", with the board drawn from Black. Ghost-Ply at 375 px with "Solve as" above the mode toggle. Commute plan. The phone nav shows Slider and Relative. No issues found.
+  - Caveat: the app window was hidden, so some screenshots timed out or tiled; the pages themselves were fine.
+- **`.claude/launch.json`:** pointed the dev preview at `C:/Program Files/nodejs/node.exe`. The old `C:/Users/Tmimer/.../nodejs-portable` path does not exist on this machine. `npm.cmd` resolves to Program Files too, whatever the AGENTS.md PATH line says.
+- **Commute + Relative Square:** a new stage 2: Color Parity 10 → **Relative Square 8** → Knight Route 8 → Slider Route 6 → Ghost-Ply 3. Answers are squares by voice ("c 6"). `commute.test.ts` and `r24.spec.ts` are updated (31 of 32 with the deliberate miss).
+
+**Verification:** typecheck clean · 57 files / 339 unit tests · e2e 107 passed / 3 skipped · main chunk 403.57 kB (gzip 129.42 kB).
