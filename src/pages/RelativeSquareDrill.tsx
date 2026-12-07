@@ -4,7 +4,9 @@ import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid } from '../components/SquareGrid';
 import type { InputMethod } from '../db/schema';
-import { createRelativeSquareDrill } from '../drills/relativeSquare';
+import { DrillWithReview } from '../components/DrillReview';
+import { createRelativeSquareDrill, type RelativePrompt } from '../drills/relativeSquare';
+import { relativePromptFrom, withReview } from '../drills/review';
 import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
 import { parseSpokenSquare } from '../engine/voice';
@@ -18,6 +20,8 @@ export interface RelativeSquareViewProps {
   subtitle?: ReactNode;
   toolbar?: ReactNode;
   showSummary?: boolean;
+  /** R32: a review session asks these first. */
+  review?: readonly RelativePrompt[];
 }
 
 export function RelativeSquareView({
@@ -26,8 +30,9 @@ export function RelativeSquareView({
   subtitle = "A square named from one side's point of view. Type or say its real name. No board.",
   toolbar,
   showSummary = true,
+  review,
 }: RelativeSquareViewProps) {
-  const def = useMemo(() => createRelativeSquareDrill(), []);
+  const def = useMemo(() => (review ? withReview(createRelativeSquareDrill(), review) : createRelativeSquareDrill()), [review]);
   const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
   const voiceBar = useDrillVoice({ def, session, parse: parseSpokenSquare });
@@ -141,5 +146,11 @@ export function RelativeSquareView({
 }
 
 export function RelativeSquareDrill() {
-  return <RelativeSquareView />;
+  return (
+    <DrillWithReview
+      drill="relative_square"
+      fromSource={relativePromptFrom}
+      render={(review) => <RelativeSquareView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+    />
+  );
 }

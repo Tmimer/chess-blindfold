@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from '../db/schema';
+import { seededRng } from '../engine/rng';
+import { SLIDER_NEVER } from '../engine/sliderRoute';
+import { createKnightRouteDrill } from './knightRoute';
+import { createRelativeSquareDrill } from './relativeSquare';
+import { knightPromptFrom, relativePromptFrom, sliderPromptFrom, withReview } from './review';
+import { createSliderRouteDrill } from './sliderRoute';
+
+describe('prompts rebuilt from a missed attempt', () => {
+  it('knight: the same pair, same direction', () => {
+    expect(knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'b2', orientation: 'white' })).toMatchObject({
+      a: 'a1',
+      b: 'b2',
+      distance: 4,
+    });
+    expect(knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', orientation: 'white' })).toBeNull();
+  });
+
+  it('slider: distance and kind recomputed', () => {
+    const p = sliderPromptFrom({
+      drill: 'slider_route',
+      targetSquare: 'c1',
+      secondarySquare: 'c8',
+      orientation: 'white',
+      meta: { piece: 'bishop', blockers: ['e3'], distance: 3 },
+    });
+    // c1 and c8 differ in colour: a bishop never gets there, whatever the log said.
+    expect(p).toMatchObject({ piece: 'bishop', from: 'c1', to: 'c8', distance: SLIDER_NEVER, kind: 'never', blockers: ['e3'] });
+    expect(sliderPromptFrom({ drill: 'slider_route', targetSquare: 'c1', secondarySquare: 'c8', orientation: 'white', meta: { piece: 'king', blockers: [] } })).toBeNull();
+  });
+
+  it("relative: Black's 3rd rank, c-file is c6", () => {
+    const p = relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } });
+    expect(p?.square).toBe('c6');
+    expect(relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 9, relFile: 3 } })).toBeNull();
+  });
+});
+
+describe('withReview', () => {
+  const ctx = (previous: ReturnType<typeof knightPromptFrom>) => ({
+    history: [],
+    previous,
+    rng: seededRng(7),
+    settings: { ...DEFAULT_SETTINGS, id: 'default' as const },
+  });
+
+  it('asks the review prompts in order, then the usual ones', () => {
+    const p1 = knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'b2', orientation: 'white' })!;
+    const p2 = knightPromptFrom({ drill: 'knight_route', targetSquare: 'g7', secondarySquare: 'h8', orientation: 'white' })!;
+    const def = withReview(createKnightRouteDrill(), [p1, p2]);
+    expect(def.nextPrompt(ctx(null))).toEqual(p1);
+    expect(def.nextPrompt(ctx(p1))).toEqual(p2);
+    const after = def.nextPrompt(ctx(p2));
+    expect([p1.key, p2.key]).not.toContain(after.key);
+    // And it stays on the usual prompts.
+    expect([p1.key, p2.key]).not.toContain(def.nextPrompt(ctx(after)).key);
+  });
+
+  it('marks review answers in the log; grading is unchanged', () => {
+    const p1 = knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'b2', orientation: 'white' })!;
+    const base = createKnightRouteDrill();
+    const def = withReview(base, [p1]);
+    expect(def.toLog(p1, 4).meta).toMatchObject({ review: true, distance: 4 });
+    expect(def.grade(p1, 4)).toEqual(base.grade(p1, 4));
+    const other = knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'c2', orientation: 'white' })!;
+    expect(def.toLog(other, 1).meta?.review).toBeUndefined();
+  });
+
+  it('works for the other two drills', () => {
+    const s = sliderPromptFrom({ drill: 'slider_route', targetSquare: 'a1', secondarySquare: 'a8', orientation: 'white', meta: { piece: 'rook', blockers: ['a4'] } })!;
+    const sDef = withReview(createSliderRouteDrill(), [s]);
+    expect(sDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(s);
+    const r = relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } })!;
+    const rDef = withReview(createRelativeSquareDrill(), [r]);
+    expect(rDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(r);
+  });
+});

@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSettings, recentAttempts, recentBlindGames, recentGhostAttempts, recentReplaySessions } from '../db/db';
+import { allAttemptsFor, db, getSettings, recentAttempts, recentBlindGames, recentGhostAttempts, recentReplaySessions } from '../db/db';
 import {
   DEFAULT_SETTINGS,
   type AttemptLog,
@@ -22,6 +22,11 @@ export function useAllAttempts(drill: DrillType): AttemptLog[] | undefined {
     () => db.attempts.where('[drill+timestamp]').between([drill, Dexie.minKey], [drill, Dexie.maxKey]).toArray(),
     [drill],
   );
+}
+
+/** R32: every attempt of the given drills (oldest first per drill), live. Pass a constant array. */
+export function useAttemptsFor(drills: readonly DrillType[]): AttemptLog[] | undefined {
+  return useLiveQuery(() => allAttemptsFor(drills), [drills]);
 }
 
 /** Recent Ghost-Ply attempts (oldest first), live. `undefined` while loading. */

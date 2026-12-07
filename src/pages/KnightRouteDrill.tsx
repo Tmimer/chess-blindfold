@@ -3,7 +3,9 @@ import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PIECE_GLYPH, SquareGrid, type SquareMark } from '../components/SquareGrid';
 import type { Square } from '../db/schema';
-import { createKnightRouteDrill } from '../drills/knightRoute';
+import { DrillWithReview } from '../components/DrillReview';
+import { createKnightRouteDrill, type KnightRoutePrompt } from '../drills/knightRoute';
+import { knightPromptFrom, withReview } from '../drills/review';
 import { knightRoute } from '../engine/knightRoute';
 import { parseSpokenKnightDistance } from '../engine/rayVoice';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
@@ -18,6 +20,8 @@ export interface KnightRouteViewProps {
   subtitle?: ReactNode;
   toolbar?: ReactNode;
   showSummary?: boolean;
+  /** R32: a review session asks these first. */
+  review?: readonly KnightRoutePrompt[];
 }
 
 export function KnightRouteView({
@@ -26,8 +30,9 @@ export function KnightRouteView({
   subtitle = 'Fewest knight moves between the two squares. No board.',
   toolbar,
   showSummary = true,
+  review,
 }: KnightRouteViewProps) {
-  const def = useMemo(() => createKnightRouteDrill(), []);
+  const def = useMemo(() => (review ? withReview(createKnightRouteDrill(), review) : createKnightRouteDrill()), [review]);
   const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
   const voiceBar = useDrillVoice({
@@ -126,5 +131,11 @@ export function KnightRouteView({
 }
 
 export function KnightRouteDrill() {
-  return <KnightRouteView />;
+  return (
+    <DrillWithReview
+      drill="knight_route"
+      fromSource={knightPromptFrom}
+      render={(review) => <KnightRouteView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+    />
+  );
 }

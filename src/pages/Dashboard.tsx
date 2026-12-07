@@ -6,10 +6,12 @@ import { NAV_ITEMS } from '../components/Layout';
 import type { DrillType } from '../db/schema';
 import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
+import { REVIEW_DRILLS, drillDueCounts, drillReviewQueue, nextDrillDueAt, type ReviewDrill } from '../engine/drillReview';
 import { dueCounts, nextDueAt, reviewQueue } from '../engine/ghostReview';
 import { trainingStreak } from '../engine/trends';
 import {
   useAllGhostAttempts,
+  useAttemptsFor,
   useRecentAttempts,
   useReplaySessions,
   useSettings,
@@ -168,6 +170,48 @@ function ReviewCard() {
   );
 }
 
+const REVIEW_LINKS: Record<ReviewDrill, { to: string; label: string }> = {
+  knight_route: { to: '/drill/knight?review=1', label: 'Knight Route' },
+  slider_route: { to: '/drill/slider?review=1', label: 'Slider Route' },
+  relative_square: { to: '/drill/relative?review=1', label: 'Relative Square' },
+};
+
+/** R32: missed drill items due again, one link per drill. Hidden until one is due. */
+function DrillReviewCard() {
+  const history = useAttemptsFor(REVIEW_DRILLS);
+  const queue = history ? drillReviewQueue(history) : [];
+  const [, setTick] = useState(0);
+  const nextWake = nextDrillDueAt(queue, Date.now());
+  useEffect(() => {
+    if (nextWake === null) return;
+    const id = setTimeout(() => setTick((n) => n + 1), Math.min(Math.max(0, nextWake - Date.now()) + 1000, 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [nextWake]);
+  const counts = drillDueCounts(queue, Date.now());
+  const due = REVIEW_DRILLS.filter((d) => counts[d] > 0);
+  if (due.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-amber-700/60 bg-amber-950/40 p-4" data-testid="dashboard-drill-review">
+      <div className="flex items-center gap-3">
+        <RotateCcw className="h-6 w-6 shrink-0 text-amber-400" />
+        <span className="font-semibold">Missed drill items to review</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {due.map((d) => (
+          <Link
+            key={d}
+            to={REVIEW_LINKS[d].to}
+            data-testid={`drill-review-link-${d}`}
+            className="flex min-h-12 items-center gap-2 rounded-xl bg-zinc-900 px-4 text-sm font-semibold hover:bg-zinc-800"
+          >
+            {REVIEW_LINKS[d].label} <span className="tabular-nums text-amber-300">{counts[d]}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ReplayCard() {
   const sessions = useReplaySessions(20);
   if (!sessions) return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" />;
@@ -261,6 +305,7 @@ export function Dashboard() {
       <StreakCard />
 
       <ReviewCard />
+      <DrillReviewCard />
 
       <div>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">

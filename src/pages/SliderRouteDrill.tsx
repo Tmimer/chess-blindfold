@@ -3,7 +3,9 @@ import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import type { Square } from '../db/schema';
-import { createSliderRouteDrill } from '../drills/sliderRoute';
+import { DrillWithReview } from '../components/DrillReview';
+import { sliderPromptFrom, withReview } from '../drills/review';
+import { createSliderRouteDrill, type SliderRoutePrompt } from '../drills/sliderRoute';
 import { parseSpokenSliderAnswer } from '../engine/rayVoice';
 import { PAWN_GLYPH, SLIDER_GLYPH, SLIDER_NEVER, sliderRoute } from '../engine/sliderRoute';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
@@ -18,6 +20,8 @@ export interface SliderRouteViewProps {
   subtitle?: ReactNode;
   toolbar?: ReactNode;
   showSummary?: boolean;
+  /** R32: a review session asks these first. */
+  review?: readonly SliderRoutePrompt[];
 }
 
 export function SliderRouteView({
@@ -26,8 +30,9 @@ export function SliderRouteView({
   subtitle = 'Fewest moves to the target. Your own pawns never move and block the way. No board.',
   toolbar,
   showSummary = true,
+  review,
 }: SliderRouteViewProps) {
-  const def = useMemo(() => createSliderRouteDrill(), []);
+  const def = useMemo(() => (review ? withReview(createSliderRouteDrill(), review) : createSliderRouteDrill()), [review]);
   const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
   const voiceBar = useDrillVoice({ def, session, parse: parseSpokenSliderAnswer });
@@ -137,5 +142,11 @@ export function SliderRouteView({
 }
 
 export function SliderRouteDrill() {
-  return <SliderRouteView />;
+  return (
+    <DrillWithReview
+      drill="slider_route"
+      fromSource={sliderPromptFrom}
+      render={(review) => <SliderRouteView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+    />
+  );
 }

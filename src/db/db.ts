@@ -84,6 +84,14 @@ export async function recentAttempts(
   return newestFirst.reverse();
 }
 
+/** R32: every attempt of these drills, oldest first per drill (the missed-item review walks them all). */
+export async function allAttemptsFor(drills: readonly DrillType[], database: TrainerDB = db): Promise<AttemptLog[]> {
+  const lists = await Promise.all(
+    drills.map((d) => database.attempts.where('[drill+timestamp]').between([d, Dexie.minKey], [d, Dexie.maxKey]).toArray()),
+  );
+  return lists.flat();
+}
+
 export async function getSettings(database: TrainerDB = db): Promise<UserSettings> {
   const stored = await database.settings.get('default');
   return { ...DEFAULT_SETTINGS, ...stored, id: 'default' };

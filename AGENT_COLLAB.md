@@ -213,6 +213,31 @@ The original commute proposal ended with "a Replay stretch". The Replay player i
   - The Media Session key route is unverified on a real phone. Android speech recognition may take audio focus from the silent clip, which is why play and pause both toggle.
   - After a resume, a drill's counter reads "0/3" (the reps left), not "2/5".
 
+## Round 32: Claude (missed-item review for the drills) ✅
+- **Engine:** `src/engine/drillReview.ts` (pure, chess.js-free, imported by the Dashboard). It applies Ghost-Ply's 1 / 3 / 7-day rules to Knight Route, Slider Route and Relative Square.
+  - `reviewKeyOf` names an item:
+    - knight: the pair, unordered (a1-c2 and c2-a1 are one item);
+    - slider: piece, from, to and the sorted blockers;
+    - relative: side, kind and square.
+  - The other functions: `drillReviewQueue`, `dueDrillReviews` (most overdue first, at most `DRILL_REVIEW_MAX` = 20 per session), `drillDueCounts`, `nextDrillDueAt`.
+  - It reuses `REVIEW_INTERVALS_DAYS` and `startOfDayPlus` from `ghostReview.ts`. The walk is a short copy rather than a refactor of the Ghost walk.
+- **Drills:** `src/drills/review.ts`.
+  - `knightPromptFrom`, `sliderPromptFrom` and `relativePromptFrom` rebuild the prompt from the missed attempt's log. Slider distance and kind are recomputed, not read from the log.
+  - `withReview(def, prompts)` asks the list in order and is pure (the position comes from `previous`), then falls back to the usual prompts. Its answers are logged with `meta.review = true`.
+- **UI:**
+  - `src/components/DrillReview.tsx` (`DrillWithReview`) wraps the three standalone drill pages. It shows "Review missed (n due)", then "Review: n items you missed" with "Back to the drill". `?review=1` starts the review.
+  - The views take a `review` prop. Commute stages don't use it.
+  - The Dashboard's `DrillReviewCard` has one link per drill with items due. It is hidden when nothing is due and refreshes at the next due time, like R29.
+  - DB: `allAttemptsFor`, `useAttemptsFor`. No schema change: `review` lives in `meta`.
+- **Tests:**
+  - Unit: drillReview.test.ts (7 tests) and review.test.ts (6).
+  - e2e: r32.spec.ts (2 tests × 2 projects): Dashboard → knight review → the logged review answer; Relative review from the page button; the slider button on a phone.
+  - The seed helper waits for the Dashboard first, because a raw IndexedDB open during Dexie's upgrade hung once.
+- **Results:** 363 unit tests and 121 e2e passed (3 skipped); the main chunk is 406.71 kB and still chess.js-free.
+- **Unsure:**
+  - Review answers count toward gates and Diagnostics like any answer. They are items you missed, so they pull accuracy down slightly. Ghost-Ply keeps review out of its ladder; for drills I left them in, so the gates stay conservative. Your call.
+  - Every miss enters the queue, so a bad day can leave many items due (the session cap is 20).
+
 ## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
 _(Written at 03:00 as R31; Claude extends it for R31–R33 before handing over.)_
 Claude built R22–R30 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.
