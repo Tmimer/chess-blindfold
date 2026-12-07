@@ -3,8 +3,8 @@
 // Conventions: history is OLDEST FIRST. A task counts as a success only when both the
 // square check and the move are correct.
 
-import type { GhostAttempt } from '../db/schema';
-import { GHOST_LEVELS, maxPlies, pieceCount, type Puzzle } from './ghostPly';
+import type { GhostAttempt, Orientation } from '../db/schema';
+import { GHOST_LEVELS, maxPlies, pieceCount, puzzleSolverSide, type Puzzle } from './ghostPly';
 import { pickWeighted, type Rng } from './rng';
 
 export const LADDER_UP = { window: 6, minSuccesses: 5 } as const;
@@ -86,6 +86,8 @@ export interface PickOptions {
   ratingCenter: number;
   /** M4 boardless mode: only puzzles with at most this many pieces (see BOARDLESS_MAX_PIECES). */
   maxPieces?: number;
+  /** M5 "Solve as": only puzzles solved by this side (see puzzleSolverSide). */
+  side?: Orientation;
 }
 
 /**
@@ -94,8 +96,13 @@ export interface PickOptions {
  * |rating - ratingCenter| <= RATING_BAND, else 1. Returns null when nothing is eligible.
  */
 export function pickPuzzle(puzzles: readonly Puzzle[], plies: number, options: PickOptions): Puzzle | null {
-  const max = options.maxPieces;
-  const eligible = puzzles.filter((p) => maxPlies(p) >= plies && (max === undefined || pieceCount(p.fen) <= max));
+  const { maxPieces: max, side } = options;
+  const eligible = puzzles.filter(
+    (p) =>
+      maxPlies(p) >= plies &&
+      (max === undefined || pieceCount(p.fen) <= max) &&
+      (side === undefined || puzzleSolverSide(p) === side),
+  );
   if (eligible.length === 0) return null;
   const fresh = eligible.filter((p) => !options.recentIds.has(p.id));
   const pool = fresh.length > 0 ? fresh : eligible;

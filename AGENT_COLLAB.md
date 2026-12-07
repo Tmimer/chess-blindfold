@@ -89,3 +89,20 @@ No review opener: there was no Antigravity round since R21's close.
   - The Ghost-Ply narration speed in commute uses the Settings value (1.5 s per ply).
 
 **Verification:** typecheck clean · 55 files / 325 unit tests · e2e 95 passed / 3 skipped · main chunk 401.91 kB (gzip 128.87 kB); `Commute` chunk 5.01 kB.
+
+## Round 25: Claude (Black side, no board) ✅
+- **R25.1 Pure:**
+  - `puzzleSolverSide(p)`: the side not to move in the puzzle FEN.
+  - `pickPuzzle(…, { side })` filters by solver.
+  - `describePosition(fen, first)` and `describeGhostStart(task, first)` list the chosen side first, in text and in speech. `describeGhostStart` now also returns `white`, `black` and `first`, so the pages no longer regex-split the text.
+  - `createRayCastDrill(puzzles, side?)` keeps puzzles whose solver is `side`. The sparse position has the solver to move, so it is your move. Prompts carry `white`, `black` and `first`, and the log `meta.first`.
+
+  Tests: `src/engine/blackSide.test.ts` (6).
+- **R25.2 UI:**
+  - `src/components/SidePicker.tsx` (Either / White / Black, stored in `localStorage`, ≥ 48 px buttons).
+  - **Ghost-Ply "Solve as":** both modes, hidden in commute. With a side picked, your pieces are listed and read first. In board mode, Black means the board is always drawn from Black's side. If the filter leaves nothing at the current level, the pick drops the side rather than the level. Reviews ignore it (each review is a specific puzzle).
+  - **Ray-Casting "Your side":** Black to move, Black listed first, and the reveal board drawn from Black's side. Changing the side restarts the session.
+- **R25.3 e2e:** `tests/e2e/r25.spec.ts` (Solve as Black over 3 puzzles, remembered across a reload, White, board orientation; Ray-Casting side, first line, reveal orientation, 375 px).
+- **Not changed:** Knight Route and Slider Route have no perspective (square names are absolute), so there is no side option there. The ladders are shared across sides.
+
+**Verification:** typecheck clean · 56 files / 330 unit tests · e2e 99 passed / 3 skipped · main chunk 401.91 kB (gzip 128.87 kB).

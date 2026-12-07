@@ -1,8 +1,9 @@
 // Pillar 1: Ray-Casting. A sparse position is read as a piece list (no board), then one
 // spatial question. The board only appears after answering, as the learning reveal.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
+import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import type { InputMethod, Square } from '../db/schema';
@@ -20,8 +21,10 @@ import { usePuzzles } from '../hooks/usePuzzles';
 const COUNTS = [0, 1, 2, 3, 4, 5] as const;
 const btn = 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700';
 
-function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
-  const def = useMemo(() => createRayCastDrill(puzzles), [puzzles]);
+const RAY_SIDE_KEY = 'blindfold.raySide';
+
+function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: SidePref; toolbar: ReactNode }) {
+  const def = useMemo(() => createRayCastDrill(puzzles, sideFilter(side)), [puzzles, side]);
   const session = useDrillSession(def, {});
   const { phase, prompt, last } = session;
 
@@ -69,7 +72,11 @@ function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
   const inFeedback = phase === 'feedback' && last !== null;
   const shown = inFeedback ? last.prompt : prompt;
   const missed = inFeedback && !last.grade.isCorrect;
-  const [whiteLine, blackLine] = shown ? splitDescription(shown.description) : ['', ''];
+  const lines = shown
+    ? (shown.first === 'black'
+        ? [['Black', shown.black], ['White', shown.white]]
+        : [['White', shown.white], ['Black', shown.black]])
+    : [];
 
   return (
     <DrillShell
@@ -77,6 +84,7 @@ function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
       subtitle="Read the pieces, see the lines. No board until you answer."
       session={session}
       voiceBar={voiceBar}
+      toolbar={toolbar}
     >
       {shown && (
         <div className="flex flex-col items-center gap-4 py-2">
@@ -86,13 +94,13 @@ function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
             data-fen={shown.fen}
             data-qtype={shown.question.type}
             data-subject={shown.question.subject}
+            data-first={shown.first}
           >
-            <div className="break-words">
-              <span className="text-zinc-400">White:</span> {whiteLine}
-            </div>
-            <div className="break-words">
-              <span className="text-zinc-400">Black:</span> {blackLine}
-            </div>
+            {lines.map(([label, text]) => (
+              <div key={label} className="break-words" data-testid={`ray-line-${label!.toLowerCase()}`}>
+                <span className="text-zinc-400">{label}:</span> {text}
+              </div>
+            ))}
           </div>
           <p className="text-center text-xl font-semibold md:text-2xl" data-testid="ray-question">
             {shown.question.text}
@@ -109,7 +117,7 @@ function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
               <div style={{ width: 'min(70vw, 260px)' }}>
                 <ChessBoard
                   fen={last.prompt.fen}
-                  orientation="white"
+                  orientation={last.prompt.first}
                   coordinates
                   marks={{ [last.prompt.question.subject]: 'target' } as Partial<Record<Square, 'target'>>}
                   testId="ray-board"
@@ -182,14 +190,22 @@ function RayCastView({ puzzles }: { puzzles: Puzzle[] }) {
   );
 }
 
-function splitDescription(text: string): [string, string] {
-  const m = /^White: (.*?)\. Black: (.*?)\.$/.exec(text);
-  return m ? [m[1]!, m[2]!] : [text, ''];
-}
-
 export function RayCastDrill() {
   const { puzzles, error } = usePuzzles();
+  const [side, setSide] = useState<SidePref>(() => readSidePref(RAY_SIDE_KEY));
   if (error) return <p className="text-red-400">{error}</p>;
   if (!puzzles) return <p className="text-zinc-400">Loading positions…</p>;
-  return <RayCastView puzzles={puzzles} />;
+  const picker = (
+    <SidePicker
+      label="Your side"
+      value={side}
+      testId="ray-side"
+      onChange={(next) => {
+        writeSidePref(RAY_SIDE_KEY, next);
+        setSide(next);
+      }}
+    />
+  );
+  // Remount on a side change so the session restarts with the new position pool.
+  return <RayCastView key={side} puzzles={puzzles} side={side} toolbar={picker} />;
 }

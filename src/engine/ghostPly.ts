@@ -163,13 +163,25 @@ export interface GhostStartDescription {
   spoken: string;
   /** "Black to play." (the side making the first narrated move) */
   toPlay: string;
+  /** The two piece lists alone ("Kg1, Rd1, a2") and which is listed first (M5). */
+  white: string;
+  black: string;
+  first: Orientation;
 }
 
-/** The start position of a task as a piece list, for boardless mode. */
-export function describeGhostStart(task: Pick<GhostTask, 'startFen'>): GhostStartDescription {
-  const d = describePosition(task.startFen);
+/**
+ * The side that solves a puzzle: `moves[0]` is the opponent's, so the solver is the side NOT to
+ * move in `fen` (M5 "Solve as" filter).
+ */
+export function puzzleSolverSide(p: Pick<Puzzle, 'fen'>): Orientation {
+  return sideToMove(p.fen) === 'white' ? 'black' : 'white';
+}
+
+/** The start position of a task as a piece list, for boardless mode. `first` = side listed first. */
+export function describeGhostStart(task: Pick<GhostTask, 'startFen'>, first: Orientation = 'white'): GhostStartDescription {
+  const d = describePosition(task.startFen, first);
   const toPlay = `${sideToMove(task.startFen) === 'white' ? 'White' : 'Black'} to play.`;
-  return { text: d.text, spoken: `${d.spoken} ${toPlay}`, toPlay };
+  return { text: d.text, spoken: `${d.spoken} ${toPlay}`, toPlay, white: d.white, black: d.black, first };
 }
 
 /** Compact file format written by scripts/build-puzzles.mjs. */

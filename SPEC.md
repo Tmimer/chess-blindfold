@@ -130,3 +130,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - **Every hands-free drill** (not only commute) reads a miss back before the next prompt ("Missed, it was dark.").
   - **Hands-free no-board Ghost-Ply** speaks the pieces and listens for "start" / "repeat", and speaks its feedback, then waits for "next".
   - `VoiceModeContext` lets a page force hands-free regardless of Settings.
+- **Black side, no board (R25):** Ghost-Ply "Solve as" and Ray-Casting "Your side" (Either / White / Black, stored in `localStorage`).
+  - A chosen side filters puzzles by solver (`puzzleSolverSide`: the side not to move in the puzzle FEN) and lists, and reads, that side's pieces first.
+  - Ghost-Ply board mode then always shows the board from that side; the Ray-Casting reveal board too.
+  - Either keeps the old behaviour (White first).

@@ -3,7 +3,7 @@
 
 import type { Orientation, Square } from '../db/schema';
 import type { DrillDefinition } from '../engine/drill';
-import type { Puzzle } from '../engine/ghostPly';
+import { puzzleSolverSide, type Puzzle } from '../engine/ghostPly';
 import {
   RAY_TYPE_WEIGHTS,
   describePosition,
@@ -23,6 +23,10 @@ export interface RayPrompt {
   /** "White: Kg1, Rd1 ... Black: ..." */
   description: string;
   spokenDescription: string;
+  /** The two piece lists ("Kg1, Rd1, a2") and which one is shown first (M5). */
+  white: string;
+  black: string;
+  first: Orientation;
   question: RayQuestion;
 }
 
@@ -38,7 +42,13 @@ export function rayTypeWeights(history: readonly { isCorrect: boolean; meta?: Re
   return w;
 }
 
-export function createRayCastDrill(puzzles: readonly Puzzle[]): DrillDefinition<RayPrompt, RayAnswer> {
+/**
+ * M5 "Your side": with `side`, every position has that side to move (it is the puzzle solver's
+ * position) and the piece list starts with it. Without it, either side, White listed first.
+ */
+export function createRayCastDrill(puzzles: readonly Puzzle[], side?: Orientation): DrillDefinition<RayPrompt, RayAnswer> {
+  const pool = side ? puzzles.filter((p) => puzzleSolverSide(p) === side) : puzzles;
+  const source = pool.length > 0 ? pool : puzzles;
   return {
     id: 'ray_cast',
     version: 1,
@@ -49,18 +59,22 @@ export function createRayCastDrill(puzzles: readonly Puzzle[]): DrillDefinition<
       const types = Object.keys(weights) as RayQuestionType[];
       const type = pickWeighted(rng, types, types.map((t) => weights[t]));
       for (let attempt = 0; attempt < 20; attempt++) {
-        const p = pickOne(rng, puzzles);
-        if (p.id === previous?.puzzleId) continue;
+        const p = pickOne(rng, source);
+        if (p.id === previous?.puzzleId && source.length > 1) continue;
         const sparse = sparseFromPuzzle(p, rng);
         if (!sparse) continue;
         const question = generateRayQuestion(sparse.fen, rng, type);
-        const d = describePosition(sparse.fen);
+        const first: Orientation = side ?? 'white';
+        const d = describePosition(sparse.fen, first);
         return {
           key: `${p.id}:${question.type}:${question.subject}`,
           fen: sparse.fen,
           puzzleId: p.id,
           description: d.text,
           spokenDescription: d.spoken,
+          white: d.white,
+          black: d.black,
+          first,
           question,
         };
       }
@@ -84,7 +98,7 @@ export function createRayCastDrill(puzzles: readonly Puzzle[]): DrillDefinition<
         orientation,
         targetSquare: prompt.question.subject as Square,
         userAnswer: String(answer),
-        meta: { type: prompt.question.type, fen: prompt.fen, puzzleId: prompt.puzzleId },
+        meta: { type: prompt.question.type, fen: prompt.fen, puzzleId: prompt.puzzleId, first: prompt.first },
       };
     },
 

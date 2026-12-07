@@ -34,8 +34,14 @@ const other = (o: Orientation): Orientation => (o === 'white' ? 'black' : 'white
 const pieceName = (p: PieceCode) => NAMES[p[1]!]!;
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-/** "White: Kg1, Ra1, Bc4. Black: Kg8, Qd8, Nf6." (kings first, then Q R B N P, then by square). */
-export function describePosition(fen: string): { white: string; black: string; text: string; spoken: string } {
+/**
+ * "White: Kg1, Ra1, Bc4. Black: Kg8, Qd8, Nf6." (kings first, then Q R B N P, then by square).
+ * M5: `first: 'black'` lists Black first, in both `text` and `spoken` ("your side first").
+ */
+export function describePosition(
+  fen: string,
+  first: Orientation = 'white',
+): { white: string; black: string; text: string; spoken: string } {
   const pl = placementFromFen(fen);
   const side = (color: 'w' | 'b') =>
     (Object.entries(pl) as [Square, PieceCode][])
@@ -45,12 +51,13 @@ export function describePosition(fen: string): { white: string; black: string; t
   const spoken = (list: [Square, PieceCode][]) => list.map(([s, p]) => `${pieceName(p)} ${s}`).join(', ');
   const w = side('w');
   const b = side('b');
-  return {
-    white: short(w),
-    black: short(b),
-    text: `White: ${short(w)}. Black: ${short(b)}.`,
-    spoken: `White: ${spoken(w)}. Black: ${spoken(b)}.`,
-  };
+  const text = [`White: ${short(w)}.`, `Black: ${short(b)}.`];
+  const said = [`White: ${spoken(w)}.`, `Black: ${spoken(b)}.`];
+  if (first === 'black') {
+    text.reverse();
+    said.reverse();
+  }
+  return { white: short(w), black: short(b), text: text.join(' '), spoken: said.join(' ') };
 }
 
 /** Pieces of `by` that attack `square` (pseudo-attacks: pins ignored, like a defender count). */

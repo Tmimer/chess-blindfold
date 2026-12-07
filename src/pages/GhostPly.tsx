@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ChessBoard, type BoardMark } from '../components/ChessBoard';
+import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { VoiceBar } from '../components/VoiceBar';
 import { useSearchParams } from 'react-router';
 import { allGhostAttempts, finishSessionRecord, logGhostAttempt, startSessionRecord } from '../db/db';
-import type { GhostAttempt, InputMethod, Square } from '../db/schema';
+import type { GhostAttempt, InputMethod, Orientation, Square } from '../db/schema';
 import { createGhostSession, ghostFeedbackLine, ghostReducer, toGhostAttempt, type GhostSessionState } from '../drills/ghostSession';
 import { GHOST_STUDY_CUE, parseStudyCommand } from '../engine/commute';
 import { useHandsFree } from '../hooks/voiceMode';
@@ -56,6 +57,7 @@ const PIECE_HOTKEYS: Record<string, PieceCode> = {
 };
 
 const GHOST_BOARDLESS_KEY = 'blindfold.ghostBoardless';
+const GHOST_SIDE_KEY = 'blindfold.ghostSide';
 
 function readBoardlessPref(): boolean {
   try {
@@ -74,11 +76,6 @@ function cancelSpeech(): void {
   }
 }
 
-function splitDescription(text: string): [string, string] {
-  const m = /^White: (.*?)\. Black: (.*?)\.$/.exec(text);
-  return m ? [m[1]!, m[2]!] : [text, ''];
-}
-
 function newSessionId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -90,6 +87,7 @@ function nextTaskForHistory(
   history: readonly GhostAttempt[],
   boardless: boolean,
   avoidIds: Iterable<string> = [],
+  side?: Orientation,
 ) {
   const modeHistory = ghostHistoryFor(history, boardless);
   const recent200 = modeHistory.slice(-200);
@@ -103,7 +101,17 @@ function nextTaskForHistory(
       rng: Math.random,
       ratingCenter: center,
       maxPieces: boardless ? BOARDLESS_MAX_PIECES : undefined,
+      side,
     }) ??
+    // A side filter that leaves nothing at this level: drop the side before anything else.
+    (side
+      ? pickPuzzle(puzzles, level, {
+          recentIds,
+          rng: Math.random,
+          ratingCenter: center,
+          maxPieces: boardless ? BOARDLESS_MAX_PIECES : undefined,
+        })
+      : null) ??
     (boardless ? puzzles.find((p) => pieceCount(p.fen) <= BOARDLESS_MAX_PIECES) : undefined) ??
     puzzles[0]!;
   return buildGhostTask(puzzle, Math.min(level, maxPlies(puzzle)), Math.random);
@@ -117,7 +125,10 @@ function GhostTaskView({
   onNext,
   showModeToggle = true,
   intro = null,
+  yourSideFirst = false,
 }: {
+  /** M5 "Solve as": list the solver's pieces first. */
+  yourSideFirst?: boolean;
   initialState: GhostSessionState;
   boardless: boolean;
   onToggleBoardless: (next: boolean) => void;
@@ -151,8 +162,12 @@ function GhostTaskView({
   const { task, phase } = state;
   const stateRef = useRef(state);
   stateRef.current = state;
-  const startDesc = describeGhostStart(task);
-  const [whiteLine, blackLine] = splitDescription(startDesc.text);
+  // M5: with a "Solve as" side picked, your side's pieces are listed (and read) first.
+  const startDesc = describeGhostStart(task, yourSideFirst ? task.orientation : 'white');
+  const pieceLines: [string, string][] =
+    startDesc.first === 'black'
+      ? [['Black', startDesc.black], ['White', startDesc.white]]
+      : [['White', startDesc.white], ['Black', startDesc.black]];
 
   // Measure paint times for check and initial entry to move phase.
   useLayoutEffect(() => {
@@ -469,14 +484,11 @@ function GhostTaskView({
           data-testid="ghost-piece-list"
           className="w-full max-w-xl space-y-1.5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 font-mono text-lg leading-snug md:text-2xl"
         >
-          <div className="break-words">
-            <span className="text-zinc-400">White:</span> {whiteLine}
-          </div>
-          {blackLine && (
-            <div className="break-words">
-              <span className="text-zinc-400">Black:</span> {blackLine}
+          {pieceLines.map(([label, text]) => (
+            <div key={label} className="break-words" data-testid={`ghost-line-${label.toLowerCase()}`}>
+              <span className="text-zinc-400">{label}:</span> {text}
             </div>
-          )}
+          ))}
           <div className="font-sans text-base font-medium text-sky-300">{startDesc.toPlay}</div>
         </div>
       ) : (
@@ -824,6 +836,9 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
   const [boardless, setBoardless] = useState<boolean>(() => (commute ? true : readBoardlessPref()));
   const commuteRef = useRef(commute);
   commuteRef.current = commute;
+  const [side, setSide] = useState<SidePref>(() => readSidePref(GHOST_SIDE_KEY));
+  const sideRef = useRef(side);
+  sideRef.current = side;
   const commuteResultsRef = useRef<boolean[]>([]);
   /** Commute: 1-based number of the puzzle on screen (counts tasks shown, not finished). */
   const [commuteTask, setCommuteTask] = useState(0);
@@ -866,7 +881,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
       }
       if (!task) {
         const avoid = queueRef.current.filter((i) => i.boardless === mode).map((i) => i.puzzleId);
-        task = nextTaskForHistory(puzzles, allHistoryRef.current.slice(-300), mode, avoid);
+        task = nextTaskForHistory(puzzles, allHistoryRef.current.slice(-300), mode, avoid, sideFilter(sideRef.current));
       }
       reviewItemRef.current = item;
       setReviewItem(item);
@@ -991,6 +1006,20 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
           onStop={() => showNext(boardlessRef.current, false)}
         />
       )}
+      {!commute && (
+        <SidePicker
+          label="Solve as"
+          value={side}
+          testId="ghost-side"
+          onChange={(next) => {
+            if (next === sideRef.current) return;
+            writeSidePref(GHOST_SIDE_KEY, next);
+            sideRef.current = next;
+            setSide(next);
+            showNext(boardlessRef.current, false);
+          }}
+        />
+      )}
       {commute && (
         <p className="text-sm font-semibold text-sky-300" data-testid="commute-ghost-progress">
           Puzzle {commuteTask} of {commute.tasks}
@@ -1005,6 +1034,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
         onNext={handleNext}
         showModeToggle={!commute}
         intro={commute && commuteTask === 1 ? commute.intro : null}
+        yourSideFirst={side !== 'either'}
       />
     </div>
   );
