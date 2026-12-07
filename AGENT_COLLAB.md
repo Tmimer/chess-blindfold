@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `27 / 30 (Milestone 5; Claude builds alone until 4 pm)`
+> **Current Round:** `28 / 30 (Milestone 5; Claude builds alone until 4 pm)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---
@@ -30,7 +30,7 @@ Plan in `AGENT_ROADMAP.md` (M5 table). M4 summary and the R21 notes are in `docs
 | R24 ✅ | Claude | Commute mode `/commute` |
 | R25 ✅ | Claude | Black side, no board (Ghost-Ply "Solve as", Ray-Cast "Your side") |
 | R26 ✅ | Claude | Self-review of R22–R25 + M5 Diagnostics |
-| R27 | Claude | Relative Square drill `/drill/relative` |
+| R27 ✅ | Claude | Relative Square drill `/drill/relative` |
 | R28 | Claude | Spare round |
 | R29 | Antigravity (from 4 pm) | Review of R22–R28 + phone polish |
 | R30 | Claude | Close M5 |
@@ -135,3 +135,19 @@ No review opener: there was no Antigravity round since R21's close.
 Tests: `reviewSummary (R26)` and `accuracyByMeta (R26)` in `ghostReview.test.ts`; e2e `tests/e2e/r26.spec.ts`.
 
 **Verification:** typecheck clean · 56 files / 332 unit tests · e2e 103 passed / 3 skipped · main chunk 402.37 kB (gzip 129.01 kB).
+
+## Round 27: Claude (Relative Square) ✅
+- **R27.1 Pure:** `src/engine/relativeSquare.ts`.
+  - `relativeToSquare` / `squareToRelative` (inverse; round-trip tested on every square, side and kind).
+  - `describeRelative` ("Black's 3rd rank, c-file"; "As Black: 2nd file from your left, 3rd rank").
+  - `relativeExplanation` ("Black's 3rd rank is rank 6 (9 − 3), so c6.").
+- **R27.2 Drill:** `src/drills/relativeSquare.ts`, `relative_square` v1.
+  - Black 70% (moves 5% toward the side you miss, kept within 55–85%).
+  - Grid kind 50% (same rule, 20–80%).
+  - `errorType` comes from `classifyCoordinateError`, so rank flips and file mirrors show up in the existing inversion stats.
+  - `orientation` is the prompt's side, so the gate is per side: ≥ 95% / < 3 s (a design guess).
+- **R27.3 UI:** `/drill/relative` with a "BLACK'S VIEW" pill, square entry by keys, buttons or voice (`parseSpokenSquare`). A miss shows the explanation and a small board drawn **from that side**, with your answer red and the target green. It is in the nav (`FlipVertical2` icon, short "Relative"), the Dashboard gate and drill lists, and Diagnostics Progress. It is not a warmup stage.
+- **R27.4 Tests:** `src/engine/relativeSquare.test.ts` (7); e2e `tests/e2e/r27.spec.ts` (keys, buttons, a rank-flip miss with the reveal from the prompt's side, nav, 375 px).
+- **For the user:** this is the most direct trainer yet for "ranks and files inverted from Black's side". Consider making it a warmup stage once there is data (that changes `planWarmup` and its spec, so it is Claude's call with the user).
+
+**Verification:** typecheck clean · 57 files / 339 unit tests · e2e 107 passed / 3 skipped · main chunk 403.56 kB (gzip 129.40 kB); `RelativeSquareDrill` chunk 5.48 kB.

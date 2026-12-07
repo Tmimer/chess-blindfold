@@ -19,7 +19,17 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 ## State
 - **R22 (missed-puzzle review):** done, committed as `5daa10c` and deployed.
 - **R23 (Slider Route):** done, committed as `d33cd8c` and deployed.
-- **R24 (commute mode):** done and committed (see `git log`), then deployed.
-- **R25 (Black side, no board):** next. Scope in `AGENT_ROADMAP.md`: Ghost-Ply "Solve as" White / Black / either for both modes (filter puzzles by the solver's side = side to move after the narration, i.e. `sideToMove(futureFen)`), and Ray-Cast "Your side" (list your pieces first, ask from your side). Read `src/pages/RayCastDrill.tsx` and `src/drills/rayCast.ts` first.
-- **Then:** write the R26 work order for Antigravity and set the header (see "Standing instructions").
+- **R24 (commute mode):** done (`a66f36f`) and deployed.
+- **R25 (Black side):** done (`c3024aa`) and deployed.
+- **R26 (self-review + Diagnostics):** done (`c75203b`) and deployed.
+- **Roadmap renumbered at 02:24:** R26–R28 are extra Claude rounds, R29 is Antigravity's review (from 4 pm), R30 closes M5.
+- **R27 (Relative Square `/drill/relative`, id `relative_square`):** in progress. Plan:
+  - A side (Black 70%) plus a relative square → absolute square.
+  - Kind `rank`: "Black's 3rd rank, c-file" → c6. Kind `grid`: "As Black: 2nd file from your left, 3rd rank" → g6.
+  - Answer by square entry (keys a–h then 1–8, buttons, voice).
+  - `errorType` comes from `classifyCoordinateError`.
+  - Gate per orientation ≥ 95% / < 3 s (a design guess).
+  - Pure engine `src/engine/relativeSquare.ts`, drill `src/drills/relativeSquare.ts`, page `src/pages/RelativeSquareDrill.tsx`.
+  - Wire it like `slider_route`: DrillType, backup DRILLS, GATES, SAMPLER_TARGET_MS, Dashboard, Diagnostics PROGRESS_DRILLS, nav, route, WarmupRunner titles and switch.
+- **Then:** R28 spare. At 16:00 (or when stopping), write the R29 work order for Antigravity in `AGENT_COLLAB.md` and set the header to WAITING_FOR_ANTIGRAVITY.
 - **e2e timing:** the full suite takes about 2.7 min, because the R24 commute run alone is about 75 s (headless TTS fallback timers).

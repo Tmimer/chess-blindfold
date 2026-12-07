@@ -20,6 +20,7 @@ const GhostPly = page(() => import('./pages/GhostPly'), 'GhostPly');
 const KnightRouteDrill = page(() => import('./pages/KnightRouteDrill'), 'KnightRouteDrill');
 const NameSquareDrill = page(() => import('./pages/NameSquareDrill'), 'NameSquareDrill');
 const RayCastDrill = page(() => import('./pages/RayCastDrill'), 'RayCastDrill');
+const RelativeSquareDrill = page(() => import('./pages/RelativeSquareDrill'), 'RelativeSquareDrill');
 const SliderRouteDrill = page(() => import('./pages/SliderRouteDrill'), 'SliderRouteDrill');
 const ReconstructLab = page(() => import('./pages/ReconstructLab'), 'ReconstructLab');
 const Replay = page(() => import('./pages/Replay'), 'Replay');
@@ -40,6 +41,7 @@ export function App() {
           <Route path="drill/name" element={<NameSquareDrill />} />
           <Route path="drill/ray" element={<RayCastDrill />} />
           <Route path="drill/slider" element={<SliderRouteDrill />} />
+          <Route path="drill/relative" element={<RelativeSquareDrill />} />
           <Route path="ghost" element={<GhostPly />} />
           <Route path="play" element={<BlindGame />} />
           <Route path="replay" element={<Replay />} />

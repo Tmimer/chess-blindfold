@@ -134,3 +134,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - A chosen side filters puzzles by solver (`puzzleSolverSide`: the side not to move in the puzzle FEN) and lists, and reads, that side's pieces first.
   - Ghost-Ply board mode then always shows the board from that side; the Ray-Casting reveal board too.
   - Either keeps the old behaviour (White first).
+- **Relative Square `/drill/relative` (R27, `src/engine/relativeSquare.ts`):** a square named from a side's own point of view → its real name.
+  - Kind `rank`: "Black's 3rd rank, c-file" → c6. Kind `grid`: "As Black: 2nd file from your left, 3rd rank" → g6 (Black's left is the h-file).
+  - Black 70% / grid 50%, both leaning toward what you miss. Errors are classified like Coordinate Lock (rank flip, file mirror...).
+  - A miss shows the board from that side. Gate per side: ≥ 95% / < 3 s (a design guess).

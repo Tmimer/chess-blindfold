@@ -13,7 +13,8 @@ export type DrillType =
   | 'name_square'
   | 'ray_cast'
   | 'knight_route'
-  | 'slider_route';
+  | 'slider_route'
+  | 'relative_square';
 export type Orientation = 'white' | 'black';
 export type SquareColor = 'light' | 'dark';
 export type PieceKind = 'bishop' | 'knight';

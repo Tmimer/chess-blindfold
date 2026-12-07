@@ -1,4 +1,4 @@
-import { BarChart3, Castle, Crosshair, EyeOff, Ghost, Headphones, Home, Palette, Route, ScanLine, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
+import { BarChart3, Castle, Crosshair, EyeOff, FlipVertical2, Ghost, Headphones, Home, Palette, Route, ScanLine, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
 import { Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ChunkErrorBoundary } from './ChunkErrorBoundary';
@@ -18,6 +18,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/drill/geometry', label: 'Diagonal & Knight', short: 'Links', icon: Spline },
   { to: '/drill/knight', label: 'Knight Route', short: 'Route', icon: Route },
   { to: '/drill/slider', label: 'Slider Route', short: 'Slider', icon: Castle },
+  { to: '/drill/relative', label: 'Relative Square', short: 'Relative', icon: FlipVertical2 },
   { to: '/drill/ray', label: 'Ray-Casting', short: 'Rays', icon: ScanLine },
   { to: '/ghost', label: 'Ghost-Ply', short: 'Ghost', icon: Ghost },
   { to: '/play', label: 'Blindfold Game', short: 'Play', icon: EyeOff },

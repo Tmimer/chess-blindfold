@@ -24,6 +24,7 @@ const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
   { drill: 'geometry_link', to: '/drill/geometry', title: 'Diagonal & Knight' },
   { drill: 'knight_route', to: '/drill/knight', title: 'Knight Route' },
   { drill: 'slider_route', to: '/drill/slider', title: 'Slider Route' },
+  { drill: 'relative_square', to: '/drill/relative', title: 'Relative Square' },
   { drill: 'ray_cast', to: '/drill/ray', title: 'Ray-Casting' },
 ];
 
@@ -39,6 +40,7 @@ const BLURBS: Record<string, string> = {
   '/drill/geometry': 'Same diagonal? Knight move apart? Yes or no, no board.',
   '/drill/knight': 'How many knight moves from one square to another? No board.',
   '/drill/slider': 'Rook, bishop or queen around your own pawns: how many moves? No board.',
+  '/drill/relative': "“Black's 3rd rank, c-file” is c6. Name squares from either side's point of view.",
   '/drill/ray': 'Read a piece list, answer: defended? pinned? hanging? No board.',
 };
 
@@ -197,6 +199,7 @@ export function Dashboard() {
     ray_cast: useGate('ray_cast'),
     knight_route: useGate('knight_route'),
     slider_route: useGate('slider_route'),
+    relative_square: useGate('relative_square'),
   };
   const graduated = DRILLS.filter((d) => gates[d.drill]?.met).length;
   const drillLinks = NAV_ITEMS.filter((n) => n.to.startsWith('/drill/'));

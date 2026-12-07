@@ -39,6 +39,7 @@ export const SAMPLER_TARGET_MS: Record<DrillType, number> = {
   ray_cast: 6000,
   knight_route: 5000,
   slider_route: 6000,
+  relative_square: 3000,
 };
 
 export interface SamplerOptions {
@@ -340,6 +341,8 @@ export const GATES: Record<DrillType, GateSpec> = {
   knight_route: { window: 40, minAccuracy: 0.9, maxMedianMs: 5000, perOrientation: false },
   /** M5. A design guess, like Ray-Casting: 2-4 pawns to scan before counting moves. Revisit with real data. */
   slider_route: { window: 40, minAccuracy: 0.9, maxMedianMs: 6000, perOrientation: false },
+  /** M5. A design guess: one mental subtraction (9 - n) on top of naming a square. Per side. */
+  relative_square: { window: 40, minAccuracy: 0.95, maxMedianMs: 3000, perOrientation: true },
 };
 
 /** Gates compare like with like: voice (M3) is excluded by default. */
