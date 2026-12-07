@@ -154,7 +154,15 @@ export function Commute() {
     <button
       type="button"
       data-testid="commute-stop"
-      onClick={() => setPhase('ready')}
+      onClick={() => {
+        // R26: close the session record with what was done so far (it stayed open before).
+        // Answers of the stage in progress are already in `attempts`, but not in this count.
+        const r = commuteResult(attemptsRef.current, ghostRef.current);
+        void finishSessionRecord(sessionIdRef.current, { reps: r.reps + r.puzzles, correct: r.correct + r.puzzlesSolved }).catch((e) =>
+          console.error('commute finishSessionRecord failed', e),
+        );
+        setPhase('ready');
+      }}
       className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
     >
       Stop

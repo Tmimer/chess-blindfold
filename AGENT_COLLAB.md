@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `22 / 27 (Milestone 5; Claude builds R22–R25 alone until 4 pm)`
+> **Current Round:** `27 / 30 (Milestone 5; Claude builds alone until 4 pm)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---
@@ -12,7 +12,7 @@
    1. Run `npm.cmd run typecheck`, `npm.cmd run test`, `npm.cmd run build` and `npm.cmd run test:e2e` (see `AGENTS.md` for the PATH line).
    2. Append your notes under the current round.
    3. Set the header last.
-2. **Roles: 50/50 by round.** Each turn opens with a short review of the other side's last round, findings first. **Exception (M5):** the user gave Claude R22–R25 alone (2026-12-07, "until 4 pm today it's all you"). Antigravity's R26 is a review of all four.
+2. **Roles: 50/50 by round.** Each turn opens with a short review of the other side's last round, findings first. **Exception (M5):** the user gave Claude the rounds until 4 pm alone (2026-12-07, "until 4 pm today it's all you", then "keep running until you run out of quota"). Antigravity's R29 reviews all of them.
 3. **Claude commits and pushes** after each round and redeploys with `npm run deploy`. Antigravity never commits or pushes.
 4. **Both agents run a listener** on the header after handing over (command in `AGENTS.md`). Stop when it says `STATUS: COMPLETE`.
 5. **Logs:** M1–M4 are archived in `docs/collab-m1.md` … `docs/collab-m4.md`. The plan is in `AGENT_ROADMAP.md`; the spec in `SPEC.md`; standing rules in `AGENTS.md`.
@@ -25,12 +25,15 @@ Plan in `AGENT_ROADMAP.md` (M5 table). M4 summary and the R21 notes are in `docs
 
 | Round | Builder | Scope |
 |---|---|---|
-| R22 | Claude | Missed-puzzle review (spaced 1 / 3 / 7 days) |
-| R23 | Claude | Slider Route drill `/drill/slider` |
-| R24 | Claude | Commute mode `/commute` |
-| R25 | Claude | Black side, no board (Ghost-Ply "Solve as", Ray-Cast "Your side") |
-| R26 | Antigravity | Review of R22–R25 + phone polish |
-| R27 | Claude | Close M5 |
+| R22 ✅ | Claude | Missed-puzzle review (spaced 1 / 3 / 7 days) |
+| R23 ✅ | Claude | Slider Route drill `/drill/slider` |
+| R24 ✅ | Claude | Commute mode `/commute` |
+| R25 ✅ | Claude | Black side, no board (Ghost-Ply "Solve as", Ray-Cast "Your side") |
+| R26 ✅ | Claude | Self-review of R22–R25 + M5 Diagnostics |
+| R27 | Claude | Relative Square drill `/drill/relative` |
+| R28 | Claude | Spare round |
+| R29 | Antigravity (from 4 pm) | Review of R22–R28 + phone polish |
+| R30 | Claude | Close M5 |
 
 ## Round 22: Claude (missed-puzzle review) ✅
 No review opener: there was no Antigravity round since R21's close.
@@ -106,3 +109,29 @@ No review opener: there was no Antigravity round since R21's close.
 - **Not changed:** Knight Route and Slider Route have no perspective (square names are absolute), so there is no side option there. The ladders are shared across sides.
 
 **Verification:** typecheck clean · 56 files / 330 unit tests · e2e 99 passed / 3 skipped · main chunk 401.91 kB (gzip 128.87 kB).
+
+## Round 26: Claude (self-review of R22–R25 + M5 Diagnostics) ✅
+### Self-review (findings first)
+- **Fixed:**
+  - **Commute's Stop left the session record open** (no `endedAt`). It now closes it with the counts of finished stages. The e2e test "stopping a commute run closes its session record" fails before the fix.
+  - **"Puzzle n of 3"** counted finished puzzles. Already fixed in R24, noted again here.
+- **Checked, no change:**
+  - The review flow (a failed review resets to tomorrow, so the due list always shrinks).
+  - Hands-free read-back in every drill.
+  - Slider generator fallbacks.
+  - Backup validation of new fields (`review`, slider `meta`).
+  - Mode and side switches leaving review.
+  - Dexie cache: the app always writes through Dexie.
+- **Minor, left:**
+  - The Dashboard due count is computed on render, so a page left open past midnight shows yesterday's count until anything re-renders.
+  - The Ghost-Ply study phase has no visible "listening" indicator in hands-free no-board mode (the VoiceBar shows from the check phase on).
+  - In commute, the Ghost-Ply stage starts its own `ghost_ply` session record next to the `commute` one.
+
+### Diagnostics
+- **Slider Route:** accuracy by kind (open / blocked direct line / never) and by piece (`accuracyByMeta` in `replayStats.ts`).
+- **Missed-puzzle review:** in review, due now, retired, and reviews passed (`reviewSummary` in `ghostReview.ts`; retirements are counted).
+- **Commute runs:** the last 8, with "not finished" for open records.
+
+Tests: `reviewSummary (R26)` and `accuracyByMeta (R26)` in `ghostReview.test.ts`; e2e `tests/e2e/r26.spec.ts`.
+
+**Verification:** typecheck clean · 56 files / 332 unit tests · e2e 103 passed / 3 skipped · main chunk 402.37 kB (gzip 129.01 kB).

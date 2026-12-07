@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dueCounts, dueReviews, nextDueAt, reviewQueue, startOfDayPlus } from './ghostReview';
+import { dueCounts, dueReviews, nextDueAt, reviewQueue, reviewSummary, startOfDayPlus } from './ghostReview';
+import { accuracyByMeta } from './replayStats';
 
 // Local times, so the tests hold in any time zone.
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour, 0, 0).getTime();
@@ -79,5 +80,31 @@ describe('reviewQueue', () => {
     expect(nextDueAt(q, false, at(8))).toBe(midnight(10));
     expect(nextDueAt(q, false, at(11))).toBeNull();
     expect(nextDueAt(q, true, at(8))).toBe(midnight(10));
+  });
+});
+
+describe('reviewSummary (R26)', () => {
+  it('counts waiting, due, retired and review answers', () => {
+    const h = [
+      miss('p1', at(1)),
+      { ...pass('p1', at(2)), review: true },
+      { ...pass('p1', at(5)), review: true },
+      { ...pass('p1', at(12)), review: true }, // retired
+      miss('p2', at(10)),
+      { ...miss('p3', at(9)), review: true },
+    ];
+    expect(reviewSummary(h, at(11))).toEqual({ waiting: 2, due: 2, retired: 1, reviews: 4, reviewsPassed: 3 });
+    expect(reviewSummary(h, at(10, 13)).due).toBe(1);
+  });
+});
+
+describe('accuracyByMeta (R26)', () => {
+  it('groups by a string meta field in the listed order, skipping other values', () => {
+    const a = (ok: boolean, kind?: string) => ({ isCorrect: ok, meta: kind === undefined ? undefined : { kind } });
+    expect(accuracyByMeta([a(true, 'open'), a(false, 'open'), a(true, 'never'), a(true, 'odd'), a(true)], 'kind', ['open', 'blocked_line', 'never'])).toEqual([
+      { value: 'open', n: 2, correct: 1 },
+      { value: 'blocked_line', n: 0, correct: 0 },
+      { value: 'never', n: 1, correct: 1 },
+    ]);
   });
 });

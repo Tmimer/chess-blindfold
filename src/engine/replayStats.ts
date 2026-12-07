@@ -41,6 +41,25 @@ export function candidateDistribution(sessions: readonly ReplaySession[]): Recor
   return out;
 }
 
+/**
+ * M5: accuracy grouped by a string `meta` field (e.g. Slider Route `kind` or `piece`), one entry
+ * per listed value, in that order. Attempts with another or no value are skipped.
+ */
+export function accuracyByMeta(
+  attempts: readonly Pick<AttemptLog, 'isCorrect' | 'meta'>[],
+  key: string,
+  values: readonly string[],
+): { value: string; n: number; correct: number }[] {
+  const out = values.map((value) => ({ value, n: 0, correct: 0 }));
+  for (const a of attempts) {
+    const row = out.find((r) => r.value === a.meta?.[key]);
+    if (!row) continue;
+    row.n++;
+    if (a.isCorrect) row.correct++;
+  }
+  return out;
+}
+
 export function knightAccuracyByDistance(attempts: readonly AttemptLog[]): Record<number, { n: number; correct: number }> {
   const out: Record<number, { n: number; correct: number }> = {
     1: { n: 0, correct: 0 },

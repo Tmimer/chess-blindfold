@@ -40,6 +40,39 @@ const keyOf = (puzzleId: string, boardless: boolean) => `${boardless ? 'nb' : 'b
 
 /** Every item still in review (not retired), ordered by dueAt then puzzleId. */
 export function reviewQueue(history: Hist): ReviewItem[] {
+  return walk(history).queue;
+}
+
+export interface ReviewSummary {
+  /** Puzzles still in review (due or not). */
+  waiting: number;
+  /** Of those, due now. */
+  due: number;
+  /** Retirements: a puzzle passed its 7-day review (a puzzle missed again later can retire twice). */
+  retired: number;
+  /** Review answers given (attempts logged with review: true) and how many were right. */
+  reviews: number;
+  reviewsPassed: number;
+}
+
+/** Diagnostics numbers for the missed-puzzle review (both modes together). */
+export function reviewSummary(
+  history: readonly (Pick<GhostAttempt, 'puzzleId' | 'timestamp' | 'plies' | 'checkCorrect' | 'moveCorrect' | 'boardless' | 'review'>)[],
+  now: number,
+): ReviewSummary {
+  const { queue, retired } = walk(history);
+  const reviews = history.filter((a) => a.review === true);
+  return {
+    waiting: queue.length,
+    due: queue.filter((i) => i.dueAt <= now).length,
+    retired,
+    reviews: reviews.length,
+    reviewsPassed: reviews.filter((a) => a.checkCorrect && a.moveCorrect).length,
+  };
+}
+
+function walk(history: Hist): { queue: ReviewItem[]; retired: number } {
+  let retired = 0;
   const items = new Map<string, ReviewItem>();
   for (const a of history) {
     const boardless = a.boardless === true;
@@ -60,11 +93,13 @@ export function reviewQueue(history: Hist): ReviewItem[] {
     const stage = item.stage + 1;
     if (stage >= REVIEW_INTERVALS_DAYS.length) {
       items.delete(key);
+      retired++;
     } else {
       items.set(key, { ...item, stage, dueAt: startOfDayPlus(a.timestamp, REVIEW_INTERVALS_DAYS[stage]!) });
     }
   }
-  return [...items.values()].sort((x, y) => x.dueAt - y.dueAt || x.puzzleId.localeCompare(y.puzzleId));
+  const queue = [...items.values()].sort((x, y) => x.dueAt - y.dueAt || x.puzzleId.localeCompare(y.puzzleId));
+  return { queue, retired };
 }
 
 /** Items of one mode that are due at `now`, most overdue first. */

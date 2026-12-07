@@ -2,7 +2,8 @@ import { Download, RotateCcw, Upload } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { exportBackup, importBackup, parseBackup, resetAll } from '../db/backup';
-import { saveSettings } from '../db/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, saveSettings } from '../db/db';
 import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
 import { GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
@@ -30,7 +31,8 @@ import {
   useReplaySessions,
 } from '../hooks/useAttempts';
 import { formatAccuracyDelta, formatMedianDelta, type DeltaTone } from '../engine/progressFormat';
-import { CANDIDATE_GRADES, RAY_TYPE_LABELS, auditAccuracy, candidateDistribution, knightAccuracyByDistance, rayAccuracyByType } from '../engine/replayStats';
+import { CANDIDATE_GRADES, RAY_TYPE_LABELS, accuracyByMeta, auditAccuracy, candidateDistribution, knightAccuracyByDistance, rayAccuracyByType } from '../engine/replayStats';
+import { reviewSummary } from '../engine/ghostReview';
 import { dailyTrend, ghostDailyTrend, weekOverWeek } from '../engine/trends';
 import type { RayQuestionType } from '../engine/rayCast';
 
@@ -261,6 +263,9 @@ export function Diagnostics() {
       <RayCastSection />
 
       <KnightRouteSection />
+      <SliderRouteSection />
+      <ReviewSection />
+      <CommuteSection />
 
       <ReplaySection />
 
@@ -824,6 +829,106 @@ function KnightRouteSection() {
               />
             );
           })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+const SLIDER_KINDS = [
+  ['open', 'Open line'],
+  ['blocked_line', 'Blocked direct line'],
+  ['never', 'Never (bishop colour)'],
+] as const;
+const SLIDER_PIECE_ROWS = [
+  ['rook', 'Rook'],
+  ['bishop', 'Bishop'],
+  ['queen', 'Queen'],
+] as const;
+
+/** M5: Slider Route accuracy by prompt kind and by piece. */
+function SliderRouteSection() {
+  const all = useAllAttempts('slider_route');
+  const byKind = useMemo(() => accuracyByMeta(all ?? [], 'kind', SLIDER_KINDS.map(([k]) => k)), [all]);
+  const byPiece = useMemo(() => accuracyByMeta(all ?? [], 'piece', SLIDER_PIECE_ROWS.map(([k]) => k)), [all]);
+  const label = (rows: readonly (readonly [string, string])[], v: string) => rows.find(([k]) => k === v)?.[1] ?? v;
+  return (
+    <Card title="Slider Route" testId="slider-diagnostics">
+      {all === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : all.length === 0 ? (
+        <p className="text-sm text-zinc-500">No Slider Route answers logged yet.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <ul className="flex flex-col gap-1.5">
+            {byKind.map((r) => (
+              <Bar key={r.value} label={label(SLIDER_KINDS, r.value)} n={r.correct} of={r.n} testId={`slider-kind-${r.value}`} />
+            ))}
+          </ul>
+          <ul className="flex flex-col gap-1.5">
+            {byPiece.map((r) => (
+              <Bar key={r.value} label={label(SLIDER_PIECE_ROWS, r.value)} n={r.correct} of={r.n} testId={`slider-piece-${r.value}`} />
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** M5: the missed-puzzle review queue. */
+function ReviewSection() {
+  const ghostAll = useAllGhostAttempts();
+  const s = useMemo(() => (ghostAll ? reviewSummary(ghostAll, Date.now()) : null), [ghostAll]);
+  return (
+    <Card title="Missed-puzzle review" testId="review-diagnostics">
+      {!s ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : s.waiting + s.retired + s.reviews === 0 ? (
+        <p className="text-sm text-zinc-500">Nothing missed yet. Missed Ghost-Ply puzzles come back after 1, 3 and 7 days.</p>
+      ) : (
+        <div className="flex flex-wrap gap-4 text-sm tabular-nums" data-testid="review-stats">
+          <div>
+            In review: <strong className="text-zinc-200">{s.waiting}</strong>
+          </div>
+          <div>
+            Due now: <strong className="text-zinc-200">{s.due}</strong>
+          </div>
+          <div>
+            Retired: <strong className="text-zinc-200">{s.retired}</strong>
+          </div>
+          <div>
+            Reviews passed:{' '}
+            <strong className="text-zinc-200">
+              {s.reviewsPassed}/{s.reviews}
+            </strong>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** M5: the last commute runs (session records of kind 'commute'). */
+function CommuteSection() {
+  const runs = useLiveQuery(() => db.sessions.where('kind').equals('commute').sortBy('startedAt'), []);
+  const recent = [...(runs ?? [])].reverse().slice(0, 8);
+  return (
+    <Card title="Commute runs" testId="commute-diagnostics">
+      {runs === undefined ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : runs.length === 0 ? (
+        <p className="text-sm text-zinc-500">No commute runs yet.</p>
+      ) : (
+        <ul className="divide-y divide-zinc-800 text-sm">
+          {recent.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-2 py-1.5">
+              <span>{new Date(r.startedAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+              <span className="text-xs tabular-nums text-zinc-400">
+                {r.endedAt === undefined ? 'not finished' : `${r.correct}/${r.reps} right`}
+              </span>
+            </li>
+          ))}
         </ul>
       )}
     </Card>
