@@ -130,3 +130,12 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 3. **Blocked routes:** Knight Route's next step: "Can the rook on a1 reach h8 in 2 moves?" with a few blocking pieces from a piece list, training long-range pieces after captures (the SPEC's "state-diff corruption").
 4. **Black-side boardless:** the no-board drills and Ghost-Ply asked from Black's perspective, so the piece list reads Black first and you play from Black's side, aimed at the rank/file-inversion bottleneck in the SPEC.
 5. **Real-data tuning pass:** once you have ~2 weeks of reps, re-check every gate and the Knight Route weights against your actual numbers (needs your exported JSON or the app on this machine).
+
+---
+
+# Milestone 6: proposals (written by Claude at 03:00 on 2026-12-07; not started, the user picks)
+1. **Real-data tuning** (carried over from M5): once there are about 2 weeks of reps, check every gate against your real numbers, including the four design guesses (Knight Route, Slider Route, Relative Square, Ray-Casting).
+2. **Relative Square in the Daily Warmup:** a 6th stage, once its gate has real data. This changes `planWarmup` and its spec, so it needs your OK.
+3. **Missed-item review for the drills:** the Ghost-Ply 1/3/7-day queue, extended to the Knight Route pairs, Slider Route set-ups and Relative Square squares you miss.
+4. **Commute options:** stage lengths and which stages to run, plus headset buttons (play/pause = "next", double-press = "repeat") through the Media Session API.
+5. **A voice-only blindfold game for commutes:** play Stockfish by voice with no screen, plus a spoken "what's on e5?" check every few moves.

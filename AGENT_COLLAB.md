@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
-> **Current Round:** `30 / 32 (Milestone 5; Claude builds alone until 4 pm)`
+> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
+> **Current Round:** `31 / 32 (Milestone 5; Antigravity reviews R22–R30 from 4 pm)`
 > **Workspace:** `C:\Apps and stuff\chess-blindfold`
 
 ---

@@ -16,7 +16,13 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 6. Deploy: in the same PowerShell call, set `GIT_CONFIG_COUNT=2`, `GIT_CONFIG_KEY_0=user.name`, `GIT_CONFIG_VALUE_0=Tmimer`, `GIT_CONFIG_KEY_1=user.email`, `GIT_CONFIG_VALUE_1=44133996+Tamir322@users.noreply.github.com`, then run `npm.cmd run deploy`. It prints "Deployed <sha> to gh-pages"; exit code 255 from git warnings is fine.
 7. e2e gotcha: after seeding IndexedDB directly, `page.reload()`. Dexie's query cache otherwise serves stale results.
 
-## State
+## State at 03:00: handed over
+- **Claude's M5 rounds are all done and deployed:** R22–R30, last commit `4f6c0f9`.
+- **The header is `STATUS: WAITING_FOR_ANTIGRAVITY`** (R31: review of R22–R30 + phone polish; the work order is in `AGENT_COLLAB.md`). Antigravity runs from 16:00. Until the header names Claude again, **Claude does not edit code** (AGENTS.md).
+- Milestone 6 proposals are in `AGENT_ROADMAP.md`; the user picks.
+- The 06:21 scheduled run is a check only (see its prompt). It needs no code changes unless the header names Claude.
+
+## Earlier state (history)
 - **R22 (missed-puzzle review):** done, committed as `5daa10c` and deployed.
 - **R23 (Slider Route):** done, committed as `d33cd8c` and deployed.
 - **R24 (commute mode):** done (`a66f36f`) and deployed.
