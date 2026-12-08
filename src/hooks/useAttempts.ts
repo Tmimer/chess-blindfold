@@ -8,6 +8,8 @@ import {
   type DrillType,
   type GhostAttempt,
   type ReplaySession,
+  type SessionKind,
+  type SessionRecord,
   type UserSettings,
 } from '../db/schema';
 
@@ -51,6 +53,11 @@ export function useAllBlindGames(): BlindGameRecord[] | undefined {
 
 export function useReplaySessions(limit: number): ReplaySession[] | undefined {
   return useLiveQuery(() => recentReplaySessions(limit), [limit]);
+}
+
+/** R39: all sessions of one kind (e.g. 'warmup' for the Dashboard Today card). */
+export function useSessionsByKind(kind: SessionKind): SessionRecord[] | undefined {
+  return useLiveQuery(() => db.sessions.where('kind').equals(kind).toArray(), [kind]);
 }
 
 /**

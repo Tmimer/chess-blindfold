@@ -138,7 +138,7 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 
 ---
 
-# Milestone 6 roadmap (written by Claude, 2026-12-07 evening)
+# Milestone 6 roadmap (written by Claude, 2026-12-07 evening; done 2026-12-08)
 
 **Started 2026-12-07 ~19:20**, when the user said "Yes, plan M6" to the question "Start M6 with Relative Square added to the Daily Warmup?". Back to the 50/50 split: Claude R36 / R38 / R40, Antigravity R37 / R39. Log: `AGENT_COLLAB.md`.
 
@@ -150,8 +150,8 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 | R36b ✅ | Claude | Offline voice (Vosk) so voice works in Firefox (the user's request) | n/a |
 | R37 ✅ | Antigravity | Review R36; implement `calibration.ts`; Diagnostics "Gate calibration" card with "Copy calibration summary"; e2e incl. phone | Carbon (logic, e2e), Neon (card) |
 | R38 ✅ | Claude | Review R37; pure `today.ts` (what to train next) with tests; spec for the Today card | n/a |
-| R39 | Antigravity | Dashboard Today card; review of R36–R38; phone polish | Neon (card), Carbon (review) |
-| R40 | Claude | Close M6: review R39, archive the log, deploy | n/a |
+| R39 ✅ | Antigravity | Dashboard Today card; review of R36–R38; phone polish | Neon (card), Carbon (review) |
+| R40 ✅ | Claude | Close M6: review R39, archive the log, deploy | n/a |
 
 Proposal 1 (tune the gates from real data) stays open: it needs about two weeks of reps. When the user has them, Diagnostics → "Copy calibration summary" is the input.
 

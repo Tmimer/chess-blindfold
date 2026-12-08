@@ -150,7 +150,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - Start, misheard moves and the result are spoken.
   - The move-12 / 22 / 32 checkpoints ask 3 squares aloud ("What is on e5?"). They are stored as a skipped reconstruction carrying `voice` checks, so board-reconstruction stats ignore them.
 
-## Milestone 6 (in progress, started 2026-12-07): close the loop
+## Milestone 6 (done 2026-12-08; log in `docs/collab-m6.md`): close the loop
 The warmup trains the inversion drill, the app gets ready for the real-data tuning, and the Dashboard says what to train today.
 - **Relative Square in the Daily Warmup (R36, the user's OK on 2026-12-07):** six stages, still 50 reps: Color 9 → Coordinates 13 → Name 9 → Relative Square 6 → Geometry 7 → Knight Route 6. Leftover reps go coords → name → relative → color → geometry → knight. Its per-side gate (≥ 95% / < 3 s) decides its maintenance share like any other stage.
 - **Gate calibration report (R36 spec, R37 build; `src/engine/calibration.ts`):** for every gate side, the user's real numbers next to the gate: reps, distinct days, accuracy, p50 / p75 latency (valid reps only), the gate's own last-40 window, and a verdict (not enough data below 200 reps or 10 days; then met / accuracy short / too slow / both short).
@@ -159,4 +159,4 @@ The warmup trains the inversion drill, the app gets ready for the real-data tuni
 - **Offline voice (R36b, the user's request on 2026-12-08):** voice in browsers with no recogniser of their own (Firefox), and with no internet anywhere.
   - Vosk (Kaldi in WebAssembly) runs on the device, limited to the app's vocabulary.
   - Settings → Voice: Auto / Browser (online) / Offline, plus a one-time 41 MB model download, kept in IndexedDB. Auto uses the browser's recogniser when there is one.
-- **Today (R38 engine, R39 card):** a short Dashboard list of what to train next, from data the app already has (warmup done today?, reviews due, the nearest gate not yet met). Spec in R38.
+- **Today (R38 engine `src/engine/today.ts`, R39 card):** a short Dashboard list of what to train next: the warmup unless one was finished today, missed puzzles and drill items due, and the nearest unmet gate side (≥ 10 reps in its window) with what it lacks (reps, accuracy points or speed). Empty list → "All caught up for today ✓".

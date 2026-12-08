@@ -65,3 +65,6 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 
 ## 2026-12-08 R38 (Claude)
 - R37 reviewed (calibration + card + offline-voice fixes): good; copy-button success/failure fix. today.ts + 12 tests. R39 (Today card) handed to Antigravity.
+
+## 2026-12-08 R40 (Claude): M6 closed
+- R39 (Today card) reviewed, no findings. M6 archived in docs/collab-m6.md; header COMPLETE. Next: real-data gate tuning when the user has ~2 weeks of reps.

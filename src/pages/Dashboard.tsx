@@ -7,13 +7,15 @@ import type { DrillType } from '../db/schema';
 import { GATES, evaluateGate, orientationStatus } from '../engine/adaptive';
 import { HISTORY_WINDOW } from '../engine/drill';
 import { REVIEW_DRILLS, drillDueCounts, drillReviewQueue, nextDrillDueAt, type ReviewDrill } from '../engine/drillReview';
-import { dueCounts, nextDueAt, reviewQueue } from '../engine/ghostReview';
-import { trainingStreak } from '../engine/trends';
+import { dueCounts, nextDueAt, reviewQueue, startOfDayPlus } from '../engine/ghostReview';
+import { todayPlan, type TodayItem } from '../engine/today';
+import { dayKey, trainingStreak } from '../engine/trends';
 import {
   useAllGhostAttempts,
   useAttemptsFor,
   useRecentAttempts,
   useReplaySessions,
+  useSessionsByKind,
   useSettings,
   useStreakTimestamps,
 } from '../hooks/useAttempts';
@@ -29,6 +31,9 @@ const DRILLS: readonly { drill: DrillType; to: string; title: string }[] = [
   { drill: 'relative_square', to: '/drill/relative', title: 'Relative Square' },
   { drill: 'ray_cast', to: '/drill/ray', title: 'Ray-Casting' },
 ];
+
+const GATE_DRILLS: readonly DrillType[] = Object.keys(GATES) as DrillType[];
+const DRILL_BY_ID = Object.fromEntries(DRILLS.map((d) => [d.drill, d])) as Record<DrillType, (typeof DRILLS)[number]>;
 
 // These two cards use chess.js-based stats; loading them lazily keeps chess.js out of the main chunk.
 const GhostCard = lazy(() => import('../components/ProgressCards').then((m) => ({ default: m.GhostCard })));
@@ -243,6 +248,126 @@ function ReplayCard() {
   );
 }
 
+function TodayCard() {
+  const sessions = useSessionsByKind('warmup');
+  const ghostHistory = useAllGhostAttempts();
+  const drillAttempts = useAttemptsFor(GATE_DRILLS);
+  const [, setMidnightTick] = useState(0);
+  const today = dayKey(Date.now());
+
+  useEffect(() => {
+    const now = Date.now();
+    const nextMidnight = startOfDayPlus(now, 1);
+    const id = setTimeout(
+      () => setMidnightTick((n) => n + 1),
+      Math.min(Math.max(0, nextMidnight - now) + 1000, 2 ** 31 - 1),
+    );
+    return () => clearTimeout(id);
+  }, [today]);
+
+  if (!sessions || !ghostHistory || !drillAttempts) {
+    return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" data-testid="today-card" />;
+  }
+
+  const now = Date.now();
+  const ghost = dueCounts(reviewQueue(ghostHistory), now);
+  const drillDue = drillDueCounts(drillReviewQueue(drillAttempts), now);
+  const gates = GATE_DRILLS.map((drill) => evaluateGate(drill, drillAttempts));
+  const items = todayPlan({
+    now,
+    sessions,
+    ghostDue: ghost.board + ghost.boardless,
+    drillDue,
+    gates,
+  });
+
+  const renderItem = (item: TodayItem) => {
+    if (item.kind === 'warmup') {
+      return {
+        key: 'warmup',
+        to: '/warmup',
+        testId: 'today-item-warmup',
+        limit: undefined,
+        label: 'Daily Warmup · 3 min',
+      };
+    }
+    if (item.kind === 'ghost_review') {
+      return {
+        key: 'ghost_review',
+        to: '/ghost?review=1',
+        testId: 'today-item-ghost_review',
+        limit: undefined,
+        label: `${item.count} missed ${item.count === 1 ? 'puzzle' : 'puzzles'} to review`,
+      };
+    }
+    if (item.kind === 'drill_review') {
+      const d = DRILL_BY_ID[item.drill];
+      return {
+        key: `drill_review-${item.drill}`,
+        to: `${d.to}?review=1`,
+        testId: `today-item-drill_review-${item.drill}`,
+        limit: undefined,
+        label: `${d.title}: ${item.count} to review`,
+      };
+    }
+    const d = DRILL_BY_ID[item.drill];
+    const gate = gates.find((g) => g.drill === item.drill)!;
+    const metric = item.side === 'all' ? gate.overall : item.side === 'white' ? gate.white! : gate.black!;
+    const prefix = item.side === 'all' ? d.title : `${d.title} · ${item.side === 'white' ? 'White' : 'Black'}`;
+    let detail: string;
+    if (item.limit === 'reps') {
+      detail = `${item.repsShort} more ${item.repsShort === 1 ? 'rep' : 'reps'} to fill the window`;
+    } else if (item.limit === 'accuracy') {
+      const pts = Math.round(item.accuracyShortPts);
+      const targetPct = Math.round(gate.spec.minAccuracy * 100);
+      detail = `${pts} ${pts === 1 ? 'point' : 'points'} short of ${targetPct}%`;
+    } else if (metric.medianMs === null) {
+      detail = `need valid timed reps (target under ${(gate.spec.maxMedianMs / 1000).toFixed(1)} s)`;
+    } else {
+      const slowSec = (item.slowByMs / 1000).toFixed(1);
+      const medSec = (metric.medianMs / 1000).toFixed(1);
+      const targetSec = (gate.spec.maxMedianMs / 1000).toFixed(1);
+      detail = `${slowSec} s too slow (median ${medSec} s, target under ${targetSec} s)`;
+    }
+    return {
+      key: `gate-${item.drill}-${item.side}`,
+      to: d.to,
+      testId: `today-item-gate-${item.drill}-${item.side}`,
+      limit: item.limit,
+      label: `${prefix}: ${detail}`,
+    };
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-4" data-testid="today-card">
+      <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Today</div>
+      {items.length === 0 ? (
+        <p className="text-sm font-medium text-emerald-400" data-testid="today-empty">
+          All caught up for today ✓
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {items.map((item) => {
+            const view = renderItem(item);
+            return (
+              <Link
+                key={view.key}
+                to={view.to}
+                data-testid={view.testId}
+                data-limit={view.limit}
+                className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-sm font-medium text-zinc-100 hover:border-zinc-600"
+              >
+                <span className="min-w-0 flex-1 break-words">{view.label}</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Dashboard() {
   const gates = {
     color_parity: useGate('color_parity'),
@@ -275,6 +400,8 @@ export function Dashboard() {
           <SettingsIcon className="h-5 w-5" />
         </Link>
       </header>
+
+      <TodayCard />
 
       <Link
         to="/warmup"
