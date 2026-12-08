@@ -102,7 +102,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 
 ## Milestone 3 (done 2026-12-04)
 - **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock. Push-to-talk and hands-free in every drill, Ghost-Ply, games and Replay.
-- **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.
+- **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature. *(M6, R36b: no longer true with offline voice, below.)*
 - **Pillar 1, Ray-Casting `/drill/ray`:** a sparse position as a piece list (no board), then one spatial question (defended, attacks, attacker count, hanging, can check, pinned) with an exact answer; missed types come up more often; graduation gate ≥ 90% and median < 6 s.
 - **Pillar 4, Replay `/replay`:** a PGN library (bundled classics, upload or paste), audio playback at a set pace with no board, a quadrant audit every N moves, and candidate-move prompts graded by Stockfish (best / good / inaccuracy / mistake).
 - **Performance:** routes load on demand; the main bundle is 391 kB (126 kB gzip), and every chunk is precached for offline use.
@@ -156,4 +156,7 @@ The warmup trains the inversion drill, the app gets ready for the real-data tuni
 - **Gate calibration report (R36 spec, R37 build; `src/engine/calibration.ts`):** for every gate side, the user's real numbers next to the gate: reps, distinct days, accuracy, p50 / p75 latency (valid reps only), the gate's own last-40 window, and a verdict (not enough data below 200 reps or 10 days; then met / accuracy short / too slow / both short).
   - It never changes a gate. Diagnostics shows it, and "Copy calibration summary" gives JSON to paste to Claude for the tuning round (M6 proposal 1, once there are about two weeks of reps).
   - The four design-guess gates (Ray-Casting, Knight Route, Slider Route, Relative Square) are marked.
+- **Offline voice (R36b, the user's request on 2026-12-08):** voice in browsers with no recogniser of their own (Firefox), and with no internet anywhere.
+  - Vosk (Kaldi in WebAssembly) runs on the device, limited to the app's vocabulary.
+  - Settings → Voice: Auto / Browser (online) / Offline, plus a one-time 41 MB model download, kept in IndexedDB. Auto uses the browser's recogniser when there is one.
 - **Today (R38 engine, R39 card):** a short Dashboard list of what to train next, from data the app already has (warmup done today?, reviews due, the nearest gate not yet met). Spec in R38.

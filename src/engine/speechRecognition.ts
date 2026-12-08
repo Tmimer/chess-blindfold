@@ -1,80 +1,19 @@
-// Web Speech API wrapper. Chrome's recogniser is server-side, so voice input needs a
-// network connection (everything else in the app works offline). Feature-detected:
-// createRecognizer() returns null where unsupported (e.g. Firefox).
+// Speech recognition: the browser's own (Web Speech API) or the offline Vosk recogniser.
+// Chrome's recogniser is server-side, so it needs a network connection; Firefox has none at all.
+// The offline one (voskRecognizer.ts) runs on the device after a one-time model download.
+// Which one is used: the 'voiceEngine' choice in Settings (stored per browser in localStorage),
+// see resolveVoiceEngine(). createRecognizer() returns null when neither is available.
 //
 // Tests and e2e: set `globalThis.__FAKE_SPEECH__ = true` before the app loads (Playwright
 // `addInitScript`) to get a FakeRecognizer, then drive it with
 // `window.__fakeSpeech.say('knight f3')`, `.fail('no-speech')` or `.end()`.
 
-export type RecognizerError = 'not-allowed' | 'no-speech' | 'network' | 'audio-capture' | 'aborted' | 'unsupported' | 'other';
+import { BaseRecognizer, type Recognizer, type RecognizerError, type RecognizerOptions } from './recognizerBase';
+import { VOICE_ENGINE_KEY, parseVoiceEnginePref, resolveVoiceEngine, type VoiceEngine, type VoiceEnginePref } from './voiceVocabulary';
+import { offlineVoiceCapable } from './voskEngine';
+import { VoskRecognizer } from './voskRecognizer';
 
-export interface RecognitionResult {
-  /** Transcripts, best first. */
-  alternatives: string[];
-  /** The recogniser's confidence in alternatives[0], 0..1 (0 when unknown). */
-  confidence: number;
-  /** false for interim (partial) results. */
-  isFinal: boolean;
-}
-
-export interface RecognizerOptions {
-  /** BCP-47 language. Default 'en-US'. */
-  lang?: string;
-  /** Keep listening across phrases (hands-free mode). Default false. */
-  continuous?: boolean;
-  /** Emit partial results while speaking. Default false. */
-  interim?: boolean;
-  /** How many alternatives to ask for. Default 5. */
-  maxAlternatives?: number;
-}
-
-export interface Recognizer {
-  start(): void;
-  stop(): void;
-  readonly listening: boolean;
-  onResult(listener: (r: RecognitionResult) => void): () => void;
-  onError(listener: (e: RecognizerError) => void): () => void;
-  /** Fires on start (true) and when the recogniser ends (false), including after stop(). */
-  onListening(listener: (listening: boolean) => void): () => void;
-}
-
-class Emitter<T> {
-  private ls = new Set<(v: T) => void>();
-  on(l: (v: T) => void) {
-    this.ls.add(l);
-    return () => this.ls.delete(l);
-  }
-  emit(v: T) {
-    for (const l of [...this.ls]) l(v);
-  }
-}
-
-/** Base with the listener plumbing; the browser and fake recognisers extend it. */
-abstract class BaseRecognizer implements Recognizer {
-  protected results = new Emitter<RecognitionResult>();
-  protected errors = new Emitter<RecognizerError>();
-  protected states = new Emitter<boolean>();
-  protected _listening = false;
-  get listening() {
-    return this._listening;
-  }
-  protected setListening(v: boolean) {
-    if (this._listening === v) return;
-    this._listening = v;
-    this.states.emit(v);
-  }
-  onResult(l: (r: RecognitionResult) => void) {
-    return this.results.on(l);
-  }
-  onError(l: (e: RecognizerError) => void) {
-    return this.errors.on(l);
-  }
-  onListening(l: (v: boolean) => void) {
-    return this.states.on(l);
-  }
-  abstract start(): void;
-  abstract stop(): void;
-}
+export type { RecognitionResult, Recognizer, RecognizerError, RecognizerOptions } from './recognizerBase';
 
 // Minimal shape of the Web Speech API we use (not in every TS DOM lib).
 interface SRAlternative {
@@ -174,19 +113,58 @@ function fakeEnabled(): boolean {
   return (globalThis as { __FAKE_SPEECH__?: boolean }).__FAKE_SPEECH__ === true;
 }
 
-export function voiceSupported(): boolean {
-  return fakeEnabled() || nativeConstructor() !== null;
+/** The engine choice saved in this browser ('auto' when none). */
+export function getVoiceEnginePref(): VoiceEnginePref {
+  try {
+    return parseVoiceEnginePref(globalThis.localStorage?.getItem(VOICE_ENGINE_KEY));
+  } catch {
+    return 'auto';
+  }
 }
 
-/** A new recogniser, or null when the browser has no speech recognition. */
+const engineListeners = new Set<() => void>();
+
+export function setVoiceEnginePref(pref: VoiceEnginePref) {
+  try {
+    if (pref === 'auto') localStorage.removeItem(VOICE_ENGINE_KEY);
+    else localStorage.setItem(VOICE_ENGINE_KEY, pref);
+  } catch {
+    // private mode: nothing is stored
+  }
+  for (const l of [...engineListeners]) l();
+}
+
+/** Called after setVoiceEnginePref(), so open pages rebuild their recogniser. */
+export function subscribeVoiceEngine(listener: () => void): () => void {
+  engineListeners.add(listener);
+  return () => engineListeners.delete(listener);
+}
+
+/** What this browser offers: its own recogniser, the offline one, or both. */
+export function voiceEngines(): { browser: boolean; offline: boolean } {
+  return { browser: nativeConstructor() !== null, offline: offlineVoiceCapable() };
+}
+
+/** The engine createRecognizer() would use now, or null. */
+export function activeVoiceEngine(): VoiceEngine | null {
+  return resolveVoiceEngine(getVoiceEnginePref(), voiceEngines());
+}
+
+export function voiceSupported(): boolean {
+  return fakeEnabled() || activeVoiceEngine() !== null;
+}
+
+/** A new recogniser, or null when the browser has no way to recognise speech. */
 export function createRecognizer(opts: RecognizerOptions = {}): Recognizer | null {
   if (fakeEnabled()) {
     const fake = new FakeRecognizer();
     (globalThis as { __fakeSpeech?: FakeRecognizer }).__fakeSpeech = fake;
     return fake;
   }
+  const engine = activeVoiceEngine();
+  if (engine === 'offline') return new VoskRecognizer(opts);
   const Ctor = nativeConstructor();
-  return Ctor ? new BrowserRecognizer(Ctor, opts) : null;
+  return engine === 'browser' && Ctor ? new BrowserRecognizer(Ctor, opts) : null;
 }
 
 /** Human message for an error code (shown in the voice status line). */
@@ -197,11 +175,13 @@ export function recognizerErrorMessage(e: RecognizerError): string {
     case 'no-speech':
       return 'Didn’t hear anything.';
     case 'network':
-      return 'Voice needs an internet connection (Chrome recognises speech online).';
+      return 'No internet: this browser recognises speech online. Offline voice (Settings) works without it.';
     case 'audio-capture':
       return 'No microphone found.';
     case 'unsupported':
-      return 'This browser has no speech recognition. Try Chrome.';
+      return 'This browser cannot recognise speech.';
+    case 'model-missing':
+      return 'Offline voice is not downloaded yet. Get it in Settings, under Voice.';
     case 'aborted':
       return 'Stopped.';
     default:

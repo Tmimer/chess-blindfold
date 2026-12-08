@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   createRecognizer,
+  getVoiceEnginePref,
+  subscribeVoiceEngine,
   voiceSupported,
   type RecognitionResult,
   type Recognizer,
@@ -30,14 +32,16 @@ export interface UseVoiceState {
   stop: () => void;
 }
 
-const FATAL_ERRORS = new Set<RecognizerError>(['not-allowed', 'unsupported']);
+const FATAL_ERRORS = new Set<RecognizerError>(['not-allowed', 'unsupported', 'model-missing']);
 
 /**
  * Manage Web Speech recognition lifecycle, hands-free restarts (with backoff on no-speech),
  * stopping on page hide / unmount / not-allowed, and delivering final results stamped with performance.now().
  */
 export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions): UseVoiceState {
-  const supported = useMemo(() => voiceSupported(), []);
+  // Rebuild the recogniser when the engine is switched in Settings (browser / offline).
+  const enginePref = useSyncExternalStore(subscribeVoiceEngine, getVoiceEnginePref, () => 'auto' as const);
+  const supported = useMemo(() => voiceSupported(), [enginePref]);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<RecognizerError | null>(null);
   const [lastHeard, setLastHeard] = useState<string | null>(null);
@@ -135,10 +139,11 @@ export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions
       offListening();
       wantListeningRef.current = false;
       rec.stop();
+      rec.dispose?.();
       if (recognizerRef.current === rec) recognizerRef.current = null;
       setListening(false);
     };
-  }, [supported, handsFree, lang, clearRestart, scheduleRestart]);
+  }, [supported, enginePref, handsFree, lang, clearRestart, scheduleRestart]);
 
   useEffect(() => {
     if (!enabled) {

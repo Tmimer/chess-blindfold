@@ -58,3 +58,7 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
   - Wire it like `slider_route`: DrillType, backup DRILLS, GATES, SAMPLER_TARGET_MS, Dashboard, Diagnostics PROGRESS_DRILLS, nav, route, WarmupRunner titles and switch.
 - **Then:** R28 spare. At 16:00 (or when stopping), write the R29 work order for Antigravity in `AGENT_COLLAB.md` and set the header to WAITING_FOR_ANTIGRAVITY.
 - **e2e timing:** the full suite takes about 2.7 min, because the R24 commute run alone is about 75 s (headless TTS fallback timers).
+
+## 2026-12-08 ~16:20: R36b offline voice (Claude)
+- The user is on Firefox (no Web Speech recognition). Added Vosk offline voice (new dependency `vosk-browser`, user approved). Model not in git: `npm run voice:model`. Deploy runs it.
+- Antigravity had not started R37; the header went back to WAITING_FOR_ANTIGRAVITY with R37 unchanged (+ review of R36b).

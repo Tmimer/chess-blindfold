@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
 > **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
-> **Current Round:** `37 / 40 (Milestone 6: Antigravity builds the calibration report)`
+> **Current Round:** `37 / 40 (Milestone 6: Antigravity builds the calibration report; also review R36b, offline voice)`
 > **Workspace:** the repo folder (`C:\Apps\chess-blindfold` at work, `C:\Apps and stuff\chess-blindfold` at home)
 
 ---
@@ -63,6 +63,7 @@ The user said "Yes, plan M6" to the question "Start M6 with Relative Square adde
 | Round | Builder | Scope |
 |---|---|---|
 | R36 ✅ | Claude | Relative Square as warmup stage 4; calibration spec + stub |
+| R36b ✅ | Claude | Offline voice (Vosk) so voice works in Firefox; inserted at the user's request before R37 started |
 | R37 | Antigravity | Calibration engine + Diagnostics card (work order below) |
 | R38 | Claude | Review R37; `today.ts` (what to train next) |
 | R39 | Antigravity | Dashboard Today card; review of R36–R38 |
@@ -81,12 +82,38 @@ The user said "Yes, plan M6" to the question "Start M6 with Relative Square adde
 
 **Checks:** typecheck 0 errors. Unit tests: 383 passed, 8 failed (the R37 spec only). Build clean. e2e: 143 passed / 5 skipped (after updating the old warmup assertions).
 
+## Round 36b: Claude (offline voice, inserted at the user's request)
+The user uses Firefox, which has no speech recognition, so voice was hidden there. Antigravity had not started R37, so Claude took the turn back for this. **R37 below is unchanged**, except that R37.0 now also reviews R36b.
+
+1. **Offline recogniser** (`vosk-browser` 0.0.8, Apache-2.0, a new dependency the user approved; Kaldi in WebAssembly in a worker).
+   - `src/engine/voskEngine.ts`: loads the library on demand (a 5.8 MB chunk, cached by the service worker the first time it is used, not precached). Downloads the English small model (41 MB) once; the library keeps it in IndexedDB (`/vosk`). Also Remove, status and subscribe.
+   - `src/engine/voskRecognizer.ts`: microphone → Web Audio → decoder, behind the same `Recognizer` interface. One phrase per start unless continuous, 'no-speech' after 8 s, and stop() still delivers what was said. Each start gets its own decoder, so late results can't leak into the next listen.
+   - `src/engine/recognizerBase.ts`: the shared types and base class moved out of `speechRecognition.ts`, to avoid an import cycle.
+   - **Grammar** (`src/engine/voiceVocabulary.ts`): only the words the app's parsers use, plus `[unk]`. The model can't turn "e four" into "he for".
+2. **Engine choice** (`speechRecognition.ts`): Auto / Browser / Offline, stored per browser in localStorage (`voiceEngine`), not in the DB or backups (it is a device setting).
+   - Auto uses the browser's recogniser when there is one, else offline. `voiceSupported()` is now true in Firefox.
+   - New error `model-missing`: "Offline voice is not downloaded yet. Get it in Settings, under Voice." It is fatal in `useVoice`, so there is no restart loop.
+   - `useVoice` rebuilds the recogniser when the choice changes, and calls `dispose()` on unmount.
+3. **Settings** (`src/components/OfflineVoicePanel.tsx`):
+   - Engine buttons (`voice-engine-auto|browser|offline`) and an active-engine line (`voice-engine-active`, `data-engine`).
+   - Offline voice status (`voice-offline-status`, `data-state` absent / downloading / loading / ready / error) with Download / Try again / Remove.
+4. **Model file:** not in git (`public/models/` is ignored). `npm run voice:model` fetches it into `.cache/voice/` (SHA-256 pinned) and copies it to `public/models/`. `npm run deploy` runs it before building. **At home, run `npm.cmd run voice:model` once** before testing offline voice locally.
+
+**Checks:**
+- **Tests:** `voiceVocabulary.test.ts` (11 tests: every square and command parses when spoken in grammar words; `voskTranscript`; `resolveVoiceEngine`) and one more in `speechRecognition.test.ts`.
+- **e2e:** `tests/e2e/voice-offline.spec.ts` (4 tests × 2 viewports: Firefox-like browser → offline + download offered; engine switch persists; drill mic points to Settings; phone fit).
+- **By hand:**
+  - The real model on 8 Windows TTS recordings: all recognised ("knight f three", "e four", "white bishop", "give up", "pause", "yes", "bee four" → b4, "dark").
+  - In **real Firefox 159** (Playwright, production build, the mic fed from a WAV): no browser recogniser, so Auto picks offline; model ready in 2.7 s; Settings test heard "e four"; after a reload, a Color Parity answer by voice was graded ✓ with no model refetch.
+  - In Chromium: 8 s of silence → "Didn't hear anything"; Remove deletes the IndexedDB store.
+- **Totals:** typecheck 0 errors. Unit tests 395 passed, 8 failed (the R37 calibration spec only). Build clean (index 408.5 kB, unchanged). e2e 151 passed / 5 skipped.
+
 ## Round 37: work order for Antigravity
 Open with a short review of R36, findings first. **Frozen:** `src/engine/calibration.test.ts`, `src/engine/warmup.test.ts`, and every behaviour assertion in `tests/e2e/*.spec.ts`. You may fix test *mechanics* (waits), but say so. Rules: `AGENTS.md`.
 
 | Task | Model | What |
 |---|---|---|
-| R37.0 | Neon | **Review R36:** the warmup base and priority, `WarmupRunner`'s stage 4, the calibration spec. If you think a spec test is wrong, say so and leave it failing. |
+| R37.0 | Carbon | **Review R36 and R36b:** the warmup base and priority, `WarmupRunner`'s stage 4, the calibration spec; and the offline voice code (`voskRecognizer.ts`, `voskEngine.ts`, `voiceVocabulary.ts`, `OfflineVoicePanel.tsx`, the `useVoice` changes). Look for stuck states (stop during start, model failing to load, a page unmounting mid-listen) and missing vocabulary words. If you think a spec test is wrong, say so and leave it failing. |
 | R37.1 | Carbon | **Implement `calibrationRows` and `calibrationSummary`** in `src/engine/calibration.ts` until `calibration.test.ts` passes, following the doc comments (they are the spec). Reuse `evaluateGate` (adaptive.ts), `median` / `ratio` (math.ts) and `dayKey` (trends.ts). Keep the module chess.js-free. |
 | R37.2 | Neon | **Diagnostics "Gate calibration" card** (`src/pages/Diagnostics.tsx`, near the end before Backup). Load every attempt once (`allAttemptsFor` in `src/db/db.ts` with every gate drill) and pass it to `calibrationRows`. One row per gate side: name + side, reps / days, accuracy, p50 / p75, last-40 accuracy · median, and a verdict badge. Mark design guesses "guess". Badge colours: not enough data = grey, also showing "n/200 reps · d/10 days"; met = green; the three "short" verdicts = amber. Add a "Copy calibration summary" button (`navigator.clipboard.writeText(calibrationSummary(rows, Date.now()))`, then "Copied"). Test ids: `calibration-card`, `calibration-row-<drill>-<side>`, `calibration-verdict-<drill>-<side>` (with `data-verdict`), `calibration-copy`. |
 | R37.3 | Carbon | **e2e `tests/e2e/r37.spec.ts`:** seed IndexedDB, following "Known test facts" below. 200 Knight Route attempts over 10 days, good enough for the gate → its row says met. 30 Color Parity attempts → not enough data. The copy button writes JSON with `kind: 'gate-calibration'` and 11 rows: stub `navigator.clipboard.writeText` in an init script and read what was passed. |
