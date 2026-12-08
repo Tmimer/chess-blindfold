@@ -1,0 +1,1 @@
+import{C as e,D as t,j as n,nt as r}from"./index-CeH-L58p.js";async function i(){try{let[i,a]=await Promise.all([e(),t(`coordinate_lock`,200)]),o=r(a,i.forceBlackRatio,i.coordinateParityUnlocked);o.parityMet!==i.coordinateParityUnlocked&&await n({coordinateParityUnlocked:o.parityMet})}catch(e){console.error(`syncParityGate failed`,e)}}export{i as t};

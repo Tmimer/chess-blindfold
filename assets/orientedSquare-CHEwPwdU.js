@@ -1,0 +1,1 @@
+import{it as e,nt as t,rt as n}from"./index-CeH-L58p.js";function r(r,i){let{blackRatio:a}=t(r.history,r.settings.forceBlackRatio,r.settings.coordinateParityUnlocked),o=n(a,r.rng),s=e({history:r.history.filter(e=>e.orientation===o),rng:r.rng,targetMs:i,exclude:r.previous?.square});return{key:`${o}:${s}`,square:s,orientation:o}}export{r as t};
