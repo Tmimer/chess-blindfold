@@ -8,7 +8,9 @@
 // Acceptance spec: calibration.test.ts (frozen).
 
 import type { AttemptLog, DrillType, InputMethod } from '../db/schema';
-import { GATE_INPUT_METHODS, type GateMetric, type GateSpec } from './adaptive';
+import { GATES, GATE_INPUT_METHODS, evaluateGate, type GateMetric, type GateSpec } from './adaptive';
+import { median, ratio } from './math';
+import { dayKey } from './trends';
 
 /** A side has enough data to judge its gate when it has at least this many reps... */
 export const CALIBRATION_MIN_REPS = 200;
@@ -50,6 +52,12 @@ export interface CalibrationRow {
   verdict: CalibrationVerdict;
 }
 
+function percentile75(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(0.75 * sorted.length) - 1]!;
+}
+
 /**
  * One row per gate side, in the key order of adaptive.ts GATES; a per-orientation gate gives a
  * 'white' row then a 'black' row. Every gate gets its rows even with no attempts.
@@ -60,10 +68,57 @@ export function calibrationRows(
   history: readonly AttemptLog[],
   inputMethods: readonly InputMethod[] = GATE_INPUT_METHODS,
 ): CalibrationRow[] {
-  void history;
-  void inputMethods;
-  throw new Error('R37: calibrationRows is not implemented yet');
+  const rows: CalibrationRow[] = [];
+  for (const drill of Object.keys(GATES) as DrillType[]) {
+    const gate = GATES[drill];
+    const designGuess = DESIGN_GUESS_GATES.includes(drill);
+    const drillAttempts = history.filter((a) => a.drill === drill && inputMethods.includes(a.inputMethod));
+    const evaluated = evaluateGate(drill, drillAttempts, inputMethods);
+    const sides: readonly CalibrationSide[] = gate.perOrientation ? ['white', 'black'] : ['all'];
+
+    for (const side of sides) {
+      const matching = side === 'all' ? drillAttempts : drillAttempts.filter((a) => a.orientation === side);
+      const reps = matching.length;
+      const days = new Set(matching.map((a) => dayKey(a.timestamp))).size;
+      const accuracy = ratio(matching.filter((a) => a.isCorrect).length, reps);
+      const validMs = matching.filter((a) => a.latencyValid).map((a) => a.latencyMs);
+      const p50Ms = median(validMs);
+      const p75Ms = percentile75(validMs);
+      const window: GateMetric = side === 'all' ? evaluated.overall : side === 'white' ? evaluated.white! : evaluated.black!;
+      const enoughData = reps >= CALIBRATION_MIN_REPS && days >= CALIBRATION_MIN_DAYS;
+
+      let verdict: CalibrationVerdict;
+      if (!enoughData) {
+        verdict = 'not_enough_data';
+      } else if (window.met) {
+        verdict = 'met';
+      } else {
+        const accShort = window.accuracy === null || window.accuracy < gate.minAccuracy;
+        const slow = window.medianMs === null || window.medianMs >= gate.maxMedianMs;
+        verdict = accShort && slow ? 'both_short' : accShort ? 'accuracy_short' : 'too_slow';
+      }
+
+      rows.push({
+        drill,
+        side,
+        designGuess,
+        gate,
+        reps,
+        days,
+        accuracy,
+        p50Ms,
+        p75Ms,
+        window,
+        enoughData,
+        verdict,
+      });
+    }
+  }
+  return rows;
 }
+
+const roundFrac = (x: number | null) => (x === null ? null : Math.round(x * 1000) / 1000);
+const roundMs = (x: number | null) => (x === null ? null : Math.round(x));
 
 /**
  * Text the user can paste to Claude for the tuning round: JSON.stringify(report, null, 2) of
@@ -75,7 +130,28 @@ export function calibrationRows(
  * (Math.round); null stays null.
  */
 export function calibrationSummary(rows: readonly CalibrationRow[], now: number): string {
-  void rows;
-  void now;
-  throw new Error('R37: calibrationSummary is not implemented yet');
+  const report = {
+    kind: 'gate-calibration',
+    version: 1,
+    generatedAt: new Date(now).toISOString(),
+    minReps: CALIBRATION_MIN_REPS,
+    minDays: CALIBRATION_MIN_DAYS,
+    rows: rows.map((r) => ({
+      drill: r.drill,
+      side: r.side,
+      designGuess: r.designGuess,
+      minAccuracy: roundFrac(r.gate.minAccuracy),
+      maxMedianMs: roundMs(r.gate.maxMedianMs),
+      window: r.gate.window,
+      reps: r.reps,
+      days: r.days,
+      accuracy: roundFrac(r.accuracy),
+      p50Ms: roundMs(r.p50Ms),
+      p75Ms: roundMs(r.p75Ms),
+      windowAccuracy: roundFrac(r.window.accuracy),
+      windowMedianMs: roundMs(r.window.medianMs),
+      verdict: r.verdict,
+    })),
+  };
+  return JSON.stringify(report, null, 2);
 }

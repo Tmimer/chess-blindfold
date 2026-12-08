@@ -36,6 +36,7 @@ const COMMANDS = [
   'pause', 'hold', 'on', 'wait', 'resume', 'continue', 'go', 'carry',
   'repeat', 'say', 'again', 'start', 'ready', 'begin', 'okay', 'next', 'pieces',
   "don't", 'do', 'know', 'dunno', 'idea', 'give', 'up', 'pass',
+  'resign', 'list', 'last', 'moves',
 ];
 const FILLER = ['the', 'and', 'square', 'play', 'move', 'please', 'i', 'from', 'with', 'um', 'uh'];
 

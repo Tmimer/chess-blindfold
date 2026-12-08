@@ -147,8 +147,9 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 | Round | Builder | Scope | Model hint (Antigravity) |
 |---|---|---|---|
 | R36 ✅ | Claude | Relative Square as warmup stage 4 (new acceptance spec in `warmup.test.ts`); calibration acceptance spec + stub (`src/engine/calibration.ts`); M6 plan | n/a |
-| R37 | Antigravity | Review R36; implement `calibration.ts`; Diagnostics "Gate calibration" card with "Copy calibration summary"; e2e incl. phone | Carbon (logic, e2e), Neon (card) |
-| R38 | Claude | Review R37; pure `today.ts` (what to train next) with tests; spec for the Today card | n/a |
+| R36b ✅ | Claude | Offline voice (Vosk) so voice works in Firefox (the user's request) | n/a |
+| R37 ✅ | Antigravity | Review R36; implement `calibration.ts`; Diagnostics "Gate calibration" card with "Copy calibration summary"; e2e incl. phone | Carbon (logic, e2e), Neon (card) |
+| R38 ✅ | Claude | Review R37; pure `today.ts` (what to train next) with tests; spec for the Today card | n/a |
 | R39 | Antigravity | Dashboard Today card; review of R36–R38; phone polish | Neon (card), Carbon (review) |
 | R40 | Claude | Close M6: review R39, archive the log, deploy | n/a |
 

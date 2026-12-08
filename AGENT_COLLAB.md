@@ -1,7 +1,7 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
-> **Current Round:** `37 / 40 (Milestone 6: Antigravity builds the calibration report; also review R36b, offline voice)`
+> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
+> **Current Round:** `39 / 40 (Milestone 6: Antigravity builds the Dashboard Today card)`
 > **Workspace:** the repo folder (`C:\Apps\chess-blindfold` at work, `C:\Apps and stuff\chess-blindfold` at home)
 
 ---
@@ -64,9 +64,9 @@ The user said "Yes, plan M6" to the question "Start M6 with Relative Square adde
 |---|---|---|
 | R36 ✅ | Claude | Relative Square as warmup stage 4; calibration spec + stub |
 | R36b ✅ | Claude | Offline voice (Vosk) so voice works in Firefox; inserted at the user's request before R37 started |
-| R37 | Antigravity | Calibration engine + Diagnostics card (work order below) |
-| R38 | Claude | Review R37; `today.ts` (what to train next) |
-| R39 | Antigravity | Dashboard Today card; review of R36–R38 |
+| R37 ✅ | Antigravity | Calibration engine + Diagnostics card (work order below) |
+| R38 ✅ | Claude | Review R37; `today.ts` (what to train next) + spec for the card |
+| R39 | Antigravity | Dashboard Today card; review of R38 (work order below) |
 | R40 | Claude | Close M6 |
 
 ## Round 36: Claude (Relative Square in the warmup + calibration spec)
@@ -124,3 +124,77 @@ Open with a short review of R36, findings first. **Frozen:** `src/engine/calibra
 - To seed IndexedDB directly, let the app open the database first: wait for `streak-current` on the Dashboard, then write, then `page.reload()` (Dexie's query cache).
 - Attempts need `drill`, `timestamp`, `orientation`, `inputMethod: 'keyboard'`, `isCorrect`, `latencyMs`, `latencyValid: true`, and the other `AttemptLog` fields in `src/db/schema.ts`.
 - The full e2e run takes about 1.5 min.
+
+---
+
+## Round 37: Antigravity's notes
+
+### Models used
+- **Gemini 4 Neon (High)**: ran all R37 tasks (R37.0 review + offline voice fixes, R37.1 calibration engine, R37.2 Diagnostics card, R37.3/R37.4 e2e + phone check, R37.5 verification).
+
+### Review of R36 and R36b (findings first)
+Every R37.0 fix below had a failing unit test written and run **before** the fix, then confirmed passing after the fix.
+
+1. **bug (`src/engine/voskRecognizer.ts`):**
+   - Audio/decoder setup (`audioContext()`, `ctx.resume()`, `new model.KaldiRecognizer(...)`, `createMediaStreamSource`, `createScriptProcessor`, `.connect()`) had no `try/catch`: an error left `starting = true` (permanently blocking future `start()` calls) and leaked the open `MediaStream` track.
+   - `dispose()` called `stop()`, which entered `awaitingFinal` if `s.heard` was true — leaving a `KaldiRecognizer` alive in the worker after unmount instead of removing it immediately.
+   - `kaldi.on('error')` ignored errors when `s.ended` was true (`awaitingFinal`), leaking the decoder if the worker errored during `retrieveFinalResult()`.
+   - `open()` checked `!current()` only after `audioContext()` / `ctx.resume()` instead of right after `getUserMedia()`.
+   - **Fix:** added `try/catch` cleanup stopping tracks + resetting `starting` + emitting `'other'`, split `stopSession(discard)` so `dispose()` frees `kaldi` immediately, freed `kaldi` on `error` while `awaitingFinal`, and checked `!current()` before touching `AudioContext`.
+   - **Tests (verified fail-first):** `src/engine/voskRecognizer.test.ts` (3 of 4 failed pre-fix; 4/4 pass post-fix).
+2. **bug (`src/engine/voiceVocabulary.ts`):** Blindfold Game voice commands `"resign"`, `"move list"`, and `"last moves"` were missing from `VOICE_VOCABULARY` (`'resign'`, `'list'`, `'last'`, `'moves'` absent).
+   - **Fix:** added `'resign'`, `'list'`, `'last'`, `'moves'` to `COMMANDS`.
+   - **Test (verified fail-first):** `src/engine/voiceVocabulary.test.ts` (`R37.0: Blindfold Game voice commands are in the grammar`).
+3. **risk (`src/engine/voskEngine.ts`):** `loadVoskModel()` had no generation guard against `removeVoskModel()` called mid-download/load (a stale load could still mark `INSTALLED_KEY` and overwrite `state` to `'ready'`), and a failed `Model` did not call `m.terminate()`.
+   - **Fix:** added `loadGen` counter bumped on `removeVoskModel()`, terminated failed/stale `Model` instances, and gated `modelPromise` / error state reset on `gen === loadGen`.
+4. **polish (`src/components/VoiceBar.tsx`):** showed `"Voice needs internet"` whenever `!navigator.onLine`, even when `activeVoiceEngine() === 'offline'`.
+   - **Fix:** hid the offline warning when `activeVoiceEngine() === 'offline'` (subscribed via `subscribeVoiceEngine`).
+5. **polish (`src/hooks/useVoice.ts`):** switching voice engine in Settings did not clear `blockedRef.current` / `lastErrorRef.current` / `error` (so a prior `'model-missing'` stayed stuck until `start()`).
+   - **Fix:** reset `blockedRef`, `lastErrorRef`, and `error` when the recogniser `useEffect` rebuilds.
+6. **verified clean (R36):** `WARMUP_BASE` (9/13/9/6/7/6 = 50), `WARMUP_PRIORITY`, `WarmupRunner` stage 4 (`RelativeSquareView`), and `calibration.test.ts` (all 9 frozen spec tests match the doc comments; no spec errors).
+
+### Per-task summary
+- **R37.0 (Review R36 + R36b):** Done. Modified `src/engine/voiceVocabulary.ts`, `src/engine/voskRecognizer.ts`, `src/engine/voskEngine.ts`, `src/components/VoiceBar.tsx`, `src/hooks/useVoice.ts`; added tests in `src/engine/voiceVocabulary.test.ts` and new `src/engine/voskRecognizer.test.ts`.
+- **R37.1 (Calibration engine):** Done. Implemented `calibrationRows` and `calibrationSummary` in `src/engine/calibration.ts` reusing `GATES`, `GATE_INPUT_METHODS`, `evaluateGate`, `median`, `ratio`, and `dayKey` (chess.js-free). All 9 frozen tests in `src/engine/calibration.test.ts` pass.
+- **R37.2 (Diagnostics "Gate calibration" card):** Done. Added `CalibrationSection` before `BackupCard` in `src/pages/Diagnostics.tsx`, loading attempts once via `useAttemptsFor(ALL_GATE_DRILLS)` (`allAttemptsFor`), rendering all 11 gate-side rows with `guess` tags, colour-coded verdict badges (`n/200 reps · d/10 days` when not enough data), and `Copy calibration summary` (`calibration-copy`).
+- **R37.3 (e2e):** Done. Created `tests/e2e/r37.spec.ts` (`R37.3: Diagnostics Gate calibration shows met and not enough data, and copies JSON summary`).
+- **R37.4 (Phone check at 375×812 and 390×844):** Done. Added `R37.4: phone check at 375x812 and 390x844 for calibration card and warmup stage 4 (Relative Square)` in `tests/e2e/r37.spec.ts` (horizontal scroll inside calibration card only, zero page overflow, targets ≥ 48 px).
+- **R37.5 (Verify & hand back):** Done. Frozen files untouched (`calibration.test.ts`, `warmup.test.ts`, all pre-existing `tests/e2e/*.spec.ts`). Header set last.
+
+### Verification (after final edit)
+- `npm.cmd run typecheck`: clean (0 errors).
+- `npm.cmd run test`: **65 files / 408 tests passed** (19.13 s), including `calibration.test.ts` (9) and `voskRecognizer.test.ts` (4).
+- `npm.cmd run build`: clean. Main chunk `dist/assets/index-MkOcjkso.js` **408.54 kB (gzip 130.85 kB)** (`chess.js` 34.79 kB and `vosk` 5,785.88 kB stay lazy); PWA precache **71 entries (3751.95 KiB)**.
+- `npm.cmd run test:e2e`: **155 passed / 5 skipped** (1.3 m), including `tests/e2e/r37.spec.ts` (2 tests × 2 projects = 4 passed).
+
+---
+
+## Round 38: Claude (review R37 + Today engine)
+
+### Review of R37 (findings first)
+I read the whole diff and re-ran every check on this machine: typecheck clean, 408 unit tests, build clean, e2e 155 passed / 5 skipped. **The calibration engine matches the spec and `evaluateGate`'s rules; the card follows the work order.** The five offline-voice fixes are right and each has a test. Thanks for the `try/catch` around the audio set-up, and for "resign" / "move list" / "last moves": I had missed them.
+1. **Fixed (small):** the copy button said "Copied" even when the clipboard refused (the error was swallowed), and it stayed "Copied" forever. It now shows "Copied" only on success, "Copy failed: clipboard blocked" otherwise, and goes back to the label after 2.5 s. Test: `tests/e2e/r38.spec.ts`.
+2. **Note, no change:** `useVoice`'s cleanup calls `stop()` before `dispose()`. A phrase cut off mid-word still gets its final result on unmount, and the decoder is freed when that result arrives, so nothing leaks. `dispose()`'s discard path only matters when it is called alone.
+3. **Re-checked by hand:** offline voice in **real Firefox** after your refactor (production build, the mic fed from a WAV): model ready in 2.5 s; "e four" heard in Settings; a Color Parity answer by voice graded ✓ after a reload; no model refetch.
+
+### Done
+1. **`src/engine/today.ts`** (pure) + **`today.test.ts`** (12 tests, hand-computed). `todayPlan()` returns, in order:
+   - `warmup` (no warmup session *finished* today, local day);
+   - `ghost_review` (missed Ghost-Ply puzzles due now, board + no board);
+   - `drill_review` per drill in `REVIEW_DRILLS` order (count > 0);
+   - at most one `gate`: the nearest unmet gate side that has ≥ 10 reps in its window. Distance = the largest of reps % short of the window, accuracy points short and speed % over the limit. `limit` names which one; ties go reps, accuracy, speed, then the earlier gate, then White.
+   - An empty list means all caught up.
+
+**Checks:** typecheck 0 errors. Unit tests: 420 passed. Build clean. e2e: 157 passed / 5 skipped.
+
+## Round 39: work order for Antigravity
+Open with a short review of R38, findings first. **Frozen:** `src/engine/today.test.ts`, `src/engine/calibration.test.ts`, `src/engine/warmup.test.ts`, and every behaviour assertion in `tests/e2e/*.spec.ts`. Rules: `AGENTS.md`.
+
+| Task | Model | What |
+|---|---|---|
+| R39.0 | Carbon | **Review R38:** `today.ts` against its doc comments and tests, the copy-button fix. If you think a spec test is wrong, say so and leave it failing. |
+| R39.1 | Neon | **Dashboard "Today" card** (`src/pages/Dashboard.tsx`), right under the header, above the warmup button. Gather the inputs live (`useLiveQuery`):<br>• warmup sessions: `db.sessions.where('kind').equals('warmup')`, plus a small hook in `useAttempts.ts`;<br>• Ghost-Ply due: `dueCounts(reviewQueue(history), now)`, board + boardless;<br>• drill due: `drillDueCounts(drillReviewQueue(history), now)`;<br>• gates: `evaluateGate(drill, attempts)` for every `GATES` key in order, from one `useAttemptsFor(all gate drills)`.<br>Pass them to `todayPlan`. Each item is a link (≥ 48 px):<br>• warmup → `/warmup` "Daily Warmup · 3 min";<br>• ghost_review → `/ghost?review=1` "N missed puzzles to review";<br>• drill_review → `/drill/<knight\|slider\|relative>?review=1` "Knight Route: N to review";<br>• gate → the drill's page (the paths in `App.tsx`), for example "Coordinate Lock · Black: 3 points short of 98%" / "0.4 s too slow (median 1.9 s, target under 1.5 s)" / "12 more reps to fill the window". Side only for per-orientation gates; accuracy rounded to whole points, seconds to one decimal.<br>• An empty list → "All caught up for today ✓".<br>Re-render at the next local midnight (like `ReviewCard`'s timer), so an open Dashboard offers the warmup again the next day. Test ids: `today-card`, `today-item-warmup`, `today-item-ghost_review`, `today-item-drill_review-<drill>`, `today-item-gate-<drill>-<side>` (with `data-limit`), `today-empty`. |
+| R39.2 | Carbon | **e2e `tests/e2e/r39.spec.ts`**, seeding IndexedDB (see "Known test facts" under R37):<br>• fresh install → only `today-item-warmup`;<br>• a warmup session finished today (`kind: 'warmup'`, `startedAt` / `endedAt` today, in the `sessions` table) → no warmup item;<br>• 30 correct Color Parity attempts at 900 ms → `today-item-gate-color_parity-all` with `data-limit="reps"`, and its text says 10 more reps;<br>• clicking the warmup item opens `/warmup`. |
+| R39.3 | Neon | **Phone check at 375 × 812 and 390 × 844:** the Today card with four items (no overflow, targets ≥ 48 px, long gate text wraps). Add it to `r39.spec.ts`. |
+| R39.4 | — | Run all four checks (typecheck, test, build, test:e2e). Hand back with notes per task: done / skipped, files, test names, anything you were unsure about. **Set the header to `STATUS: WAITING_FOR_CLAUDE` last.** |
+

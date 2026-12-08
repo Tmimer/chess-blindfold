@@ -93,59 +93,83 @@ export class VoskRecognizer extends BaseRecognizer {
       }
       return;
     }
-    const ctx = audioContext();
-    try {
-      await ctx.resume();
-    } catch {
-      // a suspended context only delays audio
-    }
     if (!current()) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
-    const kaldi = new model.KaldiRecognizer(ctx.sampleRate, voskGrammar());
-    kaldi.setWords(true);
-    const source = ctx.createMediaStreamSource(stream);
-    // ScriptProcessorNode is deprecated but works everywhere without a separate worklet file.
-    const node = ctx.createScriptProcessor(4096, 1, 1);
-    const s: Session = { kaldi, stream, source, node, heard: false, awaitingFinal: false, ended: false, timer: null };
-    kaldi.on('partialresult', (msg) => {
-      if (s.ended || msg.event !== 'partialresult') return;
-      if (msg.result.partial.split(/\s+/).some((w) => w && w !== '[unk]')) {
-        s.heard = true;
-        if (s.timer !== null) {
-          clearTimeout(s.timer);
-          s.timer = null;
-        }
+    let ctx: AudioContext;
+    let kaldi: KaldiRecognizer | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
+    let node: ScriptProcessorNode | null = null;
+    try {
+      ctx = audioContext();
+      try {
+        await ctx.resume();
+      } catch {
+        // a suspended context only delays audio
       }
-    });
-    kaldi.on('result', (msg) => {
-      if (msg.event !== 'result') return;
-      this.handleResult(s, msg.result as VoskResultBody);
-    });
-    kaldi.on('error', () => {
-      if (!s.ended) {
+      if (!current()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      kaldi = new model.KaldiRecognizer(ctx.sampleRate, voskGrammar());
+      kaldi.setWords(true);
+      source = ctx.createMediaStreamSource(stream);
+      // ScriptProcessorNode is deprecated but works everywhere without a separate worklet file.
+      node = ctx.createScriptProcessor(4096, 1, 1);
+      const s: Session = { kaldi, stream, source, node, heard: false, awaitingFinal: false, ended: false, timer: null };
+      kaldi.on('partialresult', (msg) => {
+        if (s.ended || msg.event !== 'partialresult') return;
+        if (msg.result.partial.split(/\s+/).some((w) => w && w !== '[unk]')) {
+          s.heard = true;
+          if (s.timer !== null) {
+            clearTimeout(s.timer);
+            s.timer = null;
+          }
+        }
+      });
+      kaldi.on('result', (msg) => {
+        if (msg.event !== 'result') return;
+        this.handleResult(s, msg.result as VoskResultBody);
+      });
+      kaldi.on('error', () => {
+        if (s.ended) {
+          if (s.awaitingFinal) {
+            s.awaitingFinal = false;
+            s.kaldi.remove();
+          }
+          return;
+        }
         this.errors.emit('other');
         this.stop();
+      });
+      node.onaudioprocess = (e) => {
+        if (!s.ended) kaldi!.acceptWaveform(e.inputBuffer);
+      };
+      source.connect(node);
+      node.connect(ctx.destination);
+      this.session = s;
+      this.starting = false;
+      if (!this.continuous) {
+        s.timer = setTimeout(() => {
+          s.timer = null;
+          if (this.session === s && !s.heard) {
+            this.errors.emit('no-speech');
+            this.stop();
+          }
+        }, NO_SPEECH_MS);
       }
-    });
-    node.onaudioprocess = (e) => {
-      if (!s.ended) kaldi.acceptWaveform(e.inputBuffer);
-    };
-    source.connect(node);
-    node.connect(ctx.destination);
-    this.session = s;
-    this.starting = false;
-    if (!this.continuous) {
-      s.timer = setTimeout(() => {
-        s.timer = null;
-        if (this.session === s && !s.heard) {
-          this.errors.emit('no-speech');
-          this.stop();
-        }
-      }, NO_SPEECH_MS);
+      this.setListening(true);
+    } catch {
+      source?.disconnect();
+      node?.disconnect();
+      kaldi?.remove();
+      stream.getTracks().forEach((t) => t.stop());
+      if (current()) {
+        this.starting = false;
+        this.errors.emit('other');
+      }
     }
-    this.setListening(true);
   }
 
   private handleResult(s: Session, body: VoskResultBody) {
@@ -167,7 +191,7 @@ export class VoskRecognizer extends BaseRecognizer {
     this.results.emit({ alternatives: [h.text], confidence: h.confidence, isFinal: true });
   }
 
-  stop() {
+  private stopSession(discard: boolean) {
     this.generation++;
     this.starting = false;
     const s = this.session;
@@ -179,18 +203,23 @@ export class VoskRecognizer extends BaseRecognizer {
       s.source.disconnect();
       s.node.disconnect();
       s.stream.getTracks().forEach((t) => t.stop());
-      if (s.heard) {
+      if (!discard && s.heard) {
         // Mid-phrase: ask for what was said so far; handleResult delivers it, then frees the decoder.
         s.awaitingFinal = true;
         s.kaldi.retrieveFinalResult();
       } else {
+        s.awaitingFinal = false;
         s.kaldi.remove();
       }
     }
     this.setListening(false);
   }
 
+  stop() {
+    this.stopSession(false);
+  }
+
   dispose() {
-    this.stop();
+    this.stopSession(true);
   }
 }

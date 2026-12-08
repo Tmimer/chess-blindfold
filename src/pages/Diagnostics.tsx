@@ -1,12 +1,19 @@
-import { Download, RotateCcw, Upload } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, Copy, Download, RotateCcw, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { exportBackup, importBackup, parseBackup, resetAll } from '../db/backup';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../db/db';
 import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
-import { GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
+import { GATES, GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
+import {
+  CALIBRATION_MIN_DAYS,
+  CALIBRATION_MIN_REPS,
+  calibrationRows,
+  calibrationSummary,
+  type CalibrationVerdict,
+} from '../engine/calibration';
 import { blindGameFromRecord } from '../drills/blindGameRecord';
 import { toPgn } from '../engine/blindGame';
 import { blindSummary } from '../engine/blindStats';
@@ -25,6 +32,7 @@ import {
 } from '../engine/stats';
 import {
   useAllAttempts,
+  useAttemptsFor,
   useRecentAttemptsAllDrills,
   useAllBlindGames,
   useAllGhostAttempts,
@@ -272,6 +280,8 @@ export function Diagnostics() {
       <GhostSection />
 
       <BlindGamesSection />
+
+      <CalibrationSection />
 
       <BackupCard />
     </section>
@@ -1073,6 +1083,153 @@ function GhostSection() {
               })}
             </ul>
           </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const ALL_GATE_DRILLS: readonly DrillType[] = Object.keys(GATES) as DrillType[];
+
+const CALIBRATION_DRILL_LABELS: Record<DrillType, string> = {
+  color_parity: 'Color Parity',
+  coordinate_lock: 'Coordinate Lock',
+  name_square: 'Name the Square',
+  geometry_link: 'Diagonal & Knight',
+  ray_cast: 'Ray-Casting',
+  knight_route: 'Knight Route',
+  slider_route: 'Slider Route',
+  relative_square: 'Relative Square',
+};
+
+const VERDICT_STYLE: Record<CalibrationVerdict, { label: string; badge: string }> = {
+  not_enough_data: {
+    label: 'Not enough data',
+    badge: 'bg-zinc-800 text-zinc-300',
+  },
+  met: {
+    label: 'Met',
+    badge: 'bg-emerald-950 text-emerald-300 ring-1 ring-emerald-700/60',
+  },
+  accuracy_short: {
+    label: 'Accuracy short',
+    badge: 'bg-amber-950 text-amber-300 ring-1 ring-amber-700/60',
+  },
+  too_slow: {
+    label: 'Too slow',
+    badge: 'bg-amber-950 text-amber-300 ring-1 ring-amber-700/60',
+  },
+  both_short: {
+    label: 'Both short',
+    badge: 'bg-amber-950 text-amber-300 ring-1 ring-amber-700/60',
+  },
+};
+
+function CalibrationSection() {
+  const attempts = useAttemptsFor(ALL_GATE_DRILLS);
+  const rows = useMemo(() => (attempts ? calibrationRows(attempts) : null), [attempts]);
+  // R38 review: say "Copied" only when the clipboard took it, and go back to the label after a moment.
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (copyState === 'idle') return;
+    const id = setTimeout(() => setCopyState('idle'), 2500);
+    return () => clearTimeout(id);
+  }, [copyState]);
+
+  return (
+    <Card title="Gate calibration" testId="calibration-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-zinc-400">
+          Real numbers next to the graduation targets ({CALIBRATION_MIN_REPS}+ reps over {CALIBRATION_MIN_DAYS}+ days to judge).
+        </p>
+        <button
+          type="button"
+          data-testid="calibration-copy"
+          disabled={!rows}
+          onClick={() => {
+            if (!rows) return;
+            const text = calibrationSummary(rows, Date.now());
+            if (!navigator.clipboard?.writeText) {
+              setCopyState('failed');
+              return;
+            }
+            navigator.clipboard.writeText(text).then(
+              () => setCopyState('copied'),
+              () => setCopyState('failed'),
+            );
+          }}
+          className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+        >
+          {copyState === 'copied' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+          {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed: clipboard blocked' : 'Copy calibration summary'}
+        </button>
+      </div>
+      {!rows ? (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-left text-xs tabular-nums">
+            <thead className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="py-2 pr-3">Gate</th>
+                <th className="py-2 pr-3">Reps / days</th>
+                <th className="py-2 pr-3">Accuracy</th>
+                <th className="py-2 pr-3">p50 / p75</th>
+                <th className="py-2 pr-3">Last 40</th>
+                <th className="py-2">Verdict</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800">
+              {rows.map((r) => {
+                const v = VERDICT_STYLE[r.verdict];
+                const sideLabel = r.side === 'all' ? '' : r.side === 'white' ? ' · White' : ' · Black';
+                return (
+                  <tr key={`${r.drill}-${r.side}`} data-testid={`calibration-row-${r.drill}-${r.side}`}>
+                    <td className="py-2 pr-3">
+                      <div className="flex flex-wrap items-center gap-1.5 font-medium text-zinc-200">
+                        <span>
+                          {CALIBRATION_DRILL_LABELS[r.drill]}
+                          {sideLabel}
+                        </span>
+                        {r.designGuess && (
+                          <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">guess</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        ≥ {Math.round(r.gate.minAccuracy * 100)}% · &lt; {(r.gate.maxMedianMs / 1000).toFixed(1)}s
+                      </div>
+                    </td>
+                    <td className="py-2 pr-3 text-zinc-300">
+                      {r.reps} / {r.days}d
+                    </td>
+                    <td className="py-2 pr-3 text-zinc-300">{fmtPct(r.accuracy)}</td>
+                    <td className="py-2 pr-3 text-zinc-300">
+                      {fmtMs(r.p50Ms)} / {fmtMs(r.p75Ms)}
+                    </td>
+                    <td className="py-2 pr-3 text-zinc-300">
+                      {fmtPct(r.window.accuracy)} · {fmtMs(r.window.medianMs)}
+                    </td>
+                    <td className="py-2">
+                      <div className="flex flex-col items-start gap-0.5">
+                        <span
+                          data-testid={`calibration-verdict-${r.drill}-${r.side}`}
+                          data-verdict={r.verdict}
+                          className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${v.badge}`}
+                        >
+                          {v.label}
+                        </span>
+                        {r.verdict === 'not_enough_data' && (
+                          <span className="text-[11px] text-zinc-500">
+                            {r.reps}/{CALIBRATION_MIN_REPS} reps · {r.days}/{CALIBRATION_MIN_DAYS} days
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </Card>

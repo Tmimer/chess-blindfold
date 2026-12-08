@@ -88,6 +88,9 @@ export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions
 
   useEffect(() => {
     if (!supported) return;
+    blockedRef.current = false;
+    lastErrorRef.current = null;
+    setError(null);
     const rec = createRecognizer({
       continuous: handsFree,
       lang,

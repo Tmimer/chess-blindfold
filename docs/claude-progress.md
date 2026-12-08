@@ -62,3 +62,6 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 ## 2026-12-08 ~16:20: R36b offline voice (Claude)
 - The user is on Firefox (no Web Speech recognition). Added Vosk offline voice (new dependency `vosk-browser`, user approved). Model not in git: `npm run voice:model`. Deploy runs it.
 - Antigravity had not started R37; the header went back to WAITING_FOR_ANTIGRAVITY with R37 unchanged (+ review of R36b).
+
+## 2026-12-08 R38 (Claude)
+- R37 reviewed (calibration + card + offline-voice fixes): good; copy-button success/failure fix. today.ts + 12 tests. R39 (Today card) handed to Antigravity.

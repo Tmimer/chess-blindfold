@@ -23,6 +23,7 @@ let state: VoskState = { status: 'absent', error: null };
 const listeners = new Set<() => void>();
 let modelPromise: Promise<Model> | null = null;
 let model: Model | null = null;
+let loadGen = 0;
 
 function setState(next: VoskState) {
   state = next;
@@ -78,15 +79,25 @@ function modelUrl(): string {
  */
 export function loadVoskModel(): Promise<Model> {
   if (modelPromise) return modelPromise;
+  const gen = loadGen;
   setState({ status: installedFlag() ? 'loading' : 'downloading', error: null });
   modelPromise = (async () => {
     const { Model } = await import('vosk-browser');
     // vosk-browser's createModel() never settles when loading fails, so listen for both events.
     const m = new Model(modelUrl(), 0);
-    await new Promise<void>((resolve, reject) => {
-      m.on('load', (msg) => (msg.event === 'load' && msg.result ? resolve() : reject(new Error('The voice model did not load.'))));
-      m.on('error', (msg) => reject(new Error(msg.event === 'error' ? msg.error : 'Voice model error.')));
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        m.on('load', (msg) => (msg.event === 'load' && msg.result ? resolve() : reject(new Error('The voice model did not load.'))));
+        m.on('error', (msg) => reject(new Error(msg.event === 'error' ? msg.error : 'Voice model error.')));
+      });
+    } catch (err) {
+      m.terminate();
+      throw err;
+    }
+    if (gen !== loadGen) {
+      m.terminate();
+      throw new Error('Voice model removed.');
+    }
     try {
       localStorage.setItem(INSTALLED_KEY, '1');
     } catch {
@@ -96,14 +107,16 @@ export function loadVoskModel(): Promise<Model> {
     setState({ status: 'ready', error: null });
     return m;
   })().catch((err: unknown) => {
-    modelPromise = null;
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const message = offline && !installedFlag()
-      ? 'You are offline. Connect once to download offline voice.'
-      : err instanceof Error && err.message
-        ? err.message
-        : 'Could not load offline voice.';
-    setState({ status: 'error', error: message });
+    if (gen === loadGen) {
+      modelPromise = null;
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const message = offline && !installedFlag()
+        ? 'You are offline. Connect once to download offline voice.'
+        : err instanceof Error && err.message
+          ? err.message
+          : 'Could not load offline voice.';
+      setState({ status: 'error', error: message });
+    }
     throw err;
   });
   return modelPromise;
@@ -111,6 +124,7 @@ export function loadVoskModel(): Promise<Model> {
 
 /** Delete the downloaded model from this browser. */
 export async function removeVoskModel(): Promise<void> {
+  loadGen++;
   model?.terminate();
   model = null;
   modelPromise = null;

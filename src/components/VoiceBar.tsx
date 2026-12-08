@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { recognizerErrorMessage, type RecognizerError } from '../engine/speechRecognition';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { activeVoiceEngine, recognizerErrorMessage, subscribeVoiceEngine, type RecognizerError } from '../engine/speechRecognition';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 export interface VoiceBarProps {
@@ -29,6 +29,7 @@ export function VoiceBar({
   onStop,
 }: VoiceBarProps) {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const engine = useSyncExternalStore(subscribeVoiceEngine, activeVoiceEngine, () => null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -87,7 +88,7 @@ export function VoiceBar({
         <span>{listening ? 'Listening…' : 'Voice (M)'}</span>
       </button>
 
-      {!online && (
+      {!online && engine !== 'offline' && (
         <span className="text-amber-400" data-testid="voice-offline">
           Voice needs internet
         </span>

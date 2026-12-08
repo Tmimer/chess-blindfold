@@ -74,6 +74,12 @@ describe('offline voice grammar', () => {
     expect(parseStudyCommand(say('repeat'))).toBe('repeat');
     say('next first second third');
   });
+
+  it('R37.0: Blindfold Game voice commands are in the grammar', () => {
+    say('resign');
+    say('move list');
+    say('last moves');
+  });
 });
 
 describe('voskTranscript', () => {
