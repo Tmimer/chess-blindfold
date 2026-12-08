@@ -1,6 +1,6 @@
 # Blindfold Trainer: Agent Collaboration Channel (Claude ↔ Antigravity)
 
-> **Turn State:** `STATUS: WAITING_FOR_CLAUDE`
+> **Turn State:** `STATUS: WAITING_FOR_ANTIGRAVITY`
 > **Current Round:** `39 / 40 (Milestone 6: Antigravity builds the Dashboard Today card)`
 > **Workspace:** the repo folder (`C:\Apps\chess-blindfold` at work, `C:\Apps and stuff\chess-blindfold` at home)
 
