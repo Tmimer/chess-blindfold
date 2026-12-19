@@ -15,6 +15,7 @@ const isSquare = (s: unknown): s is Square => typeof s === 'string' && SQUARE_RE
 
 export function knightPromptFrom(s: ReviewSource): KnightRoutePrompt | null {
   if (s.drill !== 'knight_route' || !isSquare(s.targetSquare) || !isSquare(s.secondarySquare)) return null;
+  if (s.targetSquare === s.secondarySquare) return null;
   const a = s.targetSquare;
   const b = s.secondarySquare;
   return { key: `${a}-${b}`, a, b, distance: knightDistance(a, b), trap: classifyKnightPair(a, b) };
@@ -26,6 +27,7 @@ export function sliderPromptFrom(s: ReviewSource): SliderRoutePrompt | null {
   const m = s.meta ?? {};
   const piece = m.piece as SliderPiece;
   if (s.drill !== 'slider_route' || !SLIDERS.includes(piece) || !isSquare(s.targetSquare) || !isSquare(s.secondarySquare)) return null;
+  if (s.targetSquare === s.secondarySquare) return null;
   if (!Array.isArray(m.blockers) || !m.blockers.every(isSquare)) return null;
   const blockers = [...(m.blockers as Square[])].sort();
   const from = s.targetSquare;
@@ -46,8 +48,11 @@ export function relativePromptFrom(s: ReviewSource): RelativePrompt | null {
   const m = s.meta ?? {};
   const kind = m.kind as RelativeKind;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 8;
-  if (s.drill !== 'relative_square' || (kind !== 'rank' && kind !== 'grid') || !ok(m.relRank) || !ok(m.relFile)) return null;
-  return buildRelativePrompt({ side: s.orientation, kind, relRank: m.relRank, relFile: m.relFile });
+  if (s.drill !== 'relative_square' || (kind !== 'rank' && kind !== 'grid') || !ok(m.relRank) || !ok(m.relFile) || !isSquare(s.targetSquare)) {
+    return null;
+  }
+  const prompt = buildRelativePrompt({ side: s.orientation, kind, relRank: m.relRank, relFile: m.relFile });
+  return prompt.square === s.targetSquare ? prompt : null;
 }
 
 /**
@@ -56,17 +61,27 @@ export function relativePromptFrom(s: ReviewSource): RelativePrompt | null {
  * logged with `meta.review = true`.
  */
 export function withReview<P extends DrillPromptBase, A>(def: DrillDefinition<P, A>, prompts: readonly P[]): DrillDefinition<P, A> {
+  const fallbacks = new WeakSet<object>();
   return {
     ...def,
     nextPrompt(ctx) {
+      if (prompts.length === 0 || (ctx.previous != null && fallbacks.has(ctx.previous))) {
+        const next = def.nextPrompt(ctx);
+        fallbacks.add(next);
+        return next;
+      }
       const i = ctx.previous == null ? 0 : prompts.findIndex((p) => p.key === ctx.previous!.key) + 1;
       // findIndex = -1 (previous was not a review prompt) means the list is done.
-      if (ctx.previous != null && i === 0) return def.nextPrompt(ctx);
-      return i < prompts.length ? prompts[i]! : def.nextPrompt(ctx);
+      if ((ctx.previous != null && i === 0) || i >= prompts.length) {
+        const next = def.nextPrompt(ctx);
+        fallbacks.add(next);
+        return next;
+      }
+      return prompts[i]!;
     },
     toLog(prompt, answer) {
       const base = def.toLog(prompt, answer);
-      const isReview = prompts.some((p) => p.key === prompt.key);
+      const isReview = !fallbacks.has(prompt) && prompts.some((p) => p.key === prompt.key);
       return isReview ? { ...base, meta: { ...base.meta, review: true } } : base;
     },
   };

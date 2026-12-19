@@ -4,6 +4,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
+async function waitForPaint(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+}
+
 const DAY = 86_400_000;
 
 function attempt(over: Record<string, unknown>) {
@@ -91,6 +95,7 @@ test('R32: missed drill items come back from the Dashboard; a review answer is l
   await expect(prompt).toHaveAttribute('data-a', 'b1');
   await expect(prompt).toHaveAttribute('data-b', 'd2');
   await expect(page.getByTestId('drill-progress')).toContainText('0/1');
+  await waitForPaint(page);
   await page.getByTestId('knight-answer-1').dispatchEvent('pointerdown', { pointerType: 'mouse', isPrimary: true, button: 0 });
   await expect(page.getByTestId('drill-progress')).toContainText('1/1');
 

@@ -210,7 +210,7 @@ describe('spoken counts', () => {
 
 describe('restarting the microphone in hands-free mode', () => {
   it('does not loop when nothing can fix itself', () => {
-    for (const e of ['not-allowed', 'unsupported', 'audio-capture'] as const) {
+    for (const e of ['not-allowed', 'unsupported', 'audio-capture', 'model-missing'] as const) {
       expect(isFatalVoiceError(e)).toBe(true);
       expect(restartDelayMs(e, 1)).toBeNull();
     }

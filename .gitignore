@@ -7,3 +7,4 @@ playwright-report
 *.local
 .env*
 .cache
+public/models

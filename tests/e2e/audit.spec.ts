@@ -297,13 +297,49 @@ test('network trouble: no "Listening" claim, no retry storm, and it recovers', a
   await expect(page.getByTestId('voice-error')).toHaveCount(0);
 });
 
-test('a browser without speech recognition says so on the voice-only pages', async ({ page }) => {
+test('no connection: the online recogniser waits and says why, offline voice keeps working', async ({ page, context }) => {
+  await stubSpeech(page);
+  const mic = page.getByTestId('voice-mic-btn');
+  for (const engine of ['browser', 'offline'] as const) {
+    await page.goto('/#/drill/color');
+    await page.evaluate((e) => localStorage.setItem('voiceEngine', e), engine);
+    await page.reload();
+    await expect(page.getByTestId('color-prompt')).toBeVisible();
+    await context.setOffline(true);
+    if (engine === 'browser') {
+      await expect(page.getByTestId('voice-offline')).toBeVisible();
+      await expect(mic).toBeDisabled();
+    } else {
+      await expect(page.getByTestId('voice-offline')).toHaveCount(0);
+      await mic.click();
+      await expect(mic).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('voice-error')).toHaveCount(0);
+    }
+    await context.setOffline(false);
+  }
+});
+
+test('a browser without its own recogniser: the voice-only pages say what is missing before a run starts', async ({ page }) => {
   await page.addInitScript(() => {
     for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) {
       Object.defineProperty(window, k, { value: undefined, configurable: true, writable: true });
     }
   });
+  // Like Firefox: offline voice could do it, but its model is not downloaded.
+  for (const route of ['/#/commute', '/#/play?voice=1']) {
+    await page.goto(route);
+    await expect(page.getByTestId('voice-needs-download')).toBeVisible();
+  }
+  await page.getByTestId('voice-needs-download').getByRole('link').click();
+  await expect(page.getByTestId('voice-offline-download')).toBeVisible();
+  // No Web Audio either: voice is impossible.
+  await page.addInitScript(() => {
+    for (const k of ['AudioContext', 'webkitAudioContext']) {
+      Object.defineProperty(window, k, { value: undefined, configurable: true, writable: true });
+    }
+  });
   await page.goto('/#/commute');
+  await page.reload();
   await expect(page.getByTestId('voice-unsupported')).toBeVisible();
   await page.goto('/#/play?voice=1');
   await expect(page.getByTestId('voice-unsupported')).toBeVisible();

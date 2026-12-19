@@ -14,13 +14,13 @@ export function DrillWithReview<P>({
   drill: ReviewDrill;
   fromSource: (s: ReviewSource) => P | null;
   /** `review` is the prompt list of a review session, or null for the usual drill. */
-  render: (review: P[] | null) => ReactNode;
+  render: (review: P[] | null, onReviewRestart: () => void) => ReactNode;
 }) {
   const history = useAllAttempts(drill);
   const [searchParams] = useSearchParams();
   const [review, setReview] = useState<P[] | null>(null);
   const [run, setRun] = useState(0);
-  const autoRef = useRef(searchParams.get('review') === '1');
+  const [autoPending, setAutoPending] = useState(() => searchParams.get('review') === '1');
 
   const queue = history ? drillReviewQueue(history) : [];
   const now = Date.now();
@@ -38,15 +38,28 @@ export function DrillWithReview<P>({
     setReview(null);
     setRun((n) => n + 1);
   };
+  const restartReview = () => {
+    const prompts = due.map((i) => fromSource(i.source)).filter((p): p is P => p !== null);
+    if (prompts.length === 0) {
+      stop();
+      return;
+    }
+    setReview(prompts);
+    setRun((n) => n + 1);
+  };
 
-  // Dashboard link (?review=1): start the review once the history has loaded.
+  // Dashboard link (?review=1): start the review once the history has loaded (avoiding an orphan non-review session).
   const startRef = useRef(start);
   startRef.current = start;
   useEffect(() => {
-    if (!autoRef.current || !history) return;
-    autoRef.current = false;
+    if (!autoPending || !history) return;
+    setAutoPending(false);
     startRef.current();
-  }, [history]);
+  }, [autoPending, history]);
+
+  if (autoPending) {
+    return <p className="py-16 text-center text-zinc-500">Loading…</p>;
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -76,7 +89,7 @@ export function DrillWithReview<P>({
           </button>
         )
       )}
-      <Fragment key={run}>{render(review)}</Fragment>
+      <Fragment key={run}>{render(review, restartReview)}</Fragment>
     </div>
   );
 }

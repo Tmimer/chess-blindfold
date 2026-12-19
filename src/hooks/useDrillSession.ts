@@ -62,6 +62,8 @@ export interface DrillSessionOptions {
   onComplete?: (attempts: readonly AttemptLog[]) => void;
   /** R31: called once per answer (commute mode keeps a stage's progress across a pause). */
   onAnswered?: (attempt: AttemptLog) => void;
+  /** R34: optional hook for wrappers (e.g. review mode) to handle restart cleanly. */
+  onRestart?: () => void;
   rng?: Rng;
   /** Set false in demos/tests to skip IndexedDB writes. */
   persist?: boolean;
@@ -236,7 +238,13 @@ export function useDrillSession<P extends DrillPromptBase, A>(
     if (stateRef.current.phase === 'feedback') goNext();
   }, [goNext]);
 
-  const restart = useCallback(() => setRunId((n) => n + 1), []);
+  const restart = useCallback(() => {
+    if (optsRef.current.onRestart) {
+      optsRef.current.onRestart();
+      return;
+    }
+    setRunId((n) => n + 1);
+  }, []);
 
   return { ...state, answer, advance, restart };
 }

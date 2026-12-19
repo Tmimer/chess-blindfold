@@ -40,5 +40,32 @@ describe('speech recognition wrapper', () => {
     expect(errs).toEqual(['no-speech']);
     expect(f.listening).toBe(false);
     expect(recognizerErrorMessage('network')).toMatch(/internet/);
+    expect(recognizerErrorMessage('model-missing')).toMatch(/Settings/);
+  });
+
+  it('offline voice: the engine choice is stored per browser and announced', async () => {
+    const { getVoiceEnginePref, setVoiceEnginePref, subscribeVoiceEngine } = await import('./speechRecognition');
+    const store = new Map<string, string>();
+    const ls = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    const prev = (globalThis as { localStorage?: unknown }).localStorage;
+    (globalThis as { localStorage?: unknown }).localStorage = ls;
+    try {
+      let calls = 0;
+      const off = subscribeVoiceEngine(() => calls++);
+      expect(getVoiceEnginePref()).toBe('auto');
+      setVoiceEnginePref('offline');
+      expect(getVoiceEnginePref()).toBe('offline');
+      setVoiceEnginePref('auto');
+      expect(store.has('voiceEngine')).toBe(false);
+      off();
+      setVoiceEnginePref('browser');
+      expect(calls).toBe(2);
+    } finally {
+      (globalThis as { localStorage?: unknown }).localStorage = prev;
+    }
   });
 });

@@ -13,6 +13,7 @@ const sha = out('git rev-parse --short HEAD');
 const dirty = out('git status --porcelain');
 if (dirty) console.warn('Warning: uncommitted changes are included in this build.');
 
+run('npm run voice:model'); // the offline voice model is not in git
 run('npm run build');
 fs.writeFileSync(path.join('dist', '.nojekyll'), ''); // serve files as-is
 

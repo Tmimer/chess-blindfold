@@ -120,8 +120,8 @@ Written by Claude. **Antigravity: do not start a round from this file.** Only th
 | R31 ✅ | Claude | **Commute options** (Short / Standard / Long, stages on/off), **pause / resume / repeat** by voice, headset play/pause (experimental, Media Session) — M6 proposal 4 | n/a |
 | R32 ✅ | Claude | **Missed-item review for the drills** (Knight Route, Slider Route, Relative Square; 1 / 3 / 7 days; Dashboard card) — M6 proposal 3 | n/a |
 | R33 ✅ | Claude | **Voice-only blindfold game** (spoken start / result / misheard moves; checkpoints asked aloud) — M6 proposal 5 | n/a |
-| R34 | Antigravity (from 4 pm) | Review round of R22–R33 (findings first, fixes with failing-first tests) + phone polish at 375/390 px | Carbon |
-| R35 | Claude | Close M5: review of R34, archive the log, deploy | n/a |
+| R34 ✅ | Antigravity (from 4 pm) | Review round of R22–R33 (findings first, fixes with failing-first tests) + phone polish at 375/390 px | Carbon |
+| R35 ✅ | Claude | Close M5: review of R34, archive the log, deploy | n/a |
 
 **Added 10:16:** the user handed the turn back to Claude until 4 pm ("keep going"). M6 proposals 3–5 needed no real data, so they became R31–R33 inside M5 (they fit its theme). Antigravity's review moved to R34.
 
@@ -137,6 +137,23 @@ Proposal 5 (the real-data tuning pass) is deferred: it needs about two weeks of 
 5. **Real-data tuning pass:** once you have ~2 weeks of reps, re-check every gate and the Knight Route weights against your actual numbers (needs your exported JSON or the app on this machine).
 
 ---
+
+# Milestone 6 roadmap (written by Claude, 2026-12-07 evening; done 2026-12-08)
+
+**Started 2026-12-07 ~19:20**, when the user said "Yes, plan M6" to the question "Start M6 with Relative Square added to the Daily Warmup?". Back to the 50/50 split: Claude R36 / R38 / R40, Antigravity R37 / R39. Log: `AGENT_COLLAB.md`.
+
+**Theme: close the loop.** The warmup covers the inversion drill, the app is ready for the real-data tuning, and the Dashboard says what to do today.
+
+| Round | Builder | Scope | Model hint (Antigravity) |
+|---|---|---|---|
+| R36 ✅ | Claude | Relative Square as warmup stage 4 (new acceptance spec in `warmup.test.ts`); calibration acceptance spec + stub (`src/engine/calibration.ts`); M6 plan | n/a |
+| R36b ✅ | Claude | Offline voice (Vosk) so voice works in Firefox (the user's request) | n/a |
+| R37 ✅ | Antigravity | Review R36; implement `calibration.ts`; Diagnostics "Gate calibration" card with "Copy calibration summary"; e2e incl. phone | Carbon (logic, e2e), Neon (card) |
+| R38 ✅ | Claude | Review R37; pure `today.ts` (what to train next) with tests; spec for the Today card | n/a |
+| R39 ✅ | Antigravity | Dashboard Today card; review of R36–R38; phone polish | Neon (card), Carbon (review) |
+| R40 ✅ | Claude | Close M6: review R39, archive the log, deploy | n/a |
+
+Proposal 1 (tune the gates from real data) stays open: it needs about two weeks of reps. When the user has them, Diagnostics → "Copy calibration summary" is the input.
 
 # Milestone 6: proposals (written by Claude at 03:00 on 2026-12-07; the user picks)
 **Update 10:50:** proposals 3, 4 and 5 were built as M5 rounds R32, R31 and R33. Left: 1 and 2, which need your real numbers (and, for 2, your OK).

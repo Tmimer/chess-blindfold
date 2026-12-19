@@ -2,6 +2,7 @@ import { Headphones, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { VoiceBar } from '../components/VoiceBar';
+import { VoiceNotice } from '../components/VoiceNotice';
 import { finishSessionRecord, startSessionRecord } from '../db/db';
 import type { AttemptLog } from '../db/schema';
 import {
@@ -22,7 +23,6 @@ import {
   type CommuteStageId,
 } from '../engine/commute';
 import { cancelAllSpeech, speak, speakThen } from '../engine/speech';
-import { voiceSupported } from '../engine/speechRecognition';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useMediaKeys } from '../hooks/useMediaKeys';
@@ -356,11 +356,7 @@ export function Commute() {
           </span>
           <span aria-hidden className="text-zinc-500">›</span>
         </Link>
-        {!voiceSupported() && (
-          <p className="text-sm text-amber-400" data-testid="voice-unsupported">
-            This browser has no speech recognition, so a run would need tapping. Try Chrome.
-          </p>
-        )}
+        <VoiceNotice />
         {plan.length === 0 && <p className="text-sm text-amber-400">Pick at least one stage.</p>}
       </section>
     );
@@ -371,12 +367,12 @@ export function Commute() {
   const next = stages[stageIndex + 1];
   const subtitle = next ? `Next: ${next.title}` : 'Last stage';
   const toolbar = (
-    <span className="flex items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1">
       <button
         type="button"
         data-testid="commute-pause"
         onClick={pause}
-        className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        className="min-h-12 min-w-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
       >
         Pause
       </button>
@@ -395,7 +391,7 @@ export function Commute() {
           cancelAllSpeech();
           setPhase('ready');
         }}
-        className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+        className="min-h-12 min-w-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
       >
         Stop
       </button>
@@ -409,7 +405,7 @@ export function Commute() {
   if (paused) {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>
@@ -419,7 +415,7 @@ export function Commute() {
   } else if (stage.kind === 'ghost') {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>
@@ -432,7 +428,7 @@ export function Commute() {
   } else if (stage.kind === 'listen') {
     body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>

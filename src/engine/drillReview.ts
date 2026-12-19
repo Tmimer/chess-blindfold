@@ -9,7 +9,9 @@
 // - Knight a1-c2 and c2-a1 are the same item.
 
 import type { AttemptLog, DrillType } from '../db/schema';
+import { isSquare } from './geometry';
 import { REVIEW_INTERVALS_DAYS, startOfDayPlus } from './ghostReview';
+import { relativeToSquare, type RelativeKind } from './relativeSquare';
 
 export const REVIEW_DRILLS = ['knight_route', 'slider_route', 'relative_square'] as const;
 export type ReviewDrill = (typeof REVIEW_DRILLS)[number];
@@ -35,20 +37,30 @@ export function isReviewDrill(drill: DrillType): drill is ReviewDrill {
   return (REVIEW_DRILLS as readonly string[]).includes(drill);
 }
 
-/** The item an attempt asked about, or null for other drills or a log without the details. */
+/** The item an attempt asked about, or null for other drills or a log without valid details. */
 export function reviewKeyOf(a: ReviewSource): string | null {
   const m = a.meta ?? {};
   if (a.drill === 'knight_route') {
-    if (!a.secondarySquare) return null;
+    if (!isSquare(a.targetSquare) || typeof a.secondarySquare !== 'string' || !isSquare(a.secondarySquare)) return null;
+    if (a.targetSquare === a.secondarySquare) return null;
     const [x, y] = [a.targetSquare, a.secondarySquare].sort();
     return `knight_route:${x}-${y}`;
   }
   if (a.drill === 'slider_route') {
-    if (!a.secondarySquare || typeof m.piece !== 'string' || !Array.isArray(m.blockers)) return null;
-    return `slider_route:${m.piece}:${a.targetSquare}-${a.secondarySquare}:${[...(m.blockers as string[])].sort().join(',')}`;
+    if (!isSquare(a.targetSquare) || typeof a.secondarySquare !== 'string' || !isSquare(a.secondarySquare)) return null;
+    if (a.targetSquare === a.secondarySquare) return null;
+    if (m.piece !== 'rook' && m.piece !== 'bishop' && m.piece !== 'queen') return null;
+    if (!Array.isArray(m.blockers) || !m.blockers.every((b): b is string => typeof b === 'string' && isSquare(b))) return null;
+    return `slider_route:${m.piece}:${a.targetSquare}-${a.secondarySquare}:${[...m.blockers].sort().join(',')}`;
   }
   if (a.drill === 'relative_square') {
+    if (a.orientation !== 'white' && a.orientation !== 'black') return null;
     if (m.kind !== 'rank' && m.kind !== 'grid') return null;
+    const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 8;
+    if (!ok(m.relRank) || !ok(m.relFile) || !isSquare(a.targetSquare)) return null;
+    if (relativeToSquare({ side: a.orientation, kind: m.kind as RelativeKind, relRank: m.relRank, relFile: m.relFile }) !== a.targetSquare) {
+      return null;
+    }
     return `relative_square:${a.orientation}:${m.kind}:${a.targetSquare}`;
   }
   return null;

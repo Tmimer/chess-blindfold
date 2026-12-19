@@ -108,7 +108,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 
 ## Milestone 3 (done 2026-12-04)
 - **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock. Push-to-talk and hands-free in every drill, Ghost-Ply, games and Replay.
-- **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.
+- **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature. *(M6, R36b: no longer true with offline voice, below.)*
 - **Pillar 1, Ray-Casting `/drill/ray`:** a sparse position as a piece list (no board), then one spatial question (defended, attacks, attacker count, hanging, can check, pinned) with an exact answer; missed types come up more often; graduation gate ≥ 90% and median < 6 s.
 - **Pillar 4, Replay `/replay`:** a PGN library (bundled classics, upload or paste), audio playback at a set pace with no board, a quadrant audit every N moves, and candidate-move prompts graded by Stockfish (best / good / inaccuracy / mistake).
 - **Performance:** routes load on demand; the main bundle is 391 kB (126 kB gzip), and every chunk is precached for offline use.
@@ -121,7 +121,7 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
 - **Replay resume (R19):** a replay left mid-game (reload, navigation) is offered back in the library, paused at the same move with its finished audits and candidates; the checkpoint lives in `localStorage`, so no schema change.
 - **Progress (M4):** per-day accuracy and median per drill (like-for-like input methods, as the gates), this week vs last week, Ghost-Ply success per day per mode, and a training streak (local calendar days; it survives until the end of the next day). `src/engine/trends.ts` must stay chess.js-free because the Dashboard uses it.
 
-## Milestone 5 (in progress, started 2026-12-07)
+## Milestone 5 (done 2026-12-07; log in `docs/collab-m5.md`)
 - **Missed-puzzle review (R22, `src/engine/ghostReview.ts`):**
   - A missed Ghost-Ply task (wrong square check, wrong move, or gave up) is due again 1 local calendar day later, then 3, then 7. Passing the 7-day review retires it. A miss at any stage resets it to 1 day. A pass before the due day earns nothing.
   - Board and no-board modes have separate queues. A review replays the same puzzle at the plies it was missed at, with a fresh square check.
@@ -155,3 +155,14 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
   - It is hands-free on an empty board, and every move is read.
   - Start, misheard moves and the result are spoken.
   - The move-12 / 22 / 32 checkpoints ask 3 squares aloud ("What is on e5?"). They are stored as a skipped reconstruction carrying `voice` checks, so board-reconstruction stats ignore them.
+
+## Milestone 6 (done 2026-12-08; log in `docs/collab-m6.md`): close the loop
+The warmup trains the inversion drill, the app gets ready for the real-data tuning, and the Dashboard says what to train today.
+- **Relative Square in the Daily Warmup (R36, the user's OK on 2026-12-07):** six stages, still 50 reps: Color 9 → Coordinates 13 → Name 9 → Relative Square 6 → Geometry 7 → Knight Route 6. Leftover reps go coords → name → relative → color → geometry → knight. Its per-side gate (≥ 95% / < 3 s) decides its maintenance share like any other stage.
+- **Gate calibration report (R36 spec, R37 build; `src/engine/calibration.ts`):** for every gate side, the user's real numbers next to the gate: reps, distinct days, accuracy, p50 / p75 latency (valid reps only), the gate's own last-40 window, and a verdict (not enough data below 200 reps or 10 days; then met / accuracy short / too slow / both short).
+  - It never changes a gate. Diagnostics shows it, and "Copy calibration summary" gives JSON to paste to Claude for the tuning round (M6 proposal 1, once there are about two weeks of reps).
+  - The four design-guess gates (Ray-Casting, Knight Route, Slider Route, Relative Square) are marked.
+- **Offline voice (R36b, the user's request on 2026-12-08):** voice in browsers with no recogniser of their own (Firefox), and with no internet anywhere.
+  - Vosk (Kaldi in WebAssembly) runs on the device, limited to the app's vocabulary.
+  - Settings → Voice: Auto / Browser (online) / Offline, plus a one-time 41 MB model download, kept in IndexedDB. Auto uses the browser's recogniser when there is one.
+- **Today (R38 engine `src/engine/today.ts`, R39 card):** a short Dashboard list of what to train next: the warmup unless one was finished today, missed puzzles and drill items due, and the nearest unmet gate side (≥ 10 reps in its window) with what it lacks (reps, accuracy points or speed). Empty list → "All caught up for today ✓".

@@ -28,6 +28,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,json,wasm,pgn}'],
+        // Offline voice: the recogniser library (~6 MB) is cached the first time it is used, not
+        // on install; its model is kept in IndexedDB by the library itself.
+        globIgnores: ['**/vosk-*.js', '**/models/**'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/vosk-[^/]*\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'offline-voice-lib', expiration: { maxEntries: 2 } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

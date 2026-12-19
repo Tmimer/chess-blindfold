@@ -243,6 +243,9 @@ export function speakThen(text: string, onEnd: () => void, lang?: string): () =>
           timer = setTimeout(onTimeout, Math.min(SPEAKING_POLL_MS, capMs - (Date.now() - startedAt)));
           return;
         }
+        // Out of patience with a line still playing or never started: stop it, so it can't talk
+        // over the microphone that opens next.
+        if (busy || !started) synth.cancel();
         next();
       };
       timer = setTimeout(onTimeout, timeoutMs);

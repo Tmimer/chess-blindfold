@@ -5,12 +5,15 @@ import type { DrillType } from '../db/schema';
 /**
  * Stage order and base reps. 50 reps is about 3 minutes. Knight Route joined in R19 (M4):
  * its reps take ~4 s each, so it gets few, and it comes last as the hardest stage.
+ * Relative Square joined in R36 (M6, the user's OK on 2026-12-07) as stage 4, right after
+ * Name the Square: both name a square, and it aims at the rank-inversion bottleneck.
  */
 export const WARMUP_BASE: readonly { drill: DrillType; reps: number }[] = [
-  { drill: 'color_parity', reps: 10 },
-  { drill: 'coordinate_lock', reps: 15 },
-  { drill: 'name_square', reps: 10 },
-  { drill: 'geometry_link', reps: 9 },
+  { drill: 'color_parity', reps: 9 },
+  { drill: 'coordinate_lock', reps: 13 },
+  { drill: 'name_square', reps: 9 },
+  { drill: 'relative_square', reps: 6 },
+  { drill: 'geometry_link', reps: 7 },
   { drill: 'knight_route', reps: 6 },
 ];
 
@@ -21,6 +24,7 @@ export const MAINTENANCE_REPS = 5;
 export const WARMUP_PRIORITY: readonly DrillType[] = [
   'coordinate_lock',
   'name_square',
+  'relative_square',
   'color_parity',
   'geometry_link',
   'knight_route',

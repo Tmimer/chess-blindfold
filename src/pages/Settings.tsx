@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { OfflineVoicePanel } from '../components/OfflineVoicePanel';
 import { VoiceBar } from '../components/VoiceBar';
 import { saveSettings } from '../db/db';
 import { orientationStatus } from '../engine/adaptive';
@@ -389,7 +390,7 @@ export function Settings() {
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-500">Voice</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Voice input for moves and commands. Speech recognition requires an internet connection.
+            Voice input for moves and commands. The browser&rsquo;s own recogniser needs internet; offline voice works anywhere once downloaded.
           </p>
         </div>
 
@@ -416,6 +417,8 @@ export function Settings() {
             <span>{handsFree ? 'On' : 'Off'}</span>
           </button>
         </div>
+
+        <OfflineVoicePanel />
 
         <div className="flex flex-col gap-2">
           <span className="text-sm text-zinc-300">Language</span>

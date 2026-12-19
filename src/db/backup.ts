@@ -138,7 +138,7 @@ export function isValidReconstruction(x: unknown): x is ReconstructionRecord {
     // R33: optional spoken checks of a voice-only game.
     (x.voice === undefined ||
       (Array.isArray(x.voice) &&
-        x.voice.every((v) => isObj(v) && isStr(v.square) && isStr(v.expected) && (v.answer === null || isStr(v.answer)))))
+        x.voice.every((v) => isObj(v) && isStr(v.square) && isSquare(v.square) && isStr(v.expected) && (v.answer === null || isStr(v.answer)))))
   );
 }
 

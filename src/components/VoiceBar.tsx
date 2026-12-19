@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { recognizerErrorMessage, type RecognizerError } from '../engine/speechRecognition';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { activeVoiceEngine, recognizerErrorMessage, subscribeVoiceEngine, type RecognizerError } from '../engine/speechRecognition';
 import { isVoiceDown } from '../engine/voicePolicy';
 import { useHotkeys } from '../hooks/useHotkeys';
 
@@ -33,6 +33,9 @@ export function VoiceBar({
   // beside "needs an internet connection" was a contradiction.
   const listening = micOpen && !isVoiceDown(error);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const engine = useSyncExternalStore(subscribeVoiceEngine, activeVoiceEngine, () => null);
+  /** The browser's recogniser needs the network; offline voice does not. */
+  const reachable = online || engine === 'offline';
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -52,7 +55,7 @@ export function VoiceBar({
         else onStart();
       },
     },
-    supported && enabled && (online || listening),
+    supported && enabled && (reachable || listening),
   );
 
   if (!supported) {
@@ -74,11 +77,11 @@ export function VoiceBar({
       <button
         type="button"
         onClick={listening ? onStop : onStart}
-        disabled={!enabled || (!online && !listening)}
+        disabled={!enabled || (!reachable && !listening)}
         aria-pressed={listening}
         aria-label={listening ? 'Stop microphone' : 'Start microphone'}
         data-testid="voice-mic-btn"
-        className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors disabled:opacity-40 ${
+        className={`inline-flex min-h-12 min-w-12 shrink-0 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors disabled:opacity-40 ${
           listening
             ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300'
             : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
@@ -91,7 +94,7 @@ export function VoiceBar({
         <span>{listening ? 'Listening…' : 'Voice (M)'}</span>
       </button>
 
-      {!online && (
+      {!reachable && (
         <span className="text-amber-400" data-testid="voice-offline">
           Voice needs internet
         </span>

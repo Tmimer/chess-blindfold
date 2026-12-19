@@ -4,7 +4,7 @@
 import type { RecognizerError } from './speechRecognition';
 
 /** Errors that won't fix themselves: stop until the user presses the mic button again. */
-const FATAL: ReadonlySet<RecognizerError> = new Set(['not-allowed', 'unsupported', 'audio-capture']);
+const FATAL: ReadonlySet<RecognizerError> = new Set(['not-allowed', 'unsupported', 'audio-capture', 'model-missing']);
 
 export function isFatalVoiceError(e: RecognizerError): boolean {
   return FATAL.has(e);

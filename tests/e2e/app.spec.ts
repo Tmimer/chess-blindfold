@@ -88,6 +88,13 @@ async function answerKnightRep(page: Page): Promise<void> {
   await page.getByTestId(`knight-answer-${knightDistance(a, b)}`).click();
 }
 
+async function answerRelativeRep(page: Page): Promise<void> {
+  await waitForPaint(page);
+  const sq = (await page.getByTestId('relative-prompt').getAttribute('data-square'))!;
+  await page.getByTestId(`relative-file-${sq[0]}`).dispatchEvent('pointerdown', { button: 0 });
+  await page.getByTestId(`relative-rank-${sq[1]}`).dispatchEvent('pointerdown', { button: 0 });
+}
+
 test('Color Parity: 3 correct reps and 1 miss', async ({ page }) => {
   await page.goto('/#/drill/color');
   await expect(page.getByTestId('color-prompt')).toHaveText(/^[a-h][1-8]$/);
@@ -166,41 +173,20 @@ test('Settings, full 50-rep Warmup, and Diagnostics', async ({ page, viewport })
   await expect(page.getByTestId('warmup-plan')).toBeVisible();
   await page.getByTestId('warmup-start').click();
 
-  // R19: five stages (Knight Route joined), still 50 reps.
-  // Stage 1: Color Parity (10)
-  await expect(page.getByRole('heading', { name: /Stage 1\/5/ })).toBeVisible();
-  for (let i = 1; i <= 10; i++) {
-    await answerColorRep(page, true);
-    if (i < 10) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/10 · ${i} ✓`);
-  }
-
-  // Stage 2: Coordinate Lock (15)
-  await expect(page.getByRole('heading', { name: /Stage 2\/5/ })).toBeVisible();
-  for (let i = 1; i <= 15; i++) {
-    await answerCoordRep(page, true);
-    if (i < 15) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/15 · ${i} ✓`);
-  }
-
-  // Stage 3: Name the Square (10)
-  await expect(page.getByRole('heading', { name: /Stage 3\/5/ })).toBeVisible();
-  for (let i = 1; i <= 10; i++) {
-    await answerNameRep(page, true, 'buttons');
-    if (i < 10) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/10 · ${i} ✓`);
-  }
-
-  // Stage 4: Diagonal & Knight (9)
-  await expect(page.getByRole('heading', { name: /Stage 4\/5/ })).toBeVisible();
-  for (let i = 1; i <= 9; i++) {
-    await answerGeometryRep(page, true);
-    if (i < 9) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/9 · ${i} ✓`);
-  }
-
-  // Stage 5: Knight Route (6)
-  await expect(page.getByRole('heading', { name: /Stage 5\/5/ })).toBeVisible();
-  for (let i = 1; i <= 6; i++) {
-    await answerKnightRep(page);
-    if (i < 6) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/6 · ${i} ✓`);
-  }
+  // R36: six stages (Relative Square joined as stage 4), still 50 reps.
+  const stage = async (n: number, count: number, rep: () => Promise<void>) => {
+    await expect(page.getByRole('heading', { name: new RegExp(`Stage ${n}/6`) })).toBeVisible();
+    for (let i = 1; i <= count; i++) {
+      await rep();
+      if (i < count) await expect(page.getByTestId('drill-progress')).toHaveText(`${i}/${count} · ${i} ✓`);
+    }
+  };
+  await stage(1, 9, () => answerColorRep(page, true));
+  await stage(2, 13, () => answerCoordRep(page, true));
+  await stage(3, 9, () => answerNameRep(page, true, 'buttons'));
+  await stage(4, 6, () => answerRelativeRep(page));
+  await stage(5, 7, () => answerGeometryRep(page, true));
+  await stage(6, 6, () => answerKnightRep(page));
 
   await expect(page.getByTestId('warmup-summary')).toBeVisible();
   await expect(page.getByTestId('warmup-summary-table')).toBeVisible();
@@ -209,7 +195,7 @@ test('Settings, full 50-rep Warmup, and Diagnostics', async ({ page, viewport })
   await page.goto('/#/stats');
   await expect(page.getByTestId('diagnostics')).toBeVisible();
   await expect(page.getByTestId('diag-heatmap')).toBeVisible();
-  await expect(page.getByTestId('diagnostics')).toContainText('15 attempts');
+  await expect(page.getByTestId('diagnostics')).toContainText('13 attempts'); // R36: Coordinate Lock has 13 warmup reps
 });
 
 test('No horizontal overflow on any route', async ({ page }) => {

@@ -16,6 +16,9 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
 6. Deploy: in the same PowerShell call, set `GIT_CONFIG_COUNT=2`, `GIT_CONFIG_KEY_0=user.name`, `GIT_CONFIG_VALUE_0=Tmimer`, `GIT_CONFIG_KEY_1=user.email`, `GIT_CONFIG_VALUE_1=44133996+Tamir322@users.noreply.github.com`, then run `npm.cmd run deploy`. It prints "Deployed <sha> to gh-pages"; exit code 255 from git warnings is fine.
 7. e2e gotcha: after seeding IndexedDB directly, `page.reload()`. Dexie's query cache otherwise serves stale results.
 
+## State at 19:20: M5 closed (R35), header COMPLETE
+- Antigravity did R34 (review, 7 fixes). Claude reviewed it, archived the log to `docs/collab-m5.md`, committed, pushed, deployed. M6 waits for the user (real data, or an OK for Relative Square in the warmup).
+
 ## State at 11:25: testing pass done, handed over, PC shut down
 - **10:45, the user:** "Yes, start testing". The testing pass (notes in `AGENT_COLLAB.md`, section "Testing pass") found and fixed two problems:
   - the mic opening while the app still talked (`speakThen`);
@@ -55,3 +58,13 @@ Claude keeps this note current so a fresh session (the scheduled 6:21 resume, or
   - Wire it like `slider_route`: DrillType, backup DRILLS, GATES, SAMPLER_TARGET_MS, Dashboard, Diagnostics PROGRESS_DRILLS, nav, route, WarmupRunner titles and switch.
 - **Then:** R28 spare. At 16:00 (or when stopping), write the R29 work order for Antigravity in `AGENT_COLLAB.md` and set the header to WAITING_FOR_ANTIGRAVITY.
 - **e2e timing:** the full suite takes about 2.7 min, because the R24 commute run alone is about 75 s (headless TTS fallback timers).
+
+## 2026-12-08 ~16:20: R36b offline voice (Claude)
+- The user is on Firefox (no Web Speech recognition). Added Vosk offline voice (new dependency `vosk-browser`, user approved). Model not in git: `npm run voice:model`. Deploy runs it.
+- Antigravity had not started R37; the header went back to WAITING_FOR_ANTIGRAVITY with R37 unchanged (+ review of R36b).
+
+## 2026-12-08 R38 (Claude)
+- R37 reviewed (calibration + card + offline-voice fixes): good; copy-button success/failure fix. today.ts + 12 tests. R39 (Today card) handed to Antigravity.
+
+## 2026-12-08 R40 (Claude): M6 closed
+- R39 (Today card) reviewed, no findings. M6 archived in docs/collab-m6.md; header COMPLETE. Next: real-data gate tuning when the user has ~2 weeks of reps.

@@ -49,6 +49,63 @@ describe('reviewKeyOf', () => {
     expect(reviewKeyOf({ drill: 'slider_route', targetSquare: 'a1', secondarySquare: 'a8', orientation: 'white', meta: {} })).toBeNull();
     expect(reviewKeyOf({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black' })).toBeNull();
   });
+
+  it('R34.1: rejects malformed or mismatched logs so unreviewable items never get stuck in the due list', () => {
+    expect(reviewKeyOf(knight('a1', 'a1', 0, false))).toBeNull();
+    expect(reviewKeyOf(knight('a1', 'z9', 0, false))).toBeNull();
+    expect(
+      reviewKeyOf({
+        drill: 'slider_route',
+        targetSquare: 'a1',
+        secondarySquare: 'a8',
+        orientation: 'white',
+        meta: { piece: 'king', blockers: ['a4'] },
+      }),
+    ).toBeNull();
+    expect(
+      reviewKeyOf({
+        drill: 'slider_route',
+        targetSquare: 'a1',
+        secondarySquare: 'a8',
+        orientation: 'white',
+        meta: { piece: 'rook', blockers: ['z9'] },
+      }),
+    ).toBeNull();
+    expect(
+      reviewKeyOf({
+        drill: 'slider_route',
+        targetSquare: 'a1',
+        secondarySquare: 'a1',
+        orientation: 'white',
+        meta: { piece: 'rook', blockers: ['a4'] },
+      }),
+    ).toBeNull();
+    expect(
+      reviewKeyOf({
+        drill: 'relative_square',
+        targetSquare: 'c6',
+        orientation: 'black',
+        meta: { kind: 'rank' },
+      }),
+    ).toBeNull();
+    expect(
+      reviewKeyOf({
+        drill: 'relative_square',
+        targetSquare: 'c6',
+        orientation: 'black',
+        meta: { kind: 'rank', relRank: 9, relFile: 3 },
+      }),
+    ).toBeNull();
+    // Black's 4th rank c-file is c5, not c6.
+    expect(
+      reviewKeyOf({
+        drill: 'relative_square',
+        targetSquare: 'c6',
+        orientation: 'black',
+        meta: { kind: 'rank', relRank: 4, relFile: 3 },
+      }),
+    ).toBeNull();
+  });
 });
 
 describe('drillReviewQueue', () => {

@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "engine:copy": "node scripts/copy-engine.mjs",
     "puzzles:build": "node scripts/build-puzzles.mjs .cache/lichess/lichess_db_puzzle.csv.zst public/puzzles/ghost.json",
+    "voice:model": "node scripts/fetch-voice-model.mjs",
     "deploy": "node scripts/deploy-pages.mjs"
   },
   "dependencies": {
@@ -24,7 +25,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",
-    "stockfish": "^19.0.1"
+    "stockfish": "^19.0.1",
+    "vosk-browser": "^0.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

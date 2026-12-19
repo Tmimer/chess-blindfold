@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../db/schema';
 import { seededRng } from '../engine/rng';
 import { SLIDER_NEVER } from '../engine/sliderRoute';
-import { createKnightRouteDrill } from './knightRoute';
+import { createKnightRouteDrill, type KnightRoutePrompt } from './knightRoute';
 import { createRelativeSquareDrill } from './relativeSquare';
 import { knightPromptFrom, relativePromptFrom, sliderPromptFrom, withReview } from './review';
 import { createSliderRouteDrill } from './sliderRoute';
@@ -15,6 +15,7 @@ describe('prompts rebuilt from a missed attempt', () => {
       distance: 4,
     });
     expect(knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', orientation: 'white' })).toBeNull();
+    expect(knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'a1', orientation: 'white' })).toBeNull();
   });
 
   it('slider: distance and kind recomputed', () => {
@@ -28,12 +29,14 @@ describe('prompts rebuilt from a missed attempt', () => {
     // c1 and c8 differ in colour: a bishop never gets there, whatever the log said.
     expect(p).toMatchObject({ piece: 'bishop', from: 'c1', to: 'c8', distance: SLIDER_NEVER, kind: 'never', blockers: ['e3'] });
     expect(sliderPromptFrom({ drill: 'slider_route', targetSquare: 'c1', secondarySquare: 'c8', orientation: 'white', meta: { piece: 'king', blockers: [] } })).toBeNull();
+    expect(sliderPromptFrom({ drill: 'slider_route', targetSquare: 'a1', secondarySquare: 'a1', orientation: 'white', meta: { piece: 'rook', blockers: ['a4'] } })).toBeNull();
   });
 
   it("relative: Black's 3rd rank, c-file is c6", () => {
     const p = relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } });
     expect(p?.square).toBe('c6');
     expect(relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 9, relFile: 3 } })).toBeNull();
+    expect(relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 4, relFile: 3 } })).toBeNull();
   });
 });
 
@@ -74,5 +77,23 @@ describe('withReview', () => {
     const r = relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } })!;
     const rDef = withReview(createRelativeSquareDrill(), [r]);
     expect(rDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(r);
+  });
+
+  it('R34.1: does not re-enter the review list or tag review:true when a post-review prompt shares a key with a reviewed item', () => {
+    const p1 = knightPromptFrom({ drill: 'knight_route', targetSquare: 'a1', secondarySquare: 'b2', orientation: 'white' })!;
+    const p2 = knightPromptFrom({ drill: 'knight_route', targetSquare: 'g7', secondarySquare: 'h8', orientation: 'white' })!;
+    const stub = { ...createKnightRouteDrill(), nextPrompt: () => ({ ...p1 }) };
+    const def = withReview<KnightRoutePrompt, number>(stub, [p1, p2]);
+    const r1 = def.nextPrompt(ctx(null));
+    expect(r1).toEqual(p1);
+    expect(def.toLog(r1, 4).meta?.review).toBe(true);
+    const r2 = def.nextPrompt(ctx(r1));
+    expect(r2).toEqual(p2);
+    expect(def.toLog(r2, 4).meta?.review).toBe(true);
+    const r3 = def.nextPrompt(ctx(r2));
+    expect(r3.key).toBe(p1.key);
+    expect(def.toLog(r3, 4).meta?.review).toBeUndefined();
+    const r4 = def.nextPrompt(ctx(r3));
+    expect(r4.key).toBe(p1.key);
   });
 });

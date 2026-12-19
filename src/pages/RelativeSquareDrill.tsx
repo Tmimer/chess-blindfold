@@ -150,7 +150,9 @@ export function RelativeSquareDrill() {
     <DrillWithReview
       drill="relative_square"
       fromSource={relativePromptFrom}
-      render={(review) => <RelativeSquareView review={review ?? undefined} options={review ? { reps: review.length } : undefined} />}
+      render={(review, onRestart) => (
+        <RelativeSquareView review={review ?? undefined} options={review ? { reps: review.length, onRestart } : undefined} />
+      )}
     />
   );
 }

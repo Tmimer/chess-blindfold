@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  activeVoiceEngine,
   createRecognizer,
+  getVoiceEnginePref,
+  subscribeVoiceEngine,
   voiceSupported,
   type RecognitionResult,
   type Recognizer,
@@ -34,14 +37,18 @@ export interface UseVoiceState {
 /** Listening this long without an error means a dropped connection is back. */
 const RECOVERED_MS = 3000;
 
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+/** No connection, and the engine in use needs one (offline voice runs on the device). */
+const isOffline = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false && activeVoiceEngine() !== 'offline';
 
 /**
  * Manage Web Speech recognition lifecycle, hands-free restarts (timing rules: voicePolicy.ts),
  * stopping on page hide / unmount / not-allowed, and delivering final results stamped with performance.now().
  */
 export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions): UseVoiceState {
-  const supported = useMemo(() => voiceSupported(), []);
+  // Rebuild the recogniser when the engine is switched in Settings (browser / offline).
+  const enginePref = useSyncExternalStore(subscribeVoiceEngine, getVoiceEnginePref, () => 'auto' as const);
+  const supported = useMemo(() => voiceSupported(), [enginePref]);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<RecognizerError | null>(null);
   const [lastHeard, setLastHeard] = useState<string | null>(null);
@@ -91,6 +98,10 @@ export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions
 
   useEffect(() => {
     if (!supported) return;
+    blockedRef.current = false;
+    lastErrorRef.current = null;
+    setError(null);
+    streakRef.current = 0;
     const rec = createRecognizer({
       continuous: handsFree,
       lang,
@@ -134,6 +145,10 @@ export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions
         wantListeningRef.current = false;
         clearRestart();
         rec.stop();
+      } else if (!rec.listening) {
+        // It never got as far as listening (offline voice failing to load, Chrome refusing to
+        // start), so no "stopped" event will follow to trigger the retry.
+        scheduleRestart();
       }
     });
 
@@ -160,10 +175,11 @@ export function useVoice({ enabled, handsFree, lang, onResult }: UseVoiceOptions
       offListening();
       wantListeningRef.current = false;
       rec.stop();
+      rec.dispose?.();
       if (recognizerRef.current === rec) recognizerRef.current = null;
       setListening(false);
     };
-  }, [supported, handsFree, lang, clearRestart, scheduleRestart]);
+  }, [supported, enginePref, handsFree, lang, clearRestart, scheduleRestart]);
 
   useEffect(() => {
     if (!enabled) {
