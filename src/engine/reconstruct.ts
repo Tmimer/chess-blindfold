@@ -30,7 +30,10 @@ export interface ReconstructionGrade {
   missing: { square: Square; piece: PieceCode }[];
   /** A placed piece on an empty square (and not explained as displaced). */
   phantom: { square: Square; piece: PieceCode }[];
-  /** correct / number of actual pieces (1 for an empty board). */
+  /**
+   * correct / (actual pieces + phantom pieces), so 1 means exactly `perfect`. Extra pieces used to
+   * cost nothing: 22 right plus 3 invented pawns scored 100%. (1 for an empty board left empty.)
+   */
   accuracy: number;
   /** True when every square matches. */
   perfect: boolean;
@@ -76,7 +79,7 @@ export function gradeReconstruction(actualFen: string, placed: Placement): Recon
     phantom = phantom.filter((_, i) => i !== pi);
   }
 
-  const total = Object.keys(actual).length;
+  const total = Object.keys(actual).length + phantom.length;
   return {
     correct,
     displaced,

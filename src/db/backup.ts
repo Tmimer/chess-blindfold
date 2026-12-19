@@ -358,9 +358,8 @@ export async function importBackup(data: BackupFile, database: TrainerDB = defau
         fresh.push(a);
       }
       await database.attempts.bulkAdd(fresh);
-      const knownSessions = new Set(await database.sessions.toCollection().primaryKeys());
-      const newSessions = data.sessions.filter((s) => !knownSessions.has(s.id));
-      await database.sessions.bulkAdd(newSessions);
+      // addNewById also drops repeats inside the file: one duplicated id used to abort the import.
+      const sessionsAdded = await addNewById(database.sessions, data.sessions);
       let settingsRestored = false;
       if (data.settings && !(await database.settings.get('default'))) {
         await database.settings.put(data.settings);
@@ -403,7 +402,7 @@ export async function importBackup(data: BackupFile, database: TrainerDB = defau
       const result: ImportResult = {
         added: fresh.length,
         skipped: data.attempts.length - fresh.length,
-        sessionsAdded: newSessions.length,
+        sessionsAdded,
         settingsRestored,
       };
       if (incomingGhost.length > 0) {

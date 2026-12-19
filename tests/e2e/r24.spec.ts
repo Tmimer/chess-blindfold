@@ -86,7 +86,8 @@ test.beforeEach(async ({ page }) => {
       // R30: record what is said and finish each utterance at once. Headless Chrome never
       // fires `onend`, so otherwise every line waits out the app's fallback timer (90 ms/char).
       w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
-        w.__spoken!.push(u.text);
+        // The a-file is respelled "A-8" for the voice (speech.ts, speakable); undo it to compare.
+        w.__spoken!.push(u.text.replace(/A-(?=[1-8])/g, 'a').replace(/A-/g, 'a '));
         setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 20);
       };
     }
@@ -195,7 +196,10 @@ test('R24: a whole commute run by voice: drills, a spoken miss, no-board Ghost-P
   await expect(page.getByTestId('commute-summary')).toHaveText(summary);
   const all = await page.evaluate(() => (window as unknown as W).__spoken ?? []);
   expect(all).toContain(summary);
-  expect(all.some((t) => t.startsWith('Ghost-Ply, no board.') && t.includes('Say start when ready'))).toBe(true);
+  // One line, possibly spoken in several parts (splitSpeech): the intro, the pieces, then the cue.
+  const intro = all.findIndex((t) => t.startsWith('Ghost-Ply, no board.'));
+  expect(intro).toBeGreaterThanOrEqual(0);
+  expect(all.slice(intro, intro + 4).join(' ')).toContain('Say start when ready');
   expect(all).toContain('Square right. Correct move. Say next.');
 });
 

@@ -1,5 +1,5 @@
 // Stats and stage progression for blindfold games (Pillar 3).
-// TODO(R9, Antigravity): implement. Spec: blindStats.test.ts. History is OLDEST FIRST.
+// Spec: blindStats.test.ts. History is OLDEST FIRST.
 
 import type { BlindGameRecord } from '../db/schema';
 import { CHECKPOINT_MOVES, type GameVisibility } from './blindGame';

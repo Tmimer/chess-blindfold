@@ -1,5 +1,5 @@
 // Ghost-Ply difficulty ladder and puzzle choice.
-// TODO(R7, Antigravity): implement every function. Spec: ghostLadder.test.ts.
+// Spec: ghostLadder.test.ts.
 // Conventions: history is OLDEST FIRST. A task counts as a success only when both the
 // square check and the move are correct.
 

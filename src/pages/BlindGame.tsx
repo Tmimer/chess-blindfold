@@ -1,6 +1,7 @@
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
+import { PromotionPicker } from '../components/PromotionPicker';
 import { ReconstructionPanel } from '../components/ReconstructionPanel';
 import { VoiceBar } from '../components/VoiceBar';
 import { finishSessionRecord, saveBlindGame, saveSettings, startSessionRecord } from '../db/db';
@@ -23,8 +24,8 @@ import {
   type GameVisibility,
 } from '../engine/blindGame';
 import { STAGE_ORDER, suggestedStage } from '../engine/blindStats';
-import { boardMoveToUci, legalDests } from '../engine/chess';
-import { speakThen, spokenSan } from '../engine/speech';
+import { boardMoveToUci, isPromotionMove, legalDests } from '../engine/chess';
+import { cancelAllSpeech, speakThen, spokenSan } from '../engine/speech';
 import { getEngine } from '../engine/stockfishWorker';
 import { parseSpokenChoice, YES_NO } from '../engine/voice';
 import { useBlindGames, useSettings } from '../hooks/useAttempts';
@@ -49,6 +50,12 @@ function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `bg-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** The engine's latest move in words, if it has not been read out yet. */
+function lastMoveToSay(g: BlindGameState, spokenPlies: number): string | null {
+  const last = g.moves.at(-1);
+  return last?.by === 'engine' && g.moves.length > spokenPlies ? spokenSan(last.san) : null;
 }
 
 const VOICE_ONLY_KEY = 'blindfold.voiceGame';
@@ -84,6 +91,8 @@ export function BlindGame() {
   const [illegalAttempts, setIllegalAttempts] = useState(0);
   const [illegalMsg, setIllegalMsg] = useState<string | null>(null);
   const [moveInput, setMoveInput] = useState('');
+  /** A pawn dragged or tapped to the last rank, waiting for the piece. */
+  const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [hideMoveList, setHideMoveList] = useState(false);
   const [resignConfirm, setResignConfirm] = useState(false);
@@ -125,6 +134,7 @@ export function BlindGame() {
   }, []);
 
   useWakeLock(phase === 'playing');
+  useEffect(() => cancelAllSpeech, []);
 
   const suggested = useMemo(() => (recentGames ? suggestedStage(recentGames) : 'disks'), [recentGames]);
   const lastGameRecord = recentGames && recentGames.length > 0 ? recentGames[recentGames.length - 1] : undefined;
@@ -161,6 +171,7 @@ export function BlindGame() {
       setIllegalAttempts(illegals);
       setIllegalMsg(null);
       setMoveInput('');
+      setPromotion(null);
       setAnnouncement(null);
       setHideMoveList(g.visibility === 'empty');
       setResignConfirm(false);
@@ -282,6 +293,7 @@ export function BlindGame() {
     if (res.error) return;
     setIllegalMsg(null);
     setMoveInput('');
+    setPromotion(null);
     setResignConfirm(false);
     setGame(res.game);
     persistGame(res.game, reconstructions, illegalAttempts);
@@ -478,7 +490,9 @@ export function BlindGame() {
     const lines: string[] = [];
     if ((phase === 'playing' || phase === 'gameover') && lastMove?.by === 'engine' && plyCount > lastSpokenPlyRef.current) {
       lastSpokenPlyRef.current = plyCount;
-      if (speakEngine) {
+      // A spoken checkpoint starts with this move itself (its `lead`): two lines at once would
+      // silence the question, and with it the microphone.
+      if (speakEngine && !(voiceOnly && checkpointDue !== null)) {
         // R33: a fresh voice-only game as Black opens with who plays what.
         const first = voiceOnly && !startSpokenRef.current && plyCount === 1;
         if (first) startSpokenRef.current = true;
@@ -519,7 +533,7 @@ export function BlindGame() {
               <div className="font-semibold text-sky-200">Unfinished game available</div>
               <div className="text-zinc-400">
                 {resumable.userColor} vs {resumable.engineElo} Elo · {STAGE_LABEL[resumable.visibility]} ·{' '}
-                {Math.ceil(resumable.moves.length / 2)} moves
+                {Math.ceil(resumable.moves.length / 2)} {Math.ceil(resumable.moves.length / 2) === 1 ? 'move' : 'moves'}
               </div>
             </div>
             <button
@@ -595,6 +609,11 @@ export function BlindGame() {
             </span>
             <span className="text-sm font-semibold text-zinc-300">{voiceOnly ? 'On' : 'Off'}</span>
           </button>
+          {voiceOnly && !voice.supported && (
+            <p className="text-sm text-amber-400" data-testid="voice-unsupported">
+              This browser has no speech recognition, so you would have to type your moves. Try Chrome.
+            </p>
+          )}
 
           <div className={voiceOnly ? 'hidden' : undefined}>
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-500">Visibility stage</h2>
@@ -671,7 +690,14 @@ export function BlindGame() {
   if (checkpointDue !== null && voiceOnly) {
     return (
       <section className="flex flex-col items-center gap-3" data-testid="play-checkpoint" data-voice="true">
-        <VoiceCheckpoint key={checkpointDue} game={game} move={checkpointDue} lang={voiceLang} onDone={handleCheckpointDone} />
+        <VoiceCheckpoint
+          key={checkpointDue}
+          game={game}
+          move={checkpointDue}
+          lang={voiceLang}
+          lead={lastMoveToSay(game, lastSpokenPlyRef.current)}
+          onDone={handleCheckpointDone}
+        />
       </section>
     );
   }
@@ -712,7 +738,7 @@ export function BlindGame() {
             type="button"
             data-testid={resignConfirm ? 'play-resign-confirm' : 'play-resign'}
             onClick={handleResignClick}
-            className={`rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+            className={`min-h-12 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
               resignConfirm ? 'bg-red-700 text-white hover:bg-red-600' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
             }`}
           >
@@ -736,13 +762,26 @@ export function BlindGame() {
           lastMove={lastMovePair}
           showDests={game.visibility === 'normal'}
           movable={phase === 'playing' ? { color: game.userColor, dests } : undefined}
-          onMove={(from, to) => submitUserMove(boardMoveToUci(fenNow, from, to))}
+          onMove={(from, to) => {
+            if (isPromotionMove(fenNow, from, to)) setPromotion({ from, to });
+            else submitUserMove(boardMoveToUci(fenNow, from, to));
+          }}
           testId="play-board"
         />
       </div>
 
       {phase === 'playing' && (
         <div className="flex w-full max-w-md flex-col gap-2">
+          {promotion && userTurn && (
+            <PromotionPicker
+              color={game.userColor}
+              square={promotion.to}
+              onPick={(piece) => {
+                setPromotion(null);
+                if (piece) submitUserMove(boardMoveToUci(fenNow, promotion.from, promotion.to, piece));
+              }}
+            />
+          )}
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -757,6 +796,10 @@ export function BlindGame() {
               onChange={(e) => setMoveInput(e.target.value)}
               disabled={!userTurn}
               placeholder={userTurn ? 'Your move (SAN or UCI)' : engineThinking ? 'Engine thinking…' : 'Wait…'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
               data-testid="play-move-input"
               className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none disabled:opacity-50"
             />

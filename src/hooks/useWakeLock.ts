@@ -43,7 +43,8 @@ export function useWakeLock(active: boolean): void {
       if (sentinelRef.current && !sentinelRef.current.released) return;
       try {
         const sentinel = await nav.wakeLock.request('screen');
-        if (cancelled) {
+        // Two requests can overlap (tab hidden and shown again quickly); keep one sentinel only.
+        if (cancelled || (sentinelRef.current && !sentinelRef.current.released)) {
           sentinel.release().catch(() => {});
           return;
         }

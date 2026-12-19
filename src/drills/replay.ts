@@ -99,6 +99,22 @@ export function chooseAuditQuadrant(
   return { quadrant, reason: audited ? 'Your weakest area lately' : 'Not audited yet' };
 }
 
+/**
+ * An audit that earns credit: every piece right and none invented. `phantom` is checked as well as
+ * the accuracy because audits stored before 2026-12-19 scored 100% in spite of extra pieces.
+ */
+export function isPerfectAudit(a: { accuracy: number; phantom: number; skipped: boolean }): boolean {
+  return !a.skipped && a.accuracy === 1 && a.phantom === 0;
+}
+
+/** Library name for pasted games: "Morphy – Anderssen" / "Morphy – Anderssen (+2 more)". */
+export function pastedName(games: readonly ParsedGame[]): string {
+  const h = games[0]?.headers;
+  if (!h?.White && !h?.Black) return games.length > 1 ? `Pasted games (${games.length})` : 'Pasted game';
+  const first = `${h.White ?? '?'} – ${h.Black ?? '?'}`;
+  return games.length > 1 ? `${first} (+${games.length - 1} more)` : first;
+}
+
 /** "1. e4 e5 2. Nf3" style text for the first `revealed` moves. */
 export function moveListText(game: ParsedGame, revealed: number): string {
   const first = moverOfPly(game.startFen, 0);

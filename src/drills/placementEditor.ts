@@ -1,6 +1,6 @@
 // Reconstruction editor: the user rebuilds a position on an empty board by choosing a
 // "brush" (a piece or the eraser) and tapping squares.
-// TODO(R9, Antigravity): implement. Spec: placementEditor.test.ts.
+// Spec: placementEditor.test.ts.
 
 import type { Square } from '../db/schema';
 import type { PieceCode } from '../engine/chess';

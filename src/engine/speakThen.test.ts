@@ -3,7 +3,7 @@
 // at 3.2 s and the mic opened while the app was still talking.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { speakThen, speechFallbackMs, speechHardCapMs, SPEECH_HARD_CAP_MS } from './speech';
+import { cancelAllSpeech, speak, speakThen, speechFallbackMs, speechHardCapMs, SPEECH_HARD_CAP_MS } from './speech';
 
 class FakeUtterance {
   text: string;
@@ -157,6 +157,83 @@ describe('speakThen', () => {
     vi.advanceTimersByTime(speechFallbackMs(TEXT) + 100);
     cancel();
     vi.advanceTimersByTime(speechHardCapMs(TEXT) + 1000);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  // White-box audit (2026-12-19): one line at a time, and nobody hears from a line that was cut off.
+
+  it('a newer line silences the older one and drops its callback', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    speakThen('Your move', first);
+    const old = synth.current!;
+    speakThen('Queen takes f7', second);
+    // Real browsers report the cut-off line as an error; it must not count as "finished".
+    old.onerror?.();
+    old.onend?.();
+    vi.advanceTimersByTime(SPEECH_HARD_CAP_MS);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('speak() also takes over from a waiting speakThen', () => {
+    const onEnd = vi.fn();
+    speakThen('Your move', onEnd);
+    speak('e4');
+    vi.advanceTimersByTime(SPEECH_HARD_CAP_MS);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('cancelAllSpeech (pause, route change) stops the voice and every pending callback', () => {
+    const onEnd = vi.fn();
+    speakThen('No, e5 has a black pawn.', onEnd);
+    synth.speaking = true;
+    const u = synth.current!;
+    cancelAllSpeech();
+    expect(synth.speaking).toBe(false);
+    u.onerror?.();
+    vi.advanceTimersByTime(SPEECH_HARD_CAP_MS);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('a stale cancel() does not cut off a newer line', () => {
+    const cancelOld = speakThen('Your move', () => undefined);
+    const onEnd = vi.fn();
+    speakThen('Queen takes f7', onEnd);
+    synth.speaking = true;
+    cancelOld();
+    expect(synth.speaking).toBe(true);
+    synth.speaking = false;
+    synth.current!.onend?.();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('a long line is spoken in short parts, one after the other, with one callback at the end', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `pawn e${(i % 8) + 1}`).join(', ');
+    const onEnd = vi.fn();
+    const said: string[] = [];
+    speakThen(long, onEnd);
+    for (let guard = 0; guard < 20 && onEnd.mock.calls.length === 0; guard++) {
+      const u = synth.current!;
+      expect(u.text.length).toBeLessThanOrEqual(160);
+      said.push(u.text);
+      u.onstart?.();
+      u.onend?.();
+    }
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.join(' ')).toBe(long);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelling a long line stops the parts still to come', () => {
+    const long = Array.from({ length: 30 }, (_, i) => `pawn e${(i % 8) + 1}`).join(', ');
+    const onEnd = vi.fn();
+    const cancel = speakThen(long, onEnd);
+    const u = synth.current!;
+    cancel();
+    u.onend?.();
+    vi.advanceTimersByTime(SPEECH_HARD_CAP_MS);
+    expect(synth.current).toBeNull();
     expect(onEnd).not.toHaveBeenCalled();
   });
 });

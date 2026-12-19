@@ -6,11 +6,21 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Eye, Headphones, Pause, Play, Repeat, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
+import { PromotionPicker } from '../components/PromotionPicker';
 import { ReconstructionPanel } from '../components/ReconstructionPanel';
 import { VoiceBar } from '../components/VoiceBar';
 import { db, deletePgn, finishSessionRecord, listPgns, savePgn, saveReplaySession, startSessionRecord } from '../db/db';
 import type { PgnLibraryEntry, ReplaySession, Square } from '../db/schema';
-import { chooseAuditQuadrant, moveListText, pendingStop, replayPlan, type AuditReason, type Side } from '../drills/replay';
+import {
+  chooseAuditQuadrant,
+  isPerfectAudit,
+  moveListText,
+  pastedName,
+  pendingStop,
+  replayPlan,
+  type AuditReason,
+  type Side,
+} from '../drills/replay';
 import {
   REPLAY_CHECKPOINT_KEY,
   clearCheckpoint,
@@ -22,9 +32,9 @@ import {
 } from '../drills/replayResume';
 import { confirmPrompt, IDLE, voiceTurnReducer, type VoiceTurnState } from '../drills/voiceTurn';
 import { gradeCandidateMove, type CandidateResult } from '../engine/candidate';
-import { boardMoveToUci, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
+import { boardMoveToUci, isPromotionMove, legalDests, parseMoveInput, sideToMove } from '../engine/chess';
 import { QUADRANT_LABELS, parsePgnGames, type ParsedGame, type Quadrant } from '../engine/repertoire';
-import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
+import { cancelAllSpeech, speak, speakThen, spokenSan } from '../engine/speech';
 import { getEngine } from '../engine/stockfishWorker';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -33,6 +43,8 @@ import { useWakeLock } from '../hooks/useWakeLock';
 
 const BUILTIN_ID = 'builtin-classics';
 const PEEK_MS = 2000;
+/** Breath between spoken moves when the pace is faster than the voice. */
+const SPOKEN_MOVE_GAP_MS = 300;
 
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -107,7 +119,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
       if (stored && stored.endedAt !== undefined) return;
       const reps = stored ? stored.audits.length + stored.candidates.length : 0;
       const correct = stored
-        ? stored.audits.filter((a) => !a.skipped && a.accuracy === 1).length +
+        ? stored.audits.filter(isPerfectAudit).length +
           stored.candidates.filter((c) => c.grade === 'best' || c.grade === 'good').length
         : 0;
       if (stored) {
@@ -155,10 +167,12 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
     }
   };
 
-  const addPgn = async (name: string, pgn: string) => {
+  /** `fileName` null = pasted text: named after its first game, so two pastes can be told apart. */
+  const addPgn = async (fileName: string | null, pgn: string) => {
     const games = parsePgnGames(pgn);
+    const name = fileName ?? pastedName(games);
     if (games.length === 0) {
-      setMessage(`No playable games found in ${name}.`);
+      setMessage(`No playable games found in ${fileName ?? 'the pasted text'}.`);
       return;
     }
     await savePgn({ id: newId(), name, pgn, addedAt: Date.now() });
@@ -306,7 +320,7 @@ function ReplayLibrary({ onStart }: { onStart: (a: ActiveReplay) => void }) {
           data-testid="replay-paste-add"
           disabled={!paste.trim()}
           onClick={async () => {
-            await addPgn('Pasted games', paste);
+            await addPgn(null, paste);
             setPaste('');
           }}
           className="min-h-12 w-fit rounded-lg bg-zinc-800 px-3 text-sm hover:bg-zinc-700 disabled:opacity-40"
@@ -355,7 +369,11 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
   const recordRef = useRef(record);
   const peekTimerRef = useRef<number | null>(null);
   const chosenAuditRef = useRef<{ ply: number; quadrant: Quadrant; reason: AuditReason } | null>(null);
-  const lastSpokenRevealedRef = useRef(resume?.revealed ?? 0);
+  /** Plies read out so far. The next move waits until this one has been said. */
+  const [spokenTo, setSpokenTo] = useState(resume?.revealed ?? 0);
+  /** Bumped by Repeat while a move is still being read: start it again. */
+  const [repeatNonce, setRepeatNonce] = useState(0);
+  const revealedAtRef = useRef(Date.now());
 
   const storedSessions = useLiveQuery(() => db.replaySessions.orderBy('startedAt').toArray(), []);
   const pastAudits = useMemo(
@@ -377,13 +395,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
         window.clearTimeout(peekTimerRef.current);
         peekTimerRef.current = null;
       }
-      if (canSpeak()) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // Ignore synthesis errors on unmount.
-        }
-      }
+      cancelAllSpeech();
     };
   }, []);
 
@@ -427,7 +439,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
     void saveReplaySession(r).catch((e) => console.error('saveReplaySession failed', e));
     const reps = r.audits.length + r.candidates.length;
     const correct =
-      r.audits.filter((a) => !a.skipped && a.accuracy === 1).length +
+      r.audits.filter(isPerfectAudit).length +
       r.candidates.filter((c) => c.grade === 'best' || c.grade === 'good').length;
     void finishSessionRecord(r.id, { reps, correct }).catch((e) => console.error('replay finishSessionRecord failed', e));
   }, []);
@@ -442,19 +454,26 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
     [persist],
   );
 
-  // Timer: reveal the next move unless paused, stopped, or done.
   useEffect(() => {
-    if (paused || stop || finished) return;
-    const t = window.setTimeout(() => setRevealed((r) => r + 1), Math.max(100, secs * 1000));
-    return () => window.clearTimeout(t);
-  }, [paused, stop, finished, revealed, secs]);
+    revealedAtRef.current = Date.now();
+  }, [revealed]);
 
-  // Speak each move as it is revealed.
+  // Speak each move as it is revealed. Pausing cuts it off; resuming reads it again.
+  const speaking = speakOn && revealed > spokenTo;
   useEffect(() => {
-    if (revealed <= lastSpokenRevealedRef.current || !speakOn) return;
-    lastSpokenRevealedRef.current = revealed;
-    speak(spokenSan(game.moves[revealed - 1]!.san), lang);
-  }, [revealed, speakOn, game, lang]);
+    if (!speaking || paused) return;
+    return speakThen(spokenSan(game.moves[revealed - 1]!.san), () => setSpokenTo(revealed), lang);
+  }, [speaking, paused, revealed, repeatNonce, game, lang]);
+
+  // Timer: reveal the next move unless paused, stopped, done, or still reading this one.
+  useEffect(() => {
+    if (paused || stop || finished || speaking) return;
+    const pace = Math.max(100, secs * 1000);
+    // The pace counts from the reveal, so a move that took a while to say isn't followed by a full wait.
+    const wait = speakOn && revealed > 0 ? Math.max(SPOKEN_MOVE_GAP_MS, pace - (Date.now() - revealedAtRef.current)) : pace;
+    const t = window.setTimeout(() => setRevealed((r) => r + 1), wait);
+    return () => window.clearTimeout(t);
+  }, [paused, stop, finished, speaking, speakOn, revealed, secs]);
 
   useEffect(() => {
     if (finished) update((r) => ({ ...r, pliesPlayed: total, endedAt: Date.now() }));
@@ -472,12 +491,18 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
     }, PEEK_MS);
   };
   const repeatLast = () => {
-    if (revealed > 0) speak(spokenSan(game.moves[revealed - 1]!.san), lang);
+    if (revealed === 0) return;
+    if (speaking && !paused) setRepeatNonce((n) => n + 1);
+    else speak(spokenSan(game.moves[revealed - 1]!.san), lang);
+  };
+  const togglePause = () => {
+    if (!paused) cancelAllSpeech(); // a Repeat in progress too
+    setPaused((p) => !p);
   };
 
   useHotkeys(
     {
-      ' ': () => setPaused((p) => !p),
+      ' ': togglePause,
       r: repeatLast,
       p: peek,
     },
@@ -573,7 +598,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
           gameMove={game.moves[stop.ply]!}
           orientation={orientation}
           lang={lang}
-          speakOn={speakOn}
+          askAloud={speakOn && !speaking}
           onDone={(res) => {
             setDone((d) => ({ ...d, candidates: new Set(d.candidates).add(stop.ply) }));
             update((r) => ({
@@ -609,7 +634,7 @@ function ReplayRun({ entry, gameIndex, game, follow, resume, onExit }: RunProps)
             <button
               type="button"
               data-testid="replay-pause"
-              onClick={() => setPaused((p) => !p)}
+              onClick={togglePause}
               className="flex min-h-12 items-center gap-2 rounded-xl bg-sky-700 px-4 font-semibold text-white hover:bg-sky-600"
             >
               {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
@@ -649,11 +674,13 @@ interface CandidateProps {
   gameMove: { uci: string; san: string };
   orientation: 'white' | 'black';
   lang: string;
-  speakOn: boolean;
+  /** Read the question out; false while the move before it is still being read. */
+  askAloud: boolean;
   onDone: (res: CandidateResult | null) => void;
 }
 
-function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: CandidateProps) {
+function CandidatePrompt({ fen, gameMove, orientation, lang, askAloud, onDone }: CandidateProps) {
+  const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
@@ -668,6 +695,9 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
   const busy = thinking || result !== null;
 
   useEffect(() => {
+    // Set on every setup: StrictMode runs cleanup and setup again on mount, and a ref left at
+    // false threw the engine's verdict away (the prompt stayed on "Engine thinking…").
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       cancelSpeakRef.current?.();
@@ -726,8 +756,8 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
   voiceRef.current = voice;
 
   useEffect(() => {
-    if (speakOn) speak('What would you play here?', lang);
-  }, [speakOn, lang]);
+    if (askAloud) return speakThen('What would you play here?', () => undefined, lang);
+  }, [askAloud, lang]);
 
   const submitText = () => {
     const m = parseMoveInput(fen, text);
@@ -750,10 +780,23 @@ function CandidatePrompt({ fen, gameMove, orientation, lang, speakOn, onDone }: 
           orientation={orientation}
           visibility={result ? 'normal' : 'empty'}
           movable={busy ? undefined : { color: mover, dests: dests as ReadonlyMap<Square, readonly Square[]> }}
-          onMove={(from, to) => void submit(boardMoveToUci(fen, from, to))}
+          onMove={(from, to) => {
+            if (isPromotionMove(fen, from, to)) setPromotion({ from, to });
+            else void submit(boardMoveToUci(fen, from, to));
+          }}
           testId="candidate-board"
         />
       </div>
+      {promotion && !busy && (
+        <PromotionPicker
+          color={mover}
+          square={promotion.to}
+          onPick={(piece) => {
+            setPromotion(null);
+            if (piece) void submit(boardMoveToUci(fen, promotion.from, promotion.to, piece));
+          }}
+        />
+      )}
 
       {!result && (
         <form

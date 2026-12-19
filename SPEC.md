@@ -100,6 +100,12 @@ Blindfold play breaks down in two places. One is **I/O translation**: decoding c
    - Reconstruction checkpoints at moves 12/22/32, graded per square.
    - chessground arrives here.
 
+3. **Rules clarified by the 2026-12-19 audit:**
+   - Reconstruction accuracy is correct / (real pieces + extra pieces); 100% means a perfect board.
+   - A faded board never draws a drag ghost or destination dots; the empty board shows no last-move squares either.
+   - A board promotion asks for the piece. A typed one with no piece named is a queen. An ambiguous or illegal entry is never turned into another move.
+   - Spoken lines replace each other, and a line that was cut off never triggers what should follow it.
+
 ## Milestone 3 (done 2026-12-04)
 - **Voice input:** Web Speech API with a parser limited to legal moves (homophones, edit distance against `chess.moves()`), plus text-to-speech and Wake Lock. Push-to-talk and hands-free in every drill, Ghost-Ply, games and Replay.
 - **Voice needs internet.** Chrome's recognition is server-side, so voice is the one online-only feature.

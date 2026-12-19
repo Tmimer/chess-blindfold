@@ -7,10 +7,10 @@ const NUMBER_WORDS: Record<string, number> = {
   zero: 0, none: 0, nothing: 0, no: 0, nil: 0,
   one: 1, won: 1,
   two: 2, to: 2, too: 2,
-  three: 3, tree: 3,
-  four: 4, for: 4,
+  three: 3, tree: 3, free: 3,
+  four: 4, for: 4, fore: 4,
   five: 5,
-  six: 6,
+  six: 6, sicks: 6,
 };
 
 /** A single spoken count in [min, max], or null. "none"/"zero" are 0. */

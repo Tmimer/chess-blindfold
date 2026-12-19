@@ -14,7 +14,7 @@ import {
 import { currentFen, type BlindGame } from '../engine/blindGame';
 import type { PieceCode } from '../engine/chess';
 import { isGiveUp, parseRunCommand } from '../engine/commute';
-import { speakThen } from '../engine/speech';
+import { cancelAllSpeech, speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
 import { VoiceBar } from './VoiceBar';
@@ -25,15 +25,20 @@ export function VoiceCheckpoint({
   game,
   move,
   lang,
+  lead = null,
   onDone,
 }: {
   game: BlindGame;
   move: number;
   lang: string;
+  /** Said before the first question: the engine move that brought the checkpoint on. */
+  lead?: string | null;
   onDone: (rec: ReconstructionRecord) => void;
 }) {
   const [checks] = useState(() => pickVoiceChecks(game, Math.random));
   const [fen] = useState(() => currentFen(game));
+  // Read once: the page counts the move as spoken right after this mounts.
+  const [leadLine] = useState(lead);
   const [index, setIndex] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const answersRef = useRef<Answer[]>([]);
@@ -77,7 +82,13 @@ export function VoiceCheckpoint({
       const check = checks[index];
       if (!check) return () => undefined;
       voiceRef.current?.stop();
-      const text = [withIntro ? voiceCheckpointIntro(move, checks.length) : null, voiceCheckQuestion(check)].filter(Boolean).join(' ');
+      const text = [
+        withIntro && leadLine ? `${leadLine}.` : null,
+        withIntro ? voiceCheckpointIntro(move, checks.length) : null,
+        voiceCheckQuestion(check),
+      ]
+        .filter(Boolean)
+        .join(' ');
       return speakThen(
         text,
         () => {
@@ -86,7 +97,7 @@ export function VoiceCheckpoint({
         lang,
       );
     },
-    [checks, index, move, lang],
+    [checks, index, move, lang, leadLine],
   );
 
   const onResult = useCallback(
@@ -114,6 +125,7 @@ export function VoiceCheckpoint({
   const voice = useVoice({ enabled: true, handsFree: true, lang, onResult });
   voiceRef.current = voice;
 
+  useEffect(() => cancelAllSpeech, []);
   useEffect(() => {
     if (checks.length === 0) {
       finish();

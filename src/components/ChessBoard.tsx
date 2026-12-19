@@ -30,6 +30,7 @@ export interface ChessBoardProps {
    * `color` is the side allowed to move.
    */
   movable?: { color: Orientation; dests: ReadonlyMap<Square, readonly Square[]> };
+  /** Destination dots; never shown on a faded board, whatever this says. */
   showDests?: boolean;
   onMove?: (from: Square, to: Square) => void;
   /** Every square click/tap, pieces or not (two-click move entry on a frozen board). */
@@ -42,23 +43,28 @@ function toConfig(p: ChessBoardProps): Config {
   const custom = new Map<Key, string>();
   for (const [sq, mark] of Object.entries(p.marks ?? {})) if (mark) custom.set(sq as Key, `bt-${mark}`);
   const interactive = p.movable !== undefined || p.onSquareSelect !== undefined;
+  // What a faded board must not give away: the drag ghost is the real piece drawn at 30%, the
+  // destination dots show what stands there and how it moves, and on the empty board the
+  // last-move squares mark pieces too.
+  const visibility = p.visibility ?? 'normal';
+  const faded = visibility !== 'normal';
   return {
     fen: p.fen,
     turnColor: sideToMove(p.fen),
     orientation: p.orientation,
     coordinates: p.coordinates ?? false,
     viewOnly: !interactive,
-    lastMove: p.lastMove ? ([...p.lastMove] as Key[]) : undefined,
+    lastMove: p.lastMove && visibility !== 'empty' ? ([...p.lastMove] as Key[]) : undefined,
     highlight: { lastMove: true, check: true, custom },
     animation: { enabled: true, duration: 150 },
     selectable: { enabled: p.movable !== undefined },
-    draggable: { enabled: p.movable !== undefined, showGhost: true },
+    draggable: { enabled: p.movable !== undefined, showGhost: !faded },
     movable: p.movable
       ? {
           free: false,
           color: p.movable.color,
           dests: new Map([...p.movable.dests].map(([k, v]) => [k as Key, [...v] as Key[]])),
-          showDests: p.showDests ?? true,
+          showDests: !faded && (p.showDests ?? true),
         }
       : { free: false, color: undefined, dests: new Map() },
     premovable: { enabled: false },

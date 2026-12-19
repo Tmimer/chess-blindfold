@@ -41,7 +41,9 @@ function playMovetext(startFen: string, movetext: string): ReplayMove[] | null {
     return null;
   }
   const tokens = stripMovetext(movetext)
-    .replace(/\d+\.(\.\.)?/g, ' ')
+    .replace(/(^|\s)\d+\s*\.+/g, ' ')
+    .replace(/\.{2,}|\u2026/g, ' ') // "1. ... e5"
+    .replace(/\be\.\s?p\./g, ' ')
     .split(/\s+/)
     .filter(Boolean);
   const moves: ReplayMove[] = [];

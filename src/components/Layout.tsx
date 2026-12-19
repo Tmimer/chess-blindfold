@@ -1,6 +1,7 @@
 import { BarChart3, Castle, Crosshair, EyeOff, FlipVertical2, Ghost, Headphones, Home, Palette, Route, ScanLine, Settings as SettingsIcon, Spline, Type } from 'lucide-react';
 import { Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
+import { cancelAllSpeech } from '../engine/speech';
 import { ChunkErrorBoundary } from './ChunkErrorBoundary';
 
 interface NavItem {
@@ -39,6 +40,9 @@ export function Layout() {
     const active = mobileNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     active?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   }, [pathname]);
+  // Leaving a page silences it, whatever it was saying, and drops what it would have done next.
+  // (This cleanup runs before the new page's effects, so it can't cut off the new page's speech.)
+  useEffect(() => cancelAllSpeech, [pathname]);
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -73,7 +77,7 @@ export function Layout() {
         aria-label="Primary"
         data-testid="mobile-nav"
         className="flex shrink-0 overflow-x-auto border-t border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] md:hidden">
-        {NAV_ITEMS.map(({ to, short, icon: Icon }) => (
+        {[...NAV_ITEMS, { to: '/settings', short: 'Settings', icon: SettingsIcon }].map(({ to, short, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

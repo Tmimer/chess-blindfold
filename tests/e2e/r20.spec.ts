@@ -314,14 +314,10 @@ test('R20.0 Replay resume: resuming with Speak moves on does not clobber Candida
       } as unknown as typeof SpeechSynthesisUtterance;
     }
     if (w.speechSynthesis) {
-      const origSpeak = w.speechSynthesis.speak.bind(w.speechSynthesis);
+      // End each line at once: since 2026-12-19 the next move waits until this one has been said.
       w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
         w.__spokenTexts?.push(u.text);
-        try {
-          origSpeak(u);
-        } catch {
-          // Ignore headless synthesis errors.
-        }
+        setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 20);
       };
     } else {
       w.speechSynthesis = {

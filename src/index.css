@@ -107,20 +107,27 @@ body {
 .bt-board .cg-wrap coords.files coord {
   padding-right: 3px;
 }
-.bt-board .cg-wrap.orientation-white .ranks :nth-child(odd),
+/* Ranks sit on the LEFT edge here (chessground's own place is the right), so their colours are the
+   other way round from chessground's: a1 is dark and needs a light 1, h1 is light and needs a dark 1. */
+.bt-board .cg-wrap.orientation-white .ranks :nth-child(even),
 .bt-board .cg-wrap.orientation-white .files :nth-child(even),
-.bt-board .cg-wrap.orientation-black .ranks :nth-child(even),
+.bt-board .cg-wrap.orientation-black .ranks :nth-child(odd),
 .bt-board .cg-wrap.orientation-black .files :nth-child(odd) {
   color: #0f172a;
 }
-.bt-board .cg-wrap.orientation-white .ranks :nth-child(even),
+.bt-board .cg-wrap.orientation-white .ranks :nth-child(odd),
 .bt-board .cg-wrap.orientation-white .files :nth-child(odd),
-.bt-board .cg-wrap.orientation-black .ranks :nth-child(odd),
+.bt-board .cg-wrap.orientation-black .ranks :nth-child(even),
 .bt-board .cg-wrap.orientation-black .files :nth-child(even) {
   color: #f8fafc;
 }
 
-/* Pillar 3 visibility stages */
+/* Pillar 3 visibility stages. The drag ghost lives outside cg-board and is never shown here. */
+.bt-vis-empty piece.ghost,
+.bt-vis-pawns piece.ghost,
+.bt-vis-disks piece.ghost {
+  display: none !important;
+}
 .bt-vis-empty cg-board piece {
   visibility: hidden;
 }

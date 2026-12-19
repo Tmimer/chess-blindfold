@@ -70,7 +70,8 @@ test.beforeEach(async ({ page }) => {
     w.__spoken = [];
     if (w.speechSynthesis) {
       w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
-        w.__spoken!.push(u.text);
+        // The a-file is respelled "A-8" for the voice (speech.ts, speakable); undo it to compare.
+        w.__spoken!.push(u.text.replace(/A-(?=[1-8])/g, 'a').replace(/A-/g, 'a '));
         setTimeout(() => u.onend?.(new Event('end') as SpeechSynthesisEvent), 20);
       };
     }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isPerfectAudit, pastedName } from './replay';
 import { START_FEN } from '../engine/blindGame';
 import { parsePgnGames } from '../engine/repertoire';
 import { moveListText, moverOfPly, pendingStop, replayPlan } from './replay';
@@ -47,5 +48,27 @@ describe('moverOfPly / moveListText', () => {
     const g = parsePgnGames('[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7"]\n\n7... Kd7 8. e4 Ke6 *')[0]!;
     expect(moverOfPly(g.startFen, 0)).toBe('b');
     expect(moveListText(g, 3)).toBe('7... Kd7 8. e4 Ke6');
+  });
+});
+
+describe('audit credit and pasted names (audit 2026-12-19)', () => {
+  it('extra pieces lose the credit, also in audits stored before the score counted them', () => {
+    const a = { accuracy: 1, phantom: 0, skipped: false };
+    expect(isPerfectAudit(a)).toBe(true);
+    expect(isPerfectAudit({ ...a, phantom: 2 })).toBe(false);
+    expect(isPerfectAudit({ ...a, accuracy: 0.9 })).toBe(false);
+    expect(isPerfectAudit({ ...a, skipped: true })).toBe(false);
+  });
+
+  it('names pasted games after the first one', () => {
+    const game = (White?: string, Black?: string) => ({
+      headers: { ...(White ? { White } : {}), ...(Black ? { Black } : {}) } as Record<string, string>,
+      startFen: START_FEN,
+      moves: [],
+    });
+    expect(pastedName([game('Morphy', 'Anderssen')])).toBe('Morphy \u2013 Anderssen');
+    expect(pastedName([game('Tal'), game('A', 'B'), game()])).toBe('Tal \u2013 ? (+2 more)');
+    expect(pastedName([game()])).toBe('Pasted game');
+    expect(pastedName([game(), game()])).toBe('Pasted games (2)');
   });
 });

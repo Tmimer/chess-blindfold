@@ -113,6 +113,9 @@ const KNOWN_ERRORS: readonly RecognizerError[] = ['not-allowed', 'no-speech', 'n
 
 class BrowserRecognizer extends BaseRecognizer {
   private sr: SRInstance;
+  /** start() was refused because Chrome was still stopping: start again once it has ended. */
+  private startAgain = false;
+  private stopping = false;
   constructor(Ctor: SRConstructor, opts: RecognizerOptions) {
     super();
     this.sr = new Ctor();
@@ -121,7 +124,12 @@ class BrowserRecognizer extends BaseRecognizer {
     this.sr.interimResults = opts.interim ?? false;
     this.sr.maxAlternatives = opts.maxAlternatives ?? 5;
     this.sr.onstart = () => this.setListening(true);
-    this.sr.onend = () => this.setListening(false);
+    this.sr.onend = () => {
+      this.setListening(false);
+      if (!this.startAgain) return;
+      this.startAgain = false;
+      this.start();
+    };
     this.sr.onerror = (e) => {
       const code = e.error === 'service-not-allowed' ? 'not-allowed' : (e.error as RecognizerError);
       this.errors.emit(KNOWN_ERRORS.includes(code) ? code : 'other');
@@ -139,11 +147,15 @@ class BrowserRecognizer extends BaseRecognizer {
     if (this._listening) return;
     try {
       this.sr.start();
+      this.stopping = false;
     } catch {
-      // start() throws if already started; treat as listening
+      // Throws while starting or stopping. Starting: onstart follows. Stopping: only onend does.
+      this.startAgain = this.stopping;
     }
   }
   stop() {
+    this.stopping = true;
+    this.startAgain = false;
     this.sr.stop();
   }
 }

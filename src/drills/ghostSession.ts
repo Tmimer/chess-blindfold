@@ -1,5 +1,5 @@
 import type { GhostAttempt, InputMethod, Square } from '../db/schema';
-import { PIECE_NAMES, pieceAt, type PieceCode } from '../engine/chess';
+import { PIECE_NAMES, isPromotionMove, type PieceCode, type PromotionPiece } from '../engine/chess';
 import { spokenSan } from '../engine/speech';
 import { gradeGhostMove, type GhostTask, type MoveGrade } from '../engine/ghostPly';
 
@@ -13,6 +13,8 @@ export interface GhostSessionState {
   checkCorrect: boolean | null;
   checkLatencyMs: number;
   selectedSquare: Square | null;
+  /** A tapped pawn move to the last rank, waiting for the promotion piece. */
+  pendingPromotion: { from: Square; to: Square } | null;
   moveResult: MoveGrade | null;
   moveReason: string | null;
   moveInput: string;
@@ -28,6 +30,8 @@ export type GhostAction =
   | { type: 'finish_narration' }
   | { type: 'answer_check'; answer: PieceCode | 'empty'; latencyMs: number }
   | { type: 'select_square'; square: Square; latencyMs: number; inputMethod: InputMethod }
+  /** Answer the promotion question; null cancels the move. */
+  | { type: 'choose_promotion'; piece: PromotionPiece | null; latencyMs: number; inputMethod: InputMethod }
   | { type: 'submit_move'; input: string; latencyMs: number; inputMethod: InputMethod }
   | { type: 'give_up'; latencyMs: number; inputMethod: InputMethod };
 
@@ -40,6 +44,7 @@ export function createGhostSession(task: GhostTask): GhostSessionState {
     checkCorrect: null,
     checkLatencyMs: 0,
     selectedSquare: null,
+    pendingPromotion: null,
     moveResult: null,
     moveReason: null,
     moveInput: '',
@@ -60,6 +65,7 @@ function applyMoveGrade(
     return {
       ...state,
       selectedSquare: null,
+      pendingPromotion: null,
       moveError: 'Not a legal move in the future position',
     };
   }
@@ -67,6 +73,7 @@ function applyMoveGrade(
     ...state,
     phase: 'feedback',
     selectedSquare: null,
+    pendingPromotion: null,
     moveResult: grade,
     moveReason: grade.reason,
     moveInput: userInput,
@@ -117,16 +124,27 @@ export function ghostReducer(state: GhostSessionState, action: GhostAction): Gho
     case 'select_square': {
       if (state.phase !== 'move') return state;
       if (state.selectedSquare === null) {
-        return { ...state, selectedSquare: action.square, moveError: null };
+        return { ...state, selectedSquare: action.square, pendingPromotion: null, moveError: null };
       }
       if (state.selectedSquare === action.square) {
         return { ...state, selectedSquare: null };
       }
       const from = state.selectedSquare;
       const to = action.square;
-      const piece = pieceAt(state.task.futureFen, from);
-      const isPromo = (piece === 'wP' && to[1] === '8') || (piece === 'bP' && to[1] === '1');
-      const uci = isPromo ? `${from}${to}q` : `${from}${to}`;
+      if (isPromotionMove(state.task.futureFen, from, to)) {
+        // Ask which piece: always queening made the bundled knight-promotion puzzles unsolvable by tapping.
+        return { ...state, selectedSquare: null, pendingPromotion: { from, to }, moveError: null };
+      }
+      const uci = `${from}${to}`;
+      const grade = gradeGhostMove(state.task, uci);
+      return applyMoveGrade(state, grade, uci, action.latencyMs, action.inputMethod);
+    }
+
+    case 'choose_promotion': {
+      if (state.phase !== 'move' || !state.pendingPromotion) return state;
+      const { from, to } = state.pendingPromotion;
+      if (action.piece === null) return { ...state, pendingPromotion: null };
+      const uci = `${from}${to}${action.piece}`;
       const grade = gradeGhostMove(state.task, uci);
       return applyMoveGrade(state, grade, uci, action.latencyMs, action.inputMethod);
     }
@@ -143,6 +161,7 @@ export function ghostReducer(state: GhostSessionState, action: GhostAction): Gho
         ...state,
         phase: 'feedback',
         selectedSquare: null,
+        pendingPromotion: null,
         moveResult: { correct: false, reason: 'wrong', uci: null, san: null },
         moveReason: 'gave_up',
         moveInput: '',

@@ -291,6 +291,41 @@ The user, at 10:45: "Yes, start testing". Claude took the turn back to test what
 
 **Handover:** the user asked for the PC to be shut down when done, so no Claude listener is running. Start Claude again for R35.
 
+## White-box audit: Claude (2026-12-19, asked for directly by the user, outside the turn order)
+Scope: coordinates, chess rules, voice, Dexie / PWA, half-wired parts. `BLINDFOLD_BUGS.md` belongs to the live-QA agent and was read, not edited. Its findings were checked in the code; the numbers below (P0-1 ...) are its numbers.
+
+**Sound, now pinned by tests:** every coordinate, colour, orientation and ray calculation (64 squares, both sides, against a hand-typed board and chess.js; no wrap-around), pins against brute force, Ghost-Ply state after castling / en passant / promotion / pins / checks, migrations from Dexie versions 1-4, atomic imports, Stockfish offline.
+
+**Fixed**
+- **Rules**
+  - Typing `exd8` played **exd8=N**, and `e7e8k` played e8=N: chess.js's lenient mode takes the first match. `parseMoveInput` now matches the legal moves itself: one match or nothing, no piece named = queen. Also accepts `e8=q` (P1-3), `E4`, `e8(Q)`, `e.p.`
+  - Board promotions ask for the piece (`PromotionPicker`; P0-3) in Ghost-Ply, games and Replay.
+  - Reconstruction accuracy = correct / (real + extra pieces), so 100% means perfect (P0-4). **The old spec test expected 1/3 for a board with an extra piece; it now expects 1/4.**
+  - PGN: `1. ... e5` and `e.p.` no longer drop the whole game.
+- **Blindfold leaks:** drag ghost (P0-1), destination dots (P0-2), last-move squares on the empty board (P1-6). All decided in `ChessBoard` from `visibility`.
+- **Speech** (`src/engine/speech.ts`)
+  - One line at a time. A replaced or cancelled line never calls back (P1-5): before, pausing a commute during its last answer could finish the run while paused.
+  - `cancelAllSpeech` on pause, Stop, unmount and every route change (P1-4). Long lines are split at 160 characters (Chrome's cut-off).
+  - "a2" was read "uh two" (measured with Windows phoneme events); the voice now gets "A-2" (`speakable`).
+  - Ghost-Ply narration and Replay wait for the voice instead of cutting it off.
+  - A voice-only checkpoint reached during play lost its question under the engine's move; it now reads the move first.
+- **Understanding speech** (`voice.ts`): "castles queen's side" was O-O; "castles queenside" played O-O when only that was legal; "pawn takes d6" never matched en passant.
+- **Microphone** (`voicePolicy.ts`, `useVoice`): back-off on network errors, stop without a mic (P1-2), no "Listening" while down, late results after stop() ignored, a start during a stop is remembered, at most 0.8 s closed after silence (was up to 6.4 s). Unsupported browsers are told (P1-7).
+- **Data:** concurrent `saveSettings` calls lost updates; a duplicated session id aborted an import; persistent storage is requested.
+- **Engine:** one that timed out is replaced, so Retry works and a late answer can't reach the next search.
+- **StrictMode (dev only):** the Replay candidate verdict was thrown away.
+- **Small:** rank label colours (P1-1), pasted PGN names (P1-9), mic and Resign buttons 48 px, Settings in the phone nav, "1 move", commute blurb, unused `Placeholder.tsx`.
+
+**Left as they are**
+- P1-10 ("Bc4" asks when the b-pawn can take too): intended. Speech can't tell "b c4" from "Bc4", and asking beats guessing. Pinned by a test.
+- P1-8 (two keys within the first 16 ms of a prompt): not reachable by a person.
+- P2-1 (41 px keypads), P2-2 (7.5 px shift), the rest of P2-4: cosmetic, open.
+- The UK voice (Hazel) still says "uh" for a-file squares.
+
+**Open question from the testing pass, answered:** the overlap with 4 browsers is lines queueing past `speechHardCapMs` for one shared speech engine (0 overlap with a 60 s cap). A phone has no such queue.
+
+**Tests:** auditGeometry, auditRules, auditVoice, auditEngine (`src/engine`), auditDb (`src/db`), additions to speakThen and replay; `tests/e2e/audit.spec.ts`, of which 12 of 13 failed on the old code (the 13th pins Stockfish offline). Test mechanics changed in r20, r24, r31, r33 and testingpass (speech stubs only).
+
 ## Round 34: work order for Antigravity (from 4 pm): review of R22–R33 + phone polish
 _(Written at 03:00 as R31; Claude extended it for R31–R33 at about 10:50.)_
 Claude built R22–R33 alone while you were away (the user's call). This round is the independent review. **Findings first**, then fixes. Each fix gets a test that fails before it (say in your notes that you checked). Read SPEC → Milestone 5 first; each round's notes above list what Claude was unsure about.

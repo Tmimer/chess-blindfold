@@ -297,7 +297,7 @@ export function Dashboard() {
         <Headphones className="h-7 w-7 shrink-0 text-sky-400" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">Commute Mode</div>
-          <div className="text-sm text-zinc-400">Hands-free and eyes-free: three voice drills, then no-board Ghost-Ply.</div>
+          <div className="text-sm text-zinc-400">Hands-free and eyes-free: voice drills, no-board Ghost-Ply, then a classic opening to follow.</div>
         </div>
         <ChevronRight className="h-5 w-5 text-zinc-600" />
       </Link>

@@ -8,7 +8,7 @@ import { START_FEN } from '../engine/blindGame';
 import { checkFeedbackLine, pickStretch, type ListenStretch } from '../drills/listenStretch';
 import { isGiveUp } from '../engine/commute';
 import { parsePgnGames } from '../engine/repertoire';
-import { speakThen } from '../engine/speech';
+import { cancelAllSpeech, speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
 import { useVoice, type VoiceResultEvent } from '../hooks/useVoice';
@@ -50,6 +50,9 @@ export function ListenStretchView({
   phaseRef.current = phase;
   const busyRef = useRef(false);
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+
+  // A check's feedback line must not end the stage after a pause or Stop took it off the screen.
+  useEffect(() => cancelAllSpeech, []);
 
   useEffect(() => {
     let cancelled = false;

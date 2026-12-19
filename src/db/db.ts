@@ -98,9 +98,26 @@ export async function getSettings(database: TrainerDB = db): Promise<UserSetting
 }
 
 export async function saveSettings(patch: Partial<Omit<UserSettings, 'id'>>, database: TrainerDB = db): Promise<UserSettings> {
-  const next = { ...(await getSettings(database)), ...patch, id: 'default' as const };
-  await database.settings.put(next);
-  return next;
+  // One transaction: two saves at once (a Settings change while a drill syncs its parity gate)
+  // used to read the same old row, and the second write undid the first.
+  return database.transaction('rw', database.settings, async () => {
+    const next = { ...(await getSettings(database)), ...patch, id: 'default' as const };
+    await database.settings.put(next);
+    return next;
+  });
+}
+
+/**
+ * Ask the browser not to evict our data when the device runs low on space (IndexedDB is "best
+ * effort" by default). Chrome decides silently, and grants it to installed apps.
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch {
+    return false;
+  }
 }
 
 export async function startSessionRecord(record: SessionRecord, database: TrainerDB = db): Promise<void> {

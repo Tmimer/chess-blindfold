@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { recognizerErrorMessage, type RecognizerError } from '../engine/speechRecognition';
+import { isVoiceDown } from '../engine/voicePolicy';
 import { useHotkeys } from '../hooks/useHotkeys';
 
 export interface VoiceBarProps {
@@ -10,7 +11,7 @@ export interface VoiceBarProps {
   confirm?: string | null;
   hint?: string | null;
   enabled?: boolean;
-  /** Only render an unsupported hint in Settings. */
+  /** Say so when the browser has no speech recognition (otherwise the bar is simply absent). */
   showUnsupportedHint?: boolean;
   onStart: () => void;
   onStop: () => void;
@@ -18,7 +19,7 @@ export interface VoiceBarProps {
 
 export function VoiceBar({
   supported,
-  listening,
+  listening: micOpen,
   error,
   heard,
   confirm,
@@ -28,6 +29,9 @@ export function VoiceBar({
   onStart,
   onStop,
 }: VoiceBarProps) {
+  // Between retries the recogniser opens for a moment without hearing anything; "Listening"
+  // beside "needs an internet connection" was a contradiction.
+  const listening = micOpen && !isVoiceDown(error);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   useEffect(() => {
@@ -48,7 +52,7 @@ export function VoiceBar({
         else onStart();
       },
     },
-    supported && enabled,
+    supported && enabled && (online || listening),
   );
 
   if (!supported) {
@@ -70,11 +74,11 @@ export function VoiceBar({
       <button
         type="button"
         onClick={listening ? onStop : onStart}
-        disabled={!enabled}
+        disabled={!enabled || (!online && !listening)}
         aria-pressed={listening}
         aria-label={listening ? 'Stop microphone' : 'Start microphone'}
         data-testid="voice-mic-btn"
-        className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1 font-medium transition-colors disabled:opacity-40 ${
+        className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors disabled:opacity-40 ${
           listening
             ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300'
             : 'border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700'

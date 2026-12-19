@@ -58,6 +58,12 @@ export function parseBestMove(line: string): { uci: string | null; ponder?: stri
 export class UciEngine {
   private queue: Promise<unknown> = Promise.resolve();
   private ready = false;
+  private timedOut = false;
+
+  /** True once a request has timed out: don't reuse this engine. */
+  get failed(): boolean {
+    return this.timedOut;
+  }
 
   constructor(private readonly transport: EngineTransport) {}
 
@@ -66,6 +72,9 @@ export class UciEngine {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         off();
+        // Its answer may still arrive and would be taken for the next request's, so this engine
+        // is done for: getEngine() starts a new one (a phone waking from sleep gets here).
+        this.timedOut = true;
         reject(new Error(`UCI timeout after ${timeoutMs} ms waiting on: ${commands.join(' | ')}`));
       }, timeoutMs);
       const off = this.transport.onLine((line) => {

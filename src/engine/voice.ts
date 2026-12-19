@@ -12,7 +12,8 @@ import type { PieceCode } from './chess';
 
 /**
  * Token alphabet: files 'a'..'h', ranks '1'..'8', pieces 'K' 'Q' 'R' 'B' 'N' 'P',
- * capture 'x', promotion '=', castling 'OO' / 'OOO', the ambiguous word 'to'
+ * capture 'x', promotion '=', castling 'OO' / 'OOO' / 'CASTLE' (side not said), 'b*' (the
+ * b-file in "b takes ...", not a bishop), the ambiguous word 'to'
  * (filler or "two"), and '?' for an unknown word.
  */
 export type Token = string;
@@ -47,33 +48,48 @@ words('R', 'rook', 'rooks', 'rock', 'ruck', 'brook');
 words('B', 'bishop', 'bishops');
 words('N', 'knight', 'knights', 'night', 'nite', 'horse');
 words('P', 'pawn', 'pawns', 'pond', 'porn', 'prawn', 'upon');
-words('x', 'x', 'takes', 'take', 'taking', 'captures', 'capture', 'times');
-words('=', '=', 'promotes', 'promote', 'promoting', 'promotion', 'equals', 'becomes');
+words('x', 'x', 'ex', 'takes', 'take', 'taking', 'taken', 'took', 'captures', 'capture', 'captured', 'capturing', 'times');
+words('=', '=', 'promotes', 'promote', 'promoting', 'promotion', 'equals', 'becomes', 'underpromotes', 'underpromote', 'underpromotion');
 
 /** Words that carry no move information. */
 const FILLER = new Set([
   'check', 'checkmate', 'mate', 'plus', 'um', 'uh', 'er', 'erm', 'please', 'then', 'i', "i'll", 'play', 'move',
   'moves', 'go', 'the', 'and', 'ok', 'okay', "let's", 'lets', 'my', 'on', 'square', 'with', 'from', 'into',
+  'en', 'passant', 'passing', 'double', 'discovered', 'file',
 ]);
 
 /** Letters inside a SAN-like word ("nf3", "exd5", "e8q"). */
 const LETTER: Record<string, Token> = { k: 'K', q: 'Q', r: 'R', n: 'N', p: 'P', x: 'x', '=': '=' };
 const SAN_LIKE = /^[kqrbnpa-h1-8x=+#]{2,7}$/;
 
+/**
+ * "castle(s)/castling" in any wording -> OO or OOO. One rule instead of a list of phrases:
+ * any mention of queen or long means long; a bare "castles" (token CASTLE) means short unless only
+ * long is legal. ("castles queen's side" used to be heard as
+ * kingside castling, because only the bare "castles" in it was recognised.)
+ */
+function castlingWords(s: string): string {
+  if (!/\bcastl/.test(s)) return s;
+  const long = /\b(queen|long|big)/.test(s);
+  const short = /\b(king|short|small)/.test(s);
+  const rest = s.replace(/\b(?:castl\w*|long|big|short|small|side|(?:queen|king)(?:'s|s)?(?: ?side)?)(?![a-z'])/g, ' ');
+  return `${rest} ${long ? 'OOO' : short ? 'OO' : 'CASTLE'} `;
+}
+
 /** Transcript -> tokens. */
 export function tokenize(transcript: string): Token[] {
-  let s = ` ${transcript.toLowerCase()} `;
+  let s = castlingWords(` ${transcript.toLowerCase()} `);
   s = s
-    .replace(/\b(o[- ]o[- ]o|0[- ]0[- ]0|zero[- ]zero[- ]zero|oh[- ]oh[- ]oh)\b/g, ' OOO ')
-    .replace(/\b(o[- ]o|0[- ]0|zero[- ]zero|oh[- ]oh)\b/g, ' OO ')
-    .replace(/\b(long (?:castles?|castling)|(?:castles?|castling) long|(?:castles?|castling) (?:on the )?queen ?side|queen ?side castl\w*)\b/g, ' OOO ')
-    .replace(/\b(short (?:castles?|castling)|(?:castles?|castling) short|(?:castles?|castling) (?:on the )?king ?side|king ?side castl\w*|castles?|castling)\b/g, ' OO ')
+    .replace(/\b(o[- ]?o[- ]?o|0[- ]?0[- ]?0|zero[- ]zero[- ]zero|oh[- ]oh[- ]oh)\b/g, ' OOO ')
+    .replace(/\b(o[- ]?o|0[- ]?0|zero[- ]zero|oh[- ]oh)\b/g, ' OO ')
     .replace(/\bbefore\b/g, ' b 4 ')
+    // The article, not the a-file: "a knight to f3". "a pawn" stays: it can mean the a-pawn.
+    .replace(/\ba (?=(?:king|queen|rook|bishop|knight|night)\b)/g, ' ')
     .replace(/[.,!?;:"()]/g, ' ')
     .replace(/-/g, ' ');
   const out: Token[] = [];
   for (const raw of s.split(/\s+/).filter(Boolean)) {
-    if (raw === 'OO' || raw === 'OOO') {
+    if (raw === 'OO' || raw === 'OOO' || raw === 'CASTLE') {
       out.push(raw);
       continue;
     }
@@ -92,7 +108,8 @@ export function tokenize(transcript: string): Token[] {
     else if (raw.length === 1 && LETTER[raw]) out.push(LETTER[raw]!);
     else out.push('?');
   }
-  return out;
+  // "b takes c4" is the pawn; a bishop is called a bishop. ("b c4" stays open to both.)
+  return out.map((tok, i) => (tok === 'b' && out[i + 1] === 'x' && !/\bbx/.test(s) ? 'b*' : tok));
 }
 
 const isFile = (t: Token) => t.length === 1 && FILES.includes(t);
@@ -107,7 +124,10 @@ function subCost(t: Token, f: Token): number {
   if (isFile(t) && isFile(f)) return RHYMING_FILES.has(t) && RHYMING_FILES.has(f) ? 0.7 : 1.2;
   if (t === 'b' && f === 'B') return 0.2;
   if (isPiece(t) && isPiece(f)) return 1.5; // homophones are mapped in tokenize; a different piece is a different move
-  if ((t === 'OO' && f === 'OOO') || (t === 'OOO' && f === 'OO')) return 0.6;
+  if (t === 'b*') return f === 'b' ? 0 : f === 'B' ? 0.6 : 1.2;
+  // A bare "castles" may be long when only long is legal. "Castles queenside" is never short:
+  // it used to cost 0.6, so it played O-O whenever that was the only castling allowed.
+  if (t === 'CASTLE') return f === 'OO' ? 0 : f === 'OOO' ? 0.6 : 1.2;
   return 1.2;
 }
 /** Cost of a transcript token that matches nothing in the form. */
@@ -168,10 +188,10 @@ export function spokenForms(fen: string): Candidate[] {
     const to = [...m.to];
     const promo = m.promotion ? ['=', m.promotion.toUpperCase()] : [];
     const forms: Token[][] = [sanTokens(m.san), [piece, ...from, ...to, ...promo], [...from, ...to, ...promo]];
-    if (piece === 'P' && m.isCapture()) forms.push(['P', 'x', ...to, ...promo]);
+    if (piece === 'P' && m.captured) forms.push(['P', 'x', ...to, ...promo]);
     // "knight d2" without the SAN disambiguation: deliberately ties with the other knight,
     // so the result is 'ambiguous' and the UI can ask which one.
-    if (piece !== 'P') forms.push([piece, ...(m.isCapture() ? ['x'] : []), ...to]);
+    if (piece !== 'P') forms.push([piece, ...(m.captured ? ['x'] : []), ...to]);
     if (m.isKingsideCastle() || m.isQueensideCastle()) forms.push(['K', ...to]);
     return { uci, san: m.san, forms };
   });

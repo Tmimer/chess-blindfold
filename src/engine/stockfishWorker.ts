@@ -20,19 +20,37 @@ export function workerTransport(url = `${import.meta.env.BASE_URL}engine/stockfi
   };
 }
 
-let shared: Promise<UciEngine> | null = null;
-
-/** One engine per app, started on first use. */
-export function getEngine(): Promise<UciEngine> {
-  if (!shared) {
-    shared = (async () => {
-      const engine = new UciEngine(workerTransport());
-      await engine.init();
-      return engine;
-    })().catch((e) => {
-      shared = null;
+/**
+ * One engine at a time, started on first use. An engine that failed to start, or timed out
+ * later, is shut down and the next call starts a fresh one, so "Retry" can actually work.
+ */
+export function engineSource(create: () => UciEngine): () => Promise<UciEngine> {
+  let shared: Promise<UciEngine> | null = null;
+  return async function get(): Promise<UciEngine> {
+    const existing = shared;
+    if (existing) {
+      const engine = await existing;
+      if (!engine.failed) return engine;
+      // Several callers may land here together; only the first retires it.
+      if (shared === existing) {
+        shared = null;
+        engine.quit();
+      }
+      return get();
+    }
+    const engine = create();
+    const mine = engine.init().then(() => engine);
+    shared = mine;
+    try {
+      return await mine;
+    } catch (e) {
+      if (shared === mine) {
+        shared = null;
+        engine.quit();
+      }
       throw e;
-    });
-  }
-  return shared;
+    }
+  };
 }
+
+export const getEngine = engineSource(() => new UciEngine(workerTransport()));

@@ -36,7 +36,8 @@ describe('gradeReconstruction', () => {
     expect(g.wrong).toEqual([{ square: 'e1', expected: 'wK', got: 'wR' }]);
     expect(g.missing).toEqual([]);
     expect(g.phantom).toEqual([{ square: 'a7', piece: 'bP' }]);
-    expect(g.accuracy).toBeCloseTo(1 / 3);
+    // 1 right out of 3 real pieces + 1 invented one (the extra piece was free before the 2026-12-19 audit).
+    expect(g.accuracy).toBeCloseTo(1 / 4);
     expect(g.perfect).toBe(false);
   });
 

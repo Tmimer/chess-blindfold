@@ -80,7 +80,7 @@ describe('ghostReducer', () => {
     expect(s.phase).toBe('check');
   });
 
-  it('supports two-click square entry, deselection, and auto-queen promotion', () => {
+  it('supports two-click square entry, deselection, and the promotion question', () => {
     const task = buildGhostTask(PROMO_PUZZLE, 1, seededRng(3));
     let s = ghostReducer(createGhostSession(task), { type: 'start_narration' });
     s = ghostReducer(s, { type: 'finish_narration' });
@@ -93,9 +93,11 @@ describe('ghostReducer', () => {
     s = ghostReducer(s, { type: 'select_square', square: 'e7', latencyMs: 950, inputMethod: 'pointer' });
     expect(s.selectedSquare).toBeNull();
 
-    // Selecting e7 then e8 auto-promotes to queen
+    // Selecting e7 then e8 asks for the piece (it used to queen at once; see auditRules.test.ts)
     s = ghostReducer(s, { type: 'select_square', square: 'e7', latencyMs: 1000, inputMethod: 'pointer' });
     s = ghostReducer(s, { type: 'select_square', square: 'e8', latencyMs: 1400, inputMethod: 'pointer' });
+    expect(s.phase).toBe('move');
+    s = ghostReducer(s, { type: 'choose_promotion', piece: 'q', latencyMs: 1600, inputMethod: 'pointer' });
     expect(s.phase).toBe('feedback');
     expect(s.moveResult).toMatchObject({ correct: true, reason: 'match', uci: 'e7e8q' });
   });

@@ -21,7 +21,8 @@ import {
   type CommuteStage,
   type CommuteStageId,
 } from '../engine/commute';
-import { speak, speakThen } from '../engine/speech';
+import { cancelAllSpeech, speak, speakThen } from '../engine/speech';
+import { voiceSupported } from '../engine/speechRecognition';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { useMediaKeys } from '../hooks/useMediaKeys';
@@ -58,14 +59,6 @@ function writeOptions(o: CommuteOptions): void {
     localStorage.setItem(COMMUTE_OPTIONS_KEY, JSON.stringify(o));
   } catch {
     // Ignore storage errors: the options still apply to this visit.
-  }
-}
-
-function cancelSpeech(): void {
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    // Ignore.
   }
 }
 
@@ -210,14 +203,14 @@ export function Commute() {
   const pause = useCallback(() => {
     if (pausedRef.current) return;
     pausedRef.current = true;
-    cancelSpeech();
+    cancelAllSpeech();
     setPaused(true);
   }, []);
 
   const resume = useCallback(() => {
     if (!pausedRef.current) return;
     pausedRef.current = false;
-    cancelSpeech();
+    cancelAllSpeech();
     setPaused(false);
     const stage = stagesRef.current[stageIndexRef.current];
     // Paused during the last answer's feedback: the stage is done.
@@ -363,6 +356,11 @@ export function Commute() {
           </span>
           <span aria-hidden className="text-zinc-500">›</span>
         </Link>
+        {!voiceSupported() && (
+          <p className="text-sm text-amber-400" data-testid="voice-unsupported">
+            This browser has no speech recognition, so a run would need tapping. Try Chrome.
+          </p>
+        )}
         {plan.length === 0 && <p className="text-sm text-amber-400">Pick at least one stage.</p>}
       </section>
     );
@@ -394,7 +392,7 @@ export function Commute() {
           );
           pausedRef.current = false;
           setPaused(false);
-          cancelSpeech();
+          cancelAllSpeech();
           setPhase('ready');
         }}
         className="min-h-12 rounded-xl px-3 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"

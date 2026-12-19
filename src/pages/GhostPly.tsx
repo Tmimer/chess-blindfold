@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ChessBoard, type BoardMark } from '../components/ChessBoard';
+import { PromotionPicker } from '../components/PromotionPicker';
 import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { VoiceBar } from '../components/VoiceBar';
 import { useSearchParams } from 'react-router';
@@ -23,7 +24,7 @@ import {
 } from '../engine/ghostPly';
 import { dueCounts, dueReviews, reviewQueue, type ReviewItem } from '../engine/ghostReview';
 import { playFeedbackTone } from '../engine/sound';
-import { canSpeak, speak, speakThen, spokenSan } from '../engine/speech';
+import { canSpeak, cancelAllSpeech, speak, speakThen, spokenSan } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -58,6 +59,8 @@ const PIECE_HOTKEYS: Record<string, PieceCode> = {
 
 const GHOST_BOARDLESS_KEY = 'blindfold.ghostBoardless';
 const GHOST_SIDE_KEY = 'blindfold.ghostSide';
+/** Breath between spoken plies. */
+const SPOKEN_PLY_GAP_MS = 300;
 
 function readBoardlessPref(): boolean {
   try {
@@ -67,14 +70,6 @@ function readBoardlessPref(): boolean {
   }
 }
 
-function cancelSpeech(): void {
-  if (!canSpeak()) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Ignore cancellation errors.
-  }
-}
 
 function newSessionId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -148,7 +143,7 @@ function GhostTaskView({
   const checkShownAtRef = useRef<number | null>(null);
   const moveShownAtRef = useRef<number | null>(null);
   const spokenStartRef = useRef(false);
-  const lastSpokenPlyRef = useRef(0);
+
   const loggedRef = useRef(false);
   const boardInputRef = useRef<InputMethod>('pointer');
   const moveInputElRef = useRef<HTMLInputElement>(null);
@@ -190,13 +185,33 @@ function GhostTaskView({
     }
   }, [phase]);
 
-  // Narration timer.
+  // Narration: each ply stays for the set time, and when it is spoken, until it has been said.
+  // (A fixed timer alone cut the voice off: "Knight takes f7, check" takes about 3 s, a ply 1.5.)
+  const speakPlies = Boolean(settings.ghostSpeak) || handsFree;
   useEffect(() => {
     if (phase !== 'narrate') return;
     const ms = settings.ghostMsPerPly ?? 1500;
-    const id = setTimeout(() => dispatch({ type: 'advance_narration' }), ms);
-    return () => clearTimeout(id);
-  }, [phase, state.revealedPlies, settings.ghostMsPerPly]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const advanceIn = (wait: number) => {
+      timer = setTimeout(() => dispatch({ type: 'advance_narration' }), wait);
+    };
+    const ply = task.narration[state.revealedPlies - 1];
+    let cancelSpeech: (() => void) | null = null;
+    if (speakPlies && ply) {
+      const startedAt = Date.now();
+      cancelSpeech = speakThen(
+        spokenSan(ply.san),
+        () => advanceIn(Math.max(SPOKEN_PLY_GAP_MS, ms - (Date.now() - startedAt))),
+        voiceLang,
+      );
+    } else {
+      advanceIn(ms);
+    }
+    return () => {
+      cancelSpeech?.();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [phase, state.revealedPlies, settings.ghostMsPerPly, speakPlies, task.narration, voiceLang]);
 
   // Speak starting piece list once in boardless study phase (hands-free: see the phase effect).
   useEffect(() => {
@@ -206,15 +221,6 @@ function GhostTaskView({
     speak(startDesc.spoken, voiceLang);
   }, [boardless, phase, settings.ghostSpeak, handsFree, startDesc.spoken, voiceLang]);
 
-  // Speech on newly revealed plies.
-  useEffect(() => {
-    if (phase !== 'narrate' || (!settings.ghostSpeak && !handsFree)) return;
-    if (state.revealedPlies <= lastSpokenPlyRef.current) return;
-    const ply = task.narration[state.revealedPlies - 1];
-    if (!ply) return;
-    lastSpokenPlyRef.current = state.revealedPlies;
-    speak(spokenSan(ply.san), voiceLang);
-  }, [phase, state.revealedPlies, settings.ghostSpeak, handsFree, voiceLang, task.narration]);
 
   // Persist & play sound once when feedback is reached.
   useEffect(() => {
@@ -248,6 +254,22 @@ function GhostTaskView({
   const studySpeechRef = useRef('');
   studySpeechRef.current = startDesc.spoken;
 
+  /** Read the pieces again. Hands-free, the mic has to open again afterwards. */
+  const repeatPieces = useCallback(() => {
+    if (!handsFree) {
+      speak(studySpeechRef.current, voiceLang);
+      return;
+    }
+    voiceRef.current?.stop();
+    speakThen(
+      `${studySpeechRef.current} ${GHOST_STUDY_CUE}`,
+      () => {
+        if (phaseRef.current === 'study') voiceRef.current?.start();
+      },
+      voiceLang,
+    );
+  }, [handsFree, voiceLang]);
+
   const onVoiceResult = useCallback(
     (event: VoiceResultEvent) => {
       const p = phaseRef.current;
@@ -263,14 +285,7 @@ function GhostTaskView({
             return;
           }
           if (cmd === 'repeat') {
-            voiceRef.current?.stop();
-            speakThen(
-              `${studySpeechRef.current} ${GHOST_STUDY_CUE}`,
-              () => {
-                if (phaseRef.current === 'study') voiceRef.current?.start();
-              },
-              voiceLang,
-            );
+            repeatPieces();
             return;
           }
         }
@@ -326,7 +341,7 @@ function GhostTaskView({
         }
       }
     },
-    [setVoiceTurnState, voiceLang],
+    [setVoiceTurnState, voiceLang, repeatPieces],
   );
 
   const voice = useVoice({
@@ -398,7 +413,7 @@ function GhostTaskView({
         if (phase === 'narrate') dispatch({ type: 'show_all' });
       },
       r: () => {
-        if (phase === 'study' && boardless && canSpeak()) speak(startDesc.spoken, voiceLang);
+        if (phase === 'study' && boardless && canSpeak()) repeatPieces();
       },
     },
     phase === 'study' || phase === 'narrate' || phase === 'feedback',
@@ -543,7 +558,7 @@ function GhostTaskView({
               <button
                 type="button"
                 data-testid="ghost-repeat-pieces"
-                onClick={() => speak(startDesc.spoken, voiceLang)}
+                onClick={repeatPieces}
                 className="min-h-12 rounded-xl bg-zinc-800 px-4 py-3 text-sm font-semibold text-zinc-100 hover:bg-zinc-700"
               >
                 Repeat pieces <span className="text-zinc-400">(R)</span>
@@ -656,6 +671,20 @@ function GhostTaskView({
       {phase === 'move' && (
         <div className="flex w-full max-w-md flex-col items-center gap-2">
           <p className="text-base font-semibold">Your move (you are {sideText})</p>
+          {state.pendingPromotion && (
+            <PromotionPicker
+              color={task.orientation}
+              square={state.pendingPromotion.to}
+              onPick={(piece, e) =>
+                dispatch({
+                  type: 'choose_promotion',
+                  piece,
+                  latencyMs: currentMoveLatency(e.timeStamp),
+                  inputMethod: e.inputMethod,
+                })
+              }
+            />
+          )}
           <form
             className="flex w-full gap-2"
             onSubmit={(e) => {
@@ -674,6 +703,10 @@ function GhostTaskView({
               value={moveText}
               onChange={(e) => setMoveText(e.target.value)}
               placeholder={boardless ? 'e.g. Qxf7+ or UCI (e2e4)' : 'e.g. Qxf7+ or click 2 squares'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
               data-testid="ghost-move-input"
               className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
             />
@@ -878,13 +911,13 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
   const statsRef = useRef({ reps: 0, correct: 0 });
   const wantReviewRef = useRef(!commute && searchParams.get('review') === '1');
 
-  useEffect(() => () => cancelSpeech(), []);
+  useEffect(() => () => cancelAllSpeech(), []);
 
   /** The next task: a due review when `review` is set and one is left, else the ladder's pick. */
   const showNext = useCallback(
     (mode: boolean, review: boolean) => {
       if (!puzzles || puzzles.length === 0) return;
-      cancelSpeech();
+      cancelAllSpeech();
       let item: ReviewItem | null = null;
       let task: ReturnType<typeof buildGhostTask> | null = null;
       if (review) {
@@ -989,7 +1022,7 @@ export function GhostPly({ commute }: { commute?: GhostCommute } = {}) {
   const handleNext = useCallback(() => {
     const c = commuteRef.current;
     if (c && commuteResultsRef.current.length >= c.tasks) {
-      cancelSpeech();
+      cancelAllSpeech();
       c.onFinished(commuteResultsRef.current);
       return;
     }

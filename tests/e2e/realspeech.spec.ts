@@ -15,8 +15,9 @@ type W = {
 };
 
 // Run it ALONE: $env:REAL_SPEECH='1'; npx.cmd playwright test realspeech --project=desktop
-// In the parallel suite other browsers share the Windows speech engine, and with 4 at once some
-// overlap still showed up (cause not found; see the testing-pass notes in AGENT_COLLAB.md).
+// In the parallel suite other browsers queue for the same Windows speech engine. With 4 at once a
+// line can wait longer than speechHardCapMs, so the mic opens before it is said (checked on
+// 2026-12-19: with a 60 s cap the overlap is 0). One browser, or a phone, has no such queue.
 test('real speech: the mic stays closed while the app talks (pause, repeat and a miss included)', async ({ page }, info) => {
   test.skip(process.env.REAL_SPEECH !== '1', 'real speech: run alone with REAL_SPEECH=1');
   test.skip(info.project.name !== 'desktop', 'one run is enough; it takes real speaking time');
@@ -30,31 +31,28 @@ test('real speech: the mic stays closed while the app talks (pause, repeat and a
     if (!synth) return;
     const speak = synth.speak.bind(synth);
     let current = '';
-    /** Utterances spoken and not yet ended (onend / onerror). */
-    let open = 0;
+    /**
+     * Whether the latest line is still being said, by its own events. (Counting every line not yet
+     * ended over-reported: a cancelled line may never send an end event, so the count leaked.)
+     */
+    let playing = false;
     (w as { __overlapLines?: string[] }).__overlapLines = [];
     synth.speak = (u) => {
       w.__lines! += 1;
       current = u.text;
-      open += 1;
-      let closed = false;
+      playing = true;
       const close = () => {
-        if (!closed) open -= 1;
-        closed = true;
+        if (current === u.text) playing = false;
       };
       u.addEventListener('end', close);
       u.addEventListener('error', close);
       speak(u);
     };
-    const cancel = synth.cancel.bind(synth);
-    synth.cancel = () => {
-      cancel();
-    };
     // The recognizer's own state, not the mic button's: the button re-renders a frame later,
     // which under a loaded parallel run showed up as false overlaps. And a line counts as
     // playing until its own end event: under load, `speaking` stays true for ~50 ms after it.
     setInterval(() => {
-      if (w.__fakeSpeech?.listening && synth.speaking && open > 0) {
+      if (w.__fakeSpeech?.listening && synth.speaking && playing) {
         w.__overlap! += 1;
         const lines = (w as { __overlapLines?: string[] }).__overlapLines!;
         if (lines[lines.length - 1] !== current) lines.push(current);

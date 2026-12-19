@@ -5,7 +5,7 @@ import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { syncParityGate } from '../db/paritySync';
 import { coordinateLockDrill } from '../drills/coordinateLock';
 import { pointerInputMethod } from '../engine/drill';
-import { speak } from '../engine/speech';
+import { speakThen } from '../engine/speech';
 import { useSettings } from '../hooks/useAttempts';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useHotkeys } from '../hooks/useHotkeys';
@@ -33,7 +33,7 @@ export function CoordinateLockView({
 
   useEffect(() => {
     if (handsFree && phase === 'prompt' && prompt) {
-      speak(coordinateLockDrill.speak(prompt), voiceLang);
+      return speakThen(coordinateLockDrill.speak(prompt), () => undefined, voiceLang);
     }
   }, [handsFree, phase, prompt, voiceLang]);
 

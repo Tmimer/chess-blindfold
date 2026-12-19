@@ -66,45 +66,71 @@ export function playLine(fen: string, ucis: readonly string[]): PlayedMove[] {
   return out;
 }
 
-function tryMove(fen: string, text: string): PlayedMove | null {
-  const chess = new Chess(fen);
-  try {
-    const mv = chess.move(text, { strict: false });
-    return { uci: `${mv.from}${mv.to}${mv.promotion ?? ''}`, san: mv.san, fenAfter: chess.fen() };
-  } catch {
-    return null;
-  }
-}
+const PROMOTIONS = 'qrbn';
+/** "e7e8q", "e7-e8=Q", "e7xd8(Q)": from, to, promotion letter. */
+const LONG_RE = /^([a-h][1-8])[-x:]?([a-h][1-8])(?:[=/(]?([a-z])\)?)?$/;
+/** "e4", "exd5", "ed5", "e8=Q": from-file, from-rank, to, promotion letter. */
+const PAWN_RE = /^([a-h])?([1-8])?[-x:]?([a-h][1-8])(?:[=/(]?([a-z])\)?)?$/;
+/** "Nf3", "Nbd2", "R1xe2", "Qh4xe1": piece, from-file, from-rank, to. */
+const PIECE_RE = /^([kqrbn])([a-h])?([1-8])?[-x:]?([a-h][1-8])$/;
 
 /**
  * Parse what a person typed: UCI ("g1f3", "e7e8q"), SAN ("Nf3", "exd5", "O-O", "e8=Q+"),
- * forgiving about case of the piece letter, "0-0", "x", "+", "#", "!", "?" and spaces.
- * Returns null when it is not a legal move in this position.
+ * forgiving about letter case, "0-0", "x", "+", "#", "!", "?", "e.p." and spaces.
+ *
+ * Matched against the legal moves directly, and only a single match counts: null when the
+ * entry is illegal, ambiguous ("Nd2" with two knights) or names an impossible promotion.
+ * (chess.js's lenient mode returns the first match, so "exd8" became exd8=N.) A promotion
+ * with no piece named is a queen. "bc4" is the b-pawn's capture if legal, else the bishop;
+ * "Bc4" is always the bishop.
  */
 export function parseMoveInput(fen: string, raw: string): PlayedMove | null {
-  let s = raw.trim().replace(/\s+/g, '').replace(/[!?]+$/g, '');
+  const s = raw
+    .replace(/\s+/g, '')
+    .replace(/([1-8])e\.?p\.?(?=[+#!?]*$)/i, '$1')
+    .replace(/[+#!?]+$/, '');
   if (s === '') return null;
-  const lower = s.toLowerCase();
-  if (UCI_RE.test(lower)) {
-    try {
-      return playUci(fen, lower);
-    } catch {
-      return null;
-    }
-  }
-  s = s.replace(/0/g, 'O').replace(/^o-o(-o)?/i, (x) => x.toUpperCase());
-  const candidates = [s];
-  // "nf3" -> "Nf3"; "bc4" is ambiguous (pawn on b-file vs bishop), so try both.
-  if (/^[nbrqk]/.test(s)) candidates.push(s[0]!.toUpperCase() + s.slice(1));
-  // "e8q" / "e8Q" -> "e8=Q"
-  candidates.push(...candidates.map((c) => c.replace(/([a-h][18])([qrbnQRBN])([+#]?)$/, (_, sq, p, ck) => `${sq}=${String(p).toUpperCase()}${ck}`)));
-  for (const c of candidates) {
-    const r = tryMove(fen, c);
-    if (r) return r;
-  }
-  return null;
-}
+  const chess = new Chess(fen);
+  const legal = chess.moves({ verbose: true });
+  type Legal = (typeof legal)[number];
+  const pick = (test: (m: Legal) => boolean, promo?: string): Legal[] => {
+    if (promo !== undefined && !PROMOTIONS.includes(promo)) return [];
+    return legal.filter((m) => (m.promotion ? m.promotion === (promo ?? 'q') : promo === undefined) && test(m));
+  };
 
+  let hits: Legal[] = [];
+  const low = s.toLowerCase();
+  const castle = /^[o0]-?[o0](-?[o0])?$/.exec(low);
+  const long = LONG_RE.exec(low);
+  if (castle) {
+    hits = pick((m) => (castle[1] ? m.isQueensideCastle() : m.isKingsideCastle()));
+  } else if (long) {
+    hits = pick((m) => m.from === long[1] && m.to === long[2], long[3]);
+  } else {
+    const pawn = PAWN_RE.exec(low.replace(/^p(?=[a-h])/, ''));
+    const piece = PIECE_RE.exec(low);
+    const asPawn = () =>
+      pawn
+        ? pick(
+            (m) => m.piece === 'p' && m.to === pawn[3] && (!pawn[1] || m.from[0] === pawn[1]) && (!pawn[2] || m.from[1] === pawn[2]),
+            pawn[4],
+          )
+        : [];
+    const asPiece = () =>
+      piece
+        ? pick(
+            (m) =>
+              m.piece === piece[1] && m.to === piece[4] && (!piece[2] || m.from[0] === piece[2]) && (!piece[3] || m.from[1] === piece[3]),
+          )
+        : [];
+    // Only a "b" can be both: the b-file or a bishop.
+    hits = piece && s[0] === 'B' ? asPiece() : asPawn();
+    if (hits.length === 0 && piece && s[0] !== 'B') hits = asPiece();
+  }
+  if (hits.length !== 1) return null;
+  const m = hits[0]!;
+  return { uci: `${m.from}${m.to}${m.promotion ?? ''}`, san: m.san, fenAfter: m.after };
+}
 export function isCheckmateAfter(fen: string): boolean {
   return new Chess(fen).isCheckmate();
 }
@@ -126,9 +152,16 @@ export function legalDests(fen: string): Map<Square, Square[]> {
   return dests;
 }
 
-/** Convert a board drag/click (from -> to) to UCI, auto-promoting pawns to queen. */
-export function boardMoveToUci(fen: string, from: Square, to: Square): string {
+/** True when from -> to is a legal pawn move to the last rank, so the board must ask for a piece. */
+export function isPromotionMove(fen: string, from: Square, to: Square): boolean {
+  return new Chess(fen).moves({ verbose: true }).some((m) => m.from === from && m.to === to && m.promotion !== undefined);
+}
+
+export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
+
+/** Convert a board drag/click (from -> to) to UCI. A promotion becomes `promotion`, a queen by default. */
+export function boardMoveToUci(fen: string, from: Square, to: Square, promotion: PromotionPiece = 'q'): string {
   const piece = pieceAt(fen, from);
   const isPromo = (piece === 'wP' && to[1] === '8') || (piece === 'bP' && to[1] === '1');
-  return isPromo ? `${from}${to}q` : `${from}${to}`;
+  return isPromo ? `${from}${to}${promotion}` : `${from}${to}`;
 }
