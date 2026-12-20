@@ -83,7 +83,7 @@ export function GeometryLinkView({
             type="button"
             data-testid={`geo-mode-${m.id}`}
             onClick={() => onModeChange(m.id)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`min-h-12 min-w-12 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               mode === m.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >

@@ -112,10 +112,11 @@
 
 ---
 
-### P1-8. `[REOPENED]` `NameSquareDrill` and `RelativeSquareDrill` wipe and drop a 2-key answer entered during the pre-paint `rAF` window
-- **Area:** Pillar 0 (`/#/drill/name`) & Pillar 1 (`/#/drill/relative`)
-- **Re-Verification (`5a4a3d5`):** **Not fixed.** `src/pages/NameSquareDrill.tsx:46–54` and `src/pages/RelativeSquareDrill.tsx:47–53` were not updated in `d059a71`/`5a4a3d5`. Both still reset `entryRef.current = EMPTY_ENTRY` and `setEntry(EMPTY_ENTRY)` *before* calling `session.answer(r.square, e)`, which still returns early while `shownAtRef.current === null` prior to the first `requestAnimationFrame` callback.
-- **Impact:** Low-frequency rapid-input edge case (normal sequential typing after first paint works cleanly).
+### P1-8. `[VERIFIED]` `NameSquareDrill` and `RelativeSquareDrill` wipe and drop a 2-key answer entered during the pre-paint `rAF` window
+- **Area:** Pillar 0 (`/#/drill/name`) & Pillar 1 (`/#/drill/relative`); the same code was in Pillar 1 Ray-Casting (`/#/drill/ray`, square answers)
+- **Reopened on `5a4a3d5`:** the pages reset the entry *before* calling `session.answer()`, which returns early until the first `requestAnimationFrame` after the prompt commits.
+- **Fix (`a693d76`):** `session.answer()` now returns whether it took the answer (`src/hooks/useDrillSession.ts`). New `enterSquareKey()` (`src/drills/squareEntry.ts`) clears the entry only on an accepted answer; a refused one leaves the file selected, so one more rank key finishes it. Name, Relative and Ray-Casting use it, and their per-prompt reset is now a layout effect, so it can't wipe a key typed between commit and paint. Input stays locked until the prompt paints: an answer can never be to a prompt that wasn't on screen (with a 0 ms pause after a correct answer, the lock is what stops a rolled-over key answering the next prompt).
+- **Verification:** `tests/e2e/reopened.spec.ts` › `P1-8: … keeps a square typed before the prompt paints` (holds `rAF` after rep 1, types file + rank, expects `e_` and no answer, releases, one rank key answers: desktop + mobile, Name + Relative). It failed before the fix (`Expected "g_"`, `Received "__"`). Unit: `squareEntry.test.ts` › `enterSquareKey (P1-8)` (3 tests).
 
 ---
 

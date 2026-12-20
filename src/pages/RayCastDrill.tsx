@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { ChessBoard } from '../components/ChessBoard';
 import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { AnswerButton } from '../components/drill/AnswerButton';
+import { SquareKeypad } from '../components/drill/SquareKeypad';
 import { DrillShell } from '../components/drill/DrillShell';
 import type { InputMethod, Square } from '../db/schema';
 import { createRayCastDrill, type RayPrompt } from '../drills/rayCast';
@@ -150,33 +151,7 @@ function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: Side
                   <div className="text-center font-mono text-3xl font-bold tracking-widest" data-testid="ray-entry">
                     {formatEntry(entry)}
                   </div>
-                  <div className="flex gap-1">
-                    {FILES.map((f) => (
-                      <AnswerButton
-                        key={f}
-                        size="sm"
-                        testId={`ray-file-${f}`}
-                        className={`${btn} ${entry.file === f ? 'ring-2 ring-sky-400' : ''}`}
-                        onAnswer={(e) => pressSquareKey(f, e)}
-                      >
-                        {f}
-                      </AnswerButton>
-                    ))}
-                  </div>
-                  <div className="flex gap-1">
-                    {RANKS.map((r) => (
-                      <AnswerButton
-                        key={r}
-                        size="sm"
-                        testId={`ray-rank-${r}`}
-                        disabled={entry.file === null}
-                        className={btn}
-                        onAnswer={(e) => pressSquareKey(r, e)}
-                      >
-                        {r}
-                      </AnswerButton>
-                    ))}
-                  </div>
+                  <SquareKeypad idPrefix="ray" entry={entry} className={btn} onKey={pressSquareKey} />
                   <AnswerButton size="sm" testId="ray-none" hint="0" className={btn} onAnswer={(e) => answer('none', e)}>
                     None
                   </AnswerButton>

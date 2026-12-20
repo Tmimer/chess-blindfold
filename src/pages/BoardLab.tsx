@@ -30,14 +30,14 @@ export function BoardLab() {
       <h1 className="text-xl font-bold">Board lab</h1>
       <div className="flex flex-wrap gap-2 text-sm">
         {VIS.map((v) => (
-          <button key={v} type="button" onClick={() => setVis(v)} className={`rounded px-2 py-1 ${v === vis ? 'bg-sky-600' : 'bg-zinc-800'}`}>
+          <button key={v} type="button" onClick={() => setVis(v)} className={`min-h-12 min-w-12 rounded px-3 py-1 ${v === vis ? 'bg-sky-600' : 'bg-zinc-800'}`}>
             {v}
           </button>
         ))}
-        <button type="button" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} className="rounded bg-zinc-800 px-2 py-1">
+        <button type="button" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} className="min-h-12 rounded bg-zinc-800 px-3 py-1">
           flip ({orientation})
         </button>
-        <button type="button" onClick={() => void askEngine()} className="rounded bg-zinc-800 px-2 py-1" data-testid="lab-engine">
+        <button type="button" onClick={() => void askEngine()} className="min-h-12 rounded bg-zinc-800 px-3 py-1" data-testid="lab-engine">
           engine move
         </button>
         <span data-testid="lab-engine-out" className="self-center text-zinc-400">

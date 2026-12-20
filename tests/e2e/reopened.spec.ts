@@ -77,3 +77,102 @@ for (const drill of [
     await expect(page.getByTestId('drill-progress')).toContainText('2 ✓');
   });
 }
+
+// P2-1: every tap target is at least 48×48 px on a 390×844 phone.
+
+/** Visible interactive elements smaller than 48×48 px, as "testid "text" w×h". */
+async function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const els = [...document.querySelectorAll('button, a[href], input, select, summary, [role="button"]')] as HTMLElement[];
+    return els
+      .filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' && (b.width < 48 || b.height < 48);
+      })
+      .map((e) => {
+        const b = e.getBoundingClientRect();
+        const text = (e.textContent ?? '').trim().slice(0, 24);
+        return `${e.dataset.testid ?? e.tagName.toLowerCase()} "${text}" ${b.width.toFixed(1)}×${b.height.toFixed(1)}`;
+      });
+  });
+}
+
+async function expectAllTargets(page: Page, label: string): Promise<void> {
+  await waitForPaint(page);
+  expect(await smallTargets(page), `${label}: targets under 48×48 px`).toEqual([]);
+}
+
+async function expectKeypad(page: Page, prefix: string): Promise<void> {
+  for (const k of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', '1', '2', '3', '4', '5', '6', '7', '8']) {
+    const id = `${prefix}-${/\d/.test(k) ? 'rank' : 'file'}-${k}`;
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.width, `${id} width`).toBeGreaterThanOrEqual(48);
+    expect(box.height, `${id} height`).toBeGreaterThanOrEqual(48);
+  }
+}
+
+test.describe('P2-1 at 390×844', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the reported keypads and the heatmap filter are 48×48 or larger', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'one viewport is enough');
+    await page.goto('/#/drill/name');
+    await expect(page.getByTestId('name-file-a')).toBeVisible();
+    await expectKeypad(page, 'name');
+
+    await page.goto('/#/drill/relative');
+    await expect(page.getByTestId('relative-file-a')).toBeVisible();
+    await expectKeypad(page, 'relative');
+
+    // Ray-Casting asks a square only for some questions: answer others until one does.
+    await page.goto('/#/drill/ray');
+    await expect(page.getByTestId('ray-prompt')).toBeVisible();
+    for (let i = 0; i < 60 && !(await page.getByTestId('ray-file-a').isVisible()); i++) {
+      await waitForPaint(page);
+      for (const id of ['ray-yes', 'ray-count-0']) {
+        if (await page.getByTestId(id).isVisible()) {
+          await page.getByTestId(id).dispatchEvent('pointerdown', { button: 0 });
+          break;
+        }
+      }
+      await page.keyboard.press(' ');
+    }
+    await expectKeypad(page, 'ray');
+
+    // The heatmap filter needs some attempts to show; the ray reps above logged them.
+    await page.goto('/#/stats');
+    for (const id of ['diag-perspective-all', 'diag-perspective-white', 'diag-perspective-black']) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.width, `${id} width`).toBeGreaterThanOrEqual(48);
+      expect(box.height, `${id} height`).toBeGreaterThanOrEqual(48);
+    }
+  });
+
+  test('no route has a target under 48×48', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'one viewport is enough');
+    test.setTimeout(120_000);
+    for (const route of [
+      '', 'drill/color', 'drill/coordinates', 'drill/geometry', 'drill/knight', 'drill/name', 'drill/ray',
+      'drill/slider', 'drill/relative', 'ghost', 'play', 'replay', 'warmup', 'commute', 'stats', 'settings',
+      'lab/board', 'lab/reconstruct',
+    ]) {
+      await page.goto(`/#/${route}`);
+      await page.waitForLoadState('networkidle');
+      await page.waitForTimeout(500);
+      await expectAllTargets(page, `/#/${route}`);
+    }
+    // A few states past the start screens.
+    await page.goto('/#/play');
+    await page.getByTestId('play-start').click();
+    await expectAllTargets(page, '/#/play in a game');
+    await page.goto('/#/ghost');
+    await page.getByTestId('ghost-start').click();
+    await expectAllTargets(page, '/#/ghost started');
+    await page.goto('/#/replay');
+    await page.getByTestId('replay-game').first().click();
+    await expectAllTargets(page, '/#/replay game');
+    await page.goto('/#/commute');
+    await page.getByTestId('commute-start').click();
+    await expectAllTargets(page, '/#/commute started');
+  });
+});

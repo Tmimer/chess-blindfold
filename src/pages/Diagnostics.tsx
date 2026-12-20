@@ -73,7 +73,7 @@ function Segmented<T extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.id)}
           data-testid={testId ? `${testId}-${o.id}` : undefined}
-          className={`min-h-12 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
+          className={`min-h-12 min-w-12 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
             value === o.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
           }`}
         >

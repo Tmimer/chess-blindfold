@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AnswerButton } from '../components/drill/AnswerButton';
+import { SquareKeypad } from '../components/drill/SquareKeypad';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid } from '../components/SquareGrid';
@@ -109,36 +109,7 @@ export function RelativeSquareView({
             </PerspectiveFrame>
           </div>
         ) : (
-          <div className="flex w-full max-w-md flex-col gap-1.5">
-            <div className="flex gap-1">
-              {FILES.map((f) => (
-                <AnswerButton
-                  key={f}
-                  size="sm"
-                  testId={`relative-file-${f}`}
-                  disabled={phase !== 'prompt'}
-                  className={`bg-zinc-800 text-zinc-100 hover:bg-zinc-700 ${entry.file === f ? 'ring-2 ring-sky-400' : ''}`}
-                  onAnswer={(e) => press(f, e)}
-                >
-                  {f}
-                </AnswerButton>
-              ))}
-            </div>
-            <div className="flex gap-1">
-              {RANKS.map((r) => (
-                <AnswerButton
-                  key={r}
-                  size="sm"
-                  testId={`relative-rank-${r}`}
-                  disabled={phase !== 'prompt' || entry.file === null}
-                  className="bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
-                  onAnswer={(e) => press(r, e)}
-                >
-                  {r}
-                </AnswerButton>
-              ))}
-            </div>
-          </div>
+          <SquareKeypad idPrefix="relative" entry={entry} disabled={phase !== 'prompt'} onKey={press} />
         )}
       </div>
     </DrillShell>

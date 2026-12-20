@@ -107,7 +107,7 @@ export function Settings() {
               value={pct}
               data-testid="black-ratio-slider"
               onChange={(e) => void saveSettings({ forceBlackRatio: Number(e.target.value) / 100 })}
-              className="h-2 w-full cursor-pointer accent-sky-500"
+              className="h-12 w-full cursor-pointer accent-sky-500"
             />
           </div>
         )}
@@ -163,7 +163,7 @@ export function Settings() {
           aria-label="Session length in reps"
           data-testid="session-length-slider"
           onChange={(e) => void saveSettings({ sessionLengthReps: Number(e.target.value) })}
-          className="h-2 w-full cursor-pointer accent-sky-500"
+          className="h-12 w-full cursor-pointer accent-sky-500"
         />
       </div>
 
@@ -216,7 +216,7 @@ export function Settings() {
             value={sec}
             data-testid="ghost-speed-slider"
             onChange={(e) => void saveSettings({ ghostMsPerPly: Math.round(Number(e.target.value) * 1000) })}
-            className="h-2 w-full cursor-pointer accent-sky-500"
+            className="h-12 w-full cursor-pointer accent-sky-500"
           />
         </div>
 
@@ -273,7 +273,7 @@ export function Settings() {
             value={Math.min(10, Math.max(1, settings.replaySecondsPerMove ?? 3))}
             data-testid="replay-pace-slider"
             onChange={(e) => void saveSettings({ replaySecondsPerMove: Number(e.target.value) })}
-            className="h-2 w-full cursor-pointer accent-sky-500"
+            className="h-12 w-full cursor-pointer accent-sky-500"
           />
         </div>
         <div className="flex items-center justify-between gap-2 text-sm">
@@ -352,7 +352,7 @@ export function Settings() {
             value={blindElo}
             data-testid="blind-elo-slider"
             onChange={(e) => void saveSettings({ blindElo: Number(e.target.value) })}
-            className="h-2 w-full cursor-pointer accent-sky-500"
+            className="h-12 w-full cursor-pointer accent-sky-500"
           />
         </div>
 
