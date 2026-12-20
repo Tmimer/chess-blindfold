@@ -176,3 +176,52 @@ test.describe('P2-1 at 390×844', () => {
     await expectAllTargets(page, '/#/commute started');
   });
 });
+
+// P2-4: the remaining polish.
+
+test('P2-4: rapid taps in a drill select no text', async ({ page }) => {
+  await page.goto('/#/drill/coordinates');
+  await expect(page.getByTestId('coord-prompt')).toBeVisible();
+  const prompt = page.getByTestId('coord-prompt');
+  expect(await prompt.evaluate((el) => getComputedStyle(el).userSelect)).toBe('none');
+  await prompt.dblclick();
+  await prompt.click({ clickCount: 3 });
+  expect(await page.evaluate(() => String(window.getSelection() ?? ''))).toBe('');
+});
+
+test('P2-4: a voice-only game shows no board, and typing is folded away', async ({ page }) => {
+  await page.goto('/#/play?voice=1');
+  await page.getByTestId('play-start').click();
+  await expect(page.getByTestId('play-game')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('play-voice-only-note')).toBeVisible();
+  await expect(page.getByTestId('play-board')).toHaveCount(0);
+  await expect(page.getByTestId('voice-mic-btn')).toBeVisible();
+  await expect(page.getByTestId('play-move-input')).toBeHidden();
+  await page.getByTestId('play-type-instead').locator('summary').click();
+  await expect(page.getByTestId('play-move-input')).toBeVisible();
+
+  // At the end the board can still be revealed.
+  await page.getByTestId('play-resign').click();
+  await page.getByTestId('play-resign-confirm').click();
+  await expect(page.getByTestId('play-gameover')).toBeVisible();
+  await page.getByTestId('play-reveal').click();
+  await expect(page.getByTestId('play-board')).toBeVisible();
+});
+
+test('P2-4: the board is not rebuilt when it turns view-only', async ({ page }) => {
+  await page.goto('/#/play');
+  await page.getByTestId('play-start').click();
+  await expect(page.getByTestId('play-move-input')).toBeEnabled({ timeout: 25_000 });
+  await page.evaluate(() => {
+    (window as unknown as { __cgBoard: Element | null }).__cgBoard = document.querySelector('[data-testid="play-board"] cg-board');
+  });
+  await page.getByTestId('play-resign').click();
+  await page.getByTestId('play-resign-confirm').click();
+  await expect(page.getByTestId('play-gameover')).toBeVisible();
+  // Interactive while playing, view-only after: the same Chessground board throughout.
+  const same = await page.evaluate(
+    () => document.querySelector('[data-testid="play-board"] cg-board') === (window as unknown as { __cgBoard: Element | null }).__cgBoard,
+  );
+  expect(same).toBe(true);
+  await expect(page.locator('[data-testid="play-board"] .cg-wrap')).not.toHaveClass(/manipulable/);
+});

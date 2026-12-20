@@ -65,7 +65,7 @@ export function DrillShell({
       {phase === 'loading' && <p className="py-16 text-center text-zinc-500">Loading…</p>}
       {phase === 'complete' && showSummary && <SessionSummary attempts={session.attempts} onRestart={session.restart} />}
       {(phase === 'prompt' || phase === 'feedback') && (
-        <div className="relative flex flex-col gap-3 rounded-2xl">
+        <div className="relative flex select-none flex-col gap-3 rounded-2xl" data-testid="drill-area">
           {children}
           {voiceBar}
           {flash && (

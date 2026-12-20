@@ -453,7 +453,10 @@ test('R34.6: phone polish at 375x812 and 390x844 across M5 screens', async ({ pa
     await page.getByTestId('play-resume').click();
     await expect(page.getByTestId('play-game')).toBeVisible({ timeout: 25_000 });
     await expectNoOverflow(page, `/play game (${vp.width})`);
-    for (const id of ['play-resign', 'play-move-input', 'play-move-submit', 'play-toggle-movelist', 'voice-mic-btn']) {
+    // P2-4: voice only has no board, and typing is folded away.
+    await expect(page.getByTestId('play-board')).toHaveCount(0);
+    await page.getByTestId('play-type-instead').locator('summary').click();
+    for (const id of ['play-resign', 'play-type-instead', 'play-move-input', 'play-move-submit', 'play-toggle-movelist', 'voice-mic-btn']) {
       await expectMinTarget(page.getByTestId(id), `play game ${id} (${vp.width})`);
     }
 

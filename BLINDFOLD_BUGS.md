@@ -11,8 +11,8 @@
 
 ### Re-Verification Status Summary
 - **P0:** **4 / 4 `[VERIFIED]`** (0 reopened)
-- **P1:** **9 / 10 `[VERIFIED]`**, **1 / 10 `[REOPENED]`** (`P1-8`)
-- **P2:** **2 / 4 `[VERIFIED]`**, **2 / 4 `[REOPENED]`** (`P2-1` partially fixed, `P2-4` partially fixed)
+- **P1:** **10 / 10 `[VERIFIED]`** (`P1-8` fixed in `a693d76`, 2026-12-20)
+- **P2:** **4 / 4 `[VERIFIED]`** (`P2-1` fixed in `9fc7d34`, `P2-4` in the commit after it, 2026-12-20)
 
 ---
 
@@ -140,7 +140,7 @@
 
 ## P2 — Mobile (`390×844`) & UX Friction
 
-### P2-1. `[REOPENED]` Multiple interactive buttons violate the `48×48 px` minimum tap target size on Mobile (`390×844`) *(Partially Fixed)*
+### P2-1. `[VERIFIED]` Multiple interactive buttons violate the `48×48 px` minimum tap target size on Mobile (`390×844`) *(Partially Fixed)*
 - **Area:** Mobile (`390×844`) across Pillars 0–4, Diagnostics, and Settings
 - **Verified Fixed (`boundingBox()` at `390×844` on `5a4a3d5`):**
   - **`VoiceBar` mic button (`voice-mic-btn`):** **`93.6 × 48 px`** (fixed from `89.6 × 26 px`; `min-h-12 min-w-12` added in `VoiceBar.tsx:84`).
@@ -151,6 +151,9 @@
   - **`/#/drill/relative` file & rank keypads (`relative-file-a..h`, `relative-rank-1..8`):** **`41.25 × 48 px`** (width `< 48 px`).
   - **`/#/drill/ray` `square_or_none` keypad (`ray-file-a..h`, `ray-rank-1..8`):** same 8-column row (`< 48 px` wide).
   - **`/#/stats` `All` heatmap filter button:** **`34.3 × 48 px`** (width `< 48 px`).
+
+- **Fix (`9fc7d34`, 2026-12-20):** a shared `SquareKeypad` (`src/components/drill/SquareKeypad.tsx`) for Name, Relative and Ray-Casting: two rows of eight, edge to edge on phones, so each key is 48.75 × 48 px at 390 px and the board keeps its size. (A 4-column layout was tried first, but it pushed the last row under the bottom nav.) The Diagnostics filter buttons are now at least 48 px wide. The sweep also found and fixed three targets the report didn't list: the Diagonal & Knight mode buttons (24 px tall), the Settings sliders (8 px) and the Board Lab buttons (28 px).
+- **Verification:** `tests/e2e/reopened.spec.ts` › `P2-1 at 390×844` measures every reported key and filter, and sweeps every route (plus a started game, Ghost-Ply, Replay and Commute) for any button, link or input under 48 × 48. Result: none. Note: at 375 px wide the keys are 46.9 px.
 
 ---
 
@@ -171,7 +174,7 @@
 
 ---
 
-### P2-4. `[REOPENED]` Copy, pluralization, text-selection, and render-efficiency polish issues *(Partially Fixed)*
+### P2-4. `[VERIFIED]` Copy, pluralization, text-selection, and render-efficiency polish issues *(Partially Fixed)*
 - **Verified Fixed (`5a4a3d5`):**
   - **Dashboard `commute-cta` copy:** Now reads `"Hands-free and eyes-free: four voice drills, no-board Ghost-Ply, and a classic opening."` (verified live on Desktop & Mobile).
   - **Blindfold Game resume banner pluralization:** Now reads **`"1 move"`** (singular, verified live on Desktop: `"white vs 1320 Elo · Empty Board · 1 move"`).
@@ -179,6 +182,12 @@
   - Rapid clicking `SquareGrid` on `/#/drill/coordinates` still lacks `select-none` on the drill wrapper.
   - `/#/play?voice=1` still renders the visual board and text move input alongside `VoiceBar`.
   - `src/components/ChessBoard.tsx:83–101` still destroys/recreates Chessground when `interactive` toggles and calls `apiRef.current?.set(toConfig(props))` without a dependency array (no visual piece flash observed).
+
+- **Fix (2026-12-20, the commit after `9fc7d34`):**
+  - `DrillShell`'s drill area is `select-none`, so rapid taps in any drill select no text.
+  - A voice-only game (`/#/play?voice=1`) draws no board (it can still be revealed after the game) and folds the text box under "Type a move instead".
+  - `ChessBoard` creates one Chessground per board and switches `viewOnly` with `set()` instead of rebuilding the board. It calls `set()` only when the config changes (`boardConfigKey`, `src/components/boardConfig.ts`), plus once after each user move so a refused move snaps back.
+- **Verification:** `tests/e2e/reopened.spec.ts` › `P2-4: …` (3 tests; the board test failed on the old `ChessBoard`), `src/components/boardConfig.test.ts` (4 tests).
 
 ---
 

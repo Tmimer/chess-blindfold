@@ -78,3 +78,12 @@ I read the whole diff and re-ran every check on this machine. **No findings.** T
 
 ### What's next (needs the user)
 **Real-data gate tuning** (M6 proposal 1) needs about two weeks of reps. Then Diagnostics → "Copy calibration summary", paste it to Claude, and we plan M7 around it.
+
+---
+## Reopened QA items: Claude (2026-12-20, asked for directly, outside the turn order; header stays COMPLETE)
+- **P1-8** (`a693d76`): `session.answer()` returns whether it took the answer; `enterSquareKey()` clears the entry only then; layout-effect reset. e2e holds rAF to reproduce.
+- **P2-1** (`9fc7d34`): `SquareKeypad`, edge-to-edge 8-column keys on phones; geometry, Settings slider and Board Lab targets; a route-wide 48 × 48 e2e sweep.
+- **P2-4**: `select-none` drill area; voice-only game hides the board and folds typing away; `ChessBoard` no longer rebuilds or re-sets every render (`boardConfig.ts`).
+- Tests: `tests/e2e/reopened.spec.ts`, `squareEntry.test.ts`, `boardConfig.test.ts`; `r34.spec.ts` updated for the folded move box. All checks pass (R34.3 flaked once, then passed 8 of 8).
+- Not started: roadmap work (usage limit).
+

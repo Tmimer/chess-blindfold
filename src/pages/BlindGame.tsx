@@ -749,6 +749,39 @@ export function BlindGame() {
     : undefined;
   const pgn = phase === 'gameover' ? toPgn(game) : '';
 
+  const moveForm = (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitUserMove(moveInput);
+      }}
+    >
+      <input
+        ref={moveInputElRef}
+        type="text"
+        value={moveInput}
+        onChange={(e) => setMoveInput(e.target.value)}
+        disabled={!userTurn}
+        placeholder={userTurn ? 'Your move (SAN or UCI)' : engineThinking ? 'Engine thinking…' : 'Wait…'}
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        data-testid="play-move-input"
+        className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none disabled:opacity-50"
+      />
+      <button
+        type="submit"
+        disabled={!userTurn}
+        data-testid="play-move-submit"
+        className="min-h-12 rounded-xl bg-sky-600 px-4 font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
+      >
+        Play
+      </button>
+    </form>
+  );
+
   return (
     <section className="flex flex-col items-center gap-3" data-testid="play-game" data-phase={phase}>
       <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
@@ -780,22 +813,29 @@ export function BlindGame() {
         </div>
       )}
 
-      <div className="w-full max-w-[min(92vw,52vh)]">
-        <ChessBoard
-          fen={fenNow}
-          orientation={game.userColor}
-          visibility={revealed ? 'normal' : game.visibility}
-          coordinates={false}
-          lastMove={lastMovePair}
-          showDests={game.visibility === 'normal'}
-          movable={phase === 'playing' ? { color: game.userColor, dests } : undefined}
-          onMove={(from, to) => {
-            if (isPromotionMove(fenNow, from, to)) setPromotion({ from, to });
-            else submitUserMove(boardMoveToUci(fenNow, from, to));
-          }}
-          testId="play-board"
-        />
-      </div>
+      {voiceOnly && !revealed && phase === 'playing' && (
+        <p className="py-6 text-center text-sm text-zinc-400" data-testid="play-voice-only-note">
+          Voice only: listen, then say your move. No board.
+        </p>
+      )}
+      {(!voiceOnly || revealed) && (
+        <div className="w-full max-w-[min(92vw,52vh)]">
+          <ChessBoard
+            fen={fenNow}
+            orientation={game.userColor}
+            visibility={revealed ? 'normal' : game.visibility}
+            coordinates={false}
+            lastMove={lastMovePair}
+            showDests={game.visibility === 'normal'}
+            movable={phase === 'playing' ? { color: game.userColor, dests } : undefined}
+            onMove={(from, to) => {
+              if (isPromotionMove(fenNow, from, to)) setPromotion({ from, to });
+              else submitUserMove(boardMoveToUci(fenNow, from, to));
+            }}
+            testId="play-board"
+          />
+        </div>
+      )}
 
       {phase === 'playing' && (
         <div className="flex w-full max-w-md flex-col gap-2">
@@ -809,36 +849,16 @@ export function BlindGame() {
               }}
             />
           )}
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitUserMove(moveInput);
-            }}
-          >
-            <input
-              ref={moveInputElRef}
-              type="text"
-              value={moveInput}
-              onChange={(e) => setMoveInput(e.target.value)}
-              disabled={!userTurn}
-              placeholder={userTurn ? 'Your move (SAN or UCI)' : engineThinking ? 'Engine thinking…' : 'Wait…'}
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-              data-testid="play-move-input"
-              className="min-h-12 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 font-mono text-base text-white placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!userTurn}
-              data-testid="play-move-submit"
-              className="min-h-12 rounded-xl bg-sky-600 px-4 font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
-            >
-              Play
-            </button>
-          </form>
+          {voiceOnly ? (
+            <details className="group" data-testid="play-type-instead">
+              <summary className="flex min-h-12 cursor-pointer select-none items-center justify-center rounded-xl text-sm text-zinc-400 hover:text-zinc-200">
+                Type a move instead
+              </summary>
+              {moveForm}
+            </details>
+          ) : (
+            moveForm
+          )}
           {illegalMsg && (
             <p className="text-center text-sm text-red-400" data-testid="play-illegal-msg">
               {illegalMsg}
