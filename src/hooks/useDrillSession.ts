@@ -46,7 +46,12 @@ export interface DrillSessionState<P, A> {
 }
 
 export interface DrillSession<P, A> extends DrillSessionState<P, A> {
-  answer(value: A, event: AnswerEvent): void;
+  /**
+   * Grades and records an answer. Returns false when it was not taken: outside the
+   * prompt phase, or before the prompt has painted (input is locked until then, so
+   * an answer can never be to a prompt that was not on screen).
+   */
+  answer(value: A, event: AnswerEvent): boolean;
   /** Skip the rest of the feedback pause (e.g. Space). No-op outside feedback. */
   advance(): void;
   restart(): void;
@@ -202,9 +207,9 @@ export function useDrillSession<P extends DrillPromptBase, A>(
   }, [makePrompt]);
 
   const answer = useCallback(
-    (value: A, event: AnswerEvent) => {
+    (value: A, event: AnswerEvent): boolean => {
       const s = stateRef.current;
-      if (s.phase !== 'prompt' || s.prompt === null || shownAtRef.current === null) return;
+      if (s.phase !== 'prompt' || s.prompt === null || shownAtRef.current === null) return false;
       const d = defRef.current;
       const prompt = s.prompt;
       const grade = d.grade(prompt, value);
@@ -230,6 +235,7 @@ export function useDrillSession<P extends DrillPromptBase, A>(
       optsRef.current.onAnswered?.(attempt);
       if (pause <= 0) goNext();
       else timerRef.current = setTimeout(goNext, pause);
+      return true;
     },
     [goNext],
   );

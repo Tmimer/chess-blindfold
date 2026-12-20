@@ -32,6 +32,17 @@ export function pressEntryKey(state: EntryState, key: string): { state: EntrySta
   return { state, square: null };
 }
 
+/**
+ * One key into the entry buffer. A finished square goes to `submit`; the buffer
+ * clears only if `submit` takes it. If the answer is refused (input is locked until
+ * the prompt paints), the file stays selected, so one more rank key finishes it.
+ */
+export function enterSquareKey(state: EntryState, key: string, submit: (square: Square) => boolean): EntryState {
+  const r = pressEntryKey(state, key);
+  if (r.square === null) return r.state;
+  return submit(r.square) ? r.state : state;
+}
+
 export function formatEntry(state: EntryState): string {
   return state.file !== null ? `${state.file}_` : '__';
 }

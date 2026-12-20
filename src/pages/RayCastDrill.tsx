@@ -1,14 +1,14 @@
 // Pillar 1: Ray-Casting. A sparse position is read as a piece list (no board), then one
 // spatial question. The board only appears after answering, as the learning reveal.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
 import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import type { InputMethod, Square } from '../db/schema';
 import { createRayCastDrill, type RayPrompt } from '../drills/rayCast';
-import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
+import { EMPTY_ENTRY, enterSquareKey, formatEntry, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
 import type { Puzzle } from '../engine/ghostPly';
 import type { RayAnswer } from '../engine/rayCast';
@@ -38,7 +38,8 @@ function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: Side
 
   const entryRef = useRef<EntryState>(EMPTY_ENTRY);
   const [entry, setEntry] = useState<EntryState>(EMPTY_ENTRY);
-  useEffect(() => {
+  // Layout effect: clears before the prompt can paint, so it never wipes a key typed after.
+  useLayoutEffect(() => {
     entryRef.current = EMPTY_ENTRY;
     setEntry(EMPTY_ENTRY);
   }, [prompt]);
@@ -49,10 +50,9 @@ function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: Side
   };
   const pressSquareKey = (key: string, e: Ev) => {
     if (phase !== 'prompt') return;
-    const r = pressEntryKey(entryRef.current, key);
-    entryRef.current = r.state;
-    setEntry(r.state);
-    if (r.square) session.answer(r.square, e);
+    const next = enterSquareKey(entryRef.current, key, (sq) => session.answer(sq, e));
+    entryRef.current = next;
+    setEntry(next);
   };
 
   const kind = prompt?.question.kind;

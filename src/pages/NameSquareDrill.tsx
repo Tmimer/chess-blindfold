@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import type { InputMethod, Square } from '../db/schema';
 import { nameSquareDrill } from '../drills/nameSquare';
-import { EMPTY_ENTRY, formatEntry, pressEntryKey, type EntryState } from '../drills/squareEntry';
+import { EMPTY_ENTRY, enterSquareKey, formatEntry, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
 import { parseSpokenSquare } from '../engine/voice';
 import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
@@ -38,19 +38,17 @@ export function NameSquareView({
   const entryRef = useRef<EntryState>(EMPTY_ENTRY);
   const [entry, setEntry] = useState<EntryState>(EMPTY_ENTRY);
 
-  useEffect(() => {
+  // Layout effect: clears before the prompt can paint, so it never wipes a key typed after.
+  useLayoutEffect(() => {
     entryRef.current = EMPTY_ENTRY;
     setEntry(EMPTY_ENTRY);
   }, [prompt]);
 
-  const press = (key: string, e?: { timeStamp: number; inputMethod: InputMethod }) => {
+  const press = (key: string, e: { timeStamp: number; inputMethod: InputMethod }) => {
     if (phase !== 'prompt') return;
-    const r = pressEntryKey(entryRef.current, key);
-    entryRef.current = r.state;
-    setEntry(r.state);
-    if (r.square && e) {
-      session.answer(r.square, e);
-    }
+    const next = enterSquareKey(entryRef.current, key, (sq) => session.answer(sq, e));
+    entryRef.current = next;
+    setEntry(next);
   };
 
   const hotkeyMap: Record<string, (e: KeyboardEvent) => void> = {

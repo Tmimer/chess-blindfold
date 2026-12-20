@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_ENTRY, formatEntry, pressEntryKey } from './squareEntry';
+import { EMPTY_ENTRY, enterSquareKey, formatEntry, pressEntryKey } from './squareEntry';
 
 describe('squareEntry', () => {
   it('accepts file then rank and clears state', () => {
@@ -36,5 +36,34 @@ describe('squareEntry', () => {
   it('formats the entry buffer', () => {
     expect(formatEntry(EMPTY_ENTRY)).toBe('__');
     expect(formatEntry({ file: 'e' })).toBe('e_');
+  });
+
+  describe('enterSquareKey (P1-8)', () => {
+    it('submits a finished square and clears when it is taken', () => {
+      const seen: string[] = [];
+      const s1 = enterSquareKey(EMPTY_ENTRY, 'e', () => true);
+      const s2 = enterSquareKey(s1, '4', (sq) => (seen.push(sq), true));
+      expect(seen).toEqual(['e4']);
+      expect(s2).toEqual(EMPTY_ENTRY);
+    });
+
+    it('keeps the file when the answer is refused (before the prompt paints)', () => {
+      const s1 = enterSquareKey(EMPTY_ENTRY, 'e', () => false);
+      const s2 = enterSquareKey(s1, '4', () => false);
+      expect(s2).toEqual({ file: 'e' });
+      // After paint, one rank key finishes it.
+      const seen: string[] = [];
+      expect(enterSquareKey(s2, '4', (sq) => (seen.push(sq), true))).toEqual(EMPTY_ENTRY);
+      expect(seen).toEqual(['e4']);
+    });
+
+    it('never submits for a file, a lone rank or a clear key', () => {
+      const submit = () => {
+        throw new Error('should not submit');
+      };
+      expect(enterSquareKey(EMPTY_ENTRY, 'a', submit)).toEqual({ file: 'a' });
+      expect(enterSquareKey(EMPTY_ENTRY, '5', submit)).toEqual(EMPTY_ENTRY);
+      expect(enterSquareKey({ file: 'a' }, 'Escape', submit)).toEqual(EMPTY_ENTRY);
+    });
   });
 });
