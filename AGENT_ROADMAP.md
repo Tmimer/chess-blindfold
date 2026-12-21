@@ -162,3 +162,11 @@ Proposal 1 (tune the gates from real data) stays open: it needs about two weeks 
 3. **Missed-item review for the drills:** the Ghost-Ply 1/3/7-day queue, extended to the Knight Route pairs, Slider Route set-ups and Relative Square squares you miss.
 4. **Commute options:** stage lengths and which stages to run, plus headset buttons (play/pause = "next", double-press = "repeat") through the Media Session API.
 5. **A voice-only blindfold game for commutes:** play Stockfish by voice with no screen, plus a spoken "what's on e5?" check every few moves.
+
+# Milestone 7: proposals (written by Claude, 2026-12-21 night; the user picks)
+M1–M6 are done, and the reopened QA items are fixed (see `BLINDFOLD_BUGS.md`). Nothing on the roadmap can be built without the user's input:
+1. **Real-data gate tuning** (carried over): once there are about 2 weeks of reps, Diagnostics → "Copy calibration summary" is the input.
+2. **Review queues for Name the Square, Coordinate Lock and Ray-Casting misses** (the 1 / 3 / 7-day queue Knight, Slider and Relative already have).
+3. **Listening stretch from your own games:** the commute stretch reads PGNs from the Replay library, not only the bundled classics.
+4. **Voice in the gates:** a separate, slower voice gate per drill, so commute reps count toward graduation. This needs real voice latencies first, so it comes after 1.
+

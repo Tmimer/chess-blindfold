@@ -85,5 +85,8 @@ I read the whole diff and re-ran every check on this machine. **No findings.** T
 - **P2-1** (`9fc7d34`): `SquareKeypad`, edge-to-edge 8-column keys on phones; geometry, Settings slider and Board Lab targets; a route-wide 48 × 48 e2e sweep.
 - **P2-4**: `select-none` drill area; voice-only game hides the board and folds typing away; `ChessBoard` no longer rebuilds or re-sets every render (`boardConfig.ts`).
 - Tests: `tests/e2e/reopened.spec.ts`, `squareEntry.test.ts`, `boardConfig.test.ts`; `r34.spec.ts` updated for the folded move box. All checks pass (R34.3 flaked once, then passed 8 of 8).
-- Not started: roadmap work (usage limit).
+- **Flake** (`4172fad`): R34.3 failed about 1 run in 15 under load. Cause: a-file squares are spoken "A-7" (P1-10), and the test looked for "a7". Matched both spellings there and in the R33 checkpoint test. R34.3 then passed 80 of 80.
+- **Progress "Incl. voice"** (`75512d1`): the Diagnostics Progress card counted only typed / tapped reps, so commute weeks looked empty. A toggle now includes voice, and the empty state points to it. The default is unchanged. e2e `progress-voice.spec.ts`.
+- **Desktop scrollbar gutter** (`ace35b1`): `md:[scrollbar-gutter:stable]` on `<main>` (the P2-2 note).
+- The roadmap has nothing left that doesn't need the user's data. M7 proposals are in `AGENT_ROADMAP.md` for the user to pick. Not deployed.
 
