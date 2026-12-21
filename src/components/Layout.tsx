@@ -62,7 +62,7 @@ export function Layout() {
         </div>
       </aside>
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main className="min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable]" data-testid="main">
         <div className="mx-auto w-full max-w-3xl px-4 py-4 md:py-8">
           <ChunkErrorBoundary resetKey={pathname}>
             <Suspense fallback={<p className="py-8 text-center text-sm text-zinc-500" data-testid="page-loading">Loading…</p>}>

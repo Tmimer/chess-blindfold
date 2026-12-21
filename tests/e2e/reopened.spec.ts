@@ -225,3 +225,10 @@ test('P2-4: the board is not rebuilt when it turns view-only', async ({ page }) 
   expect(same).toBe(true);
   await expect(page.locator('[data-testid="play-board"] .cg-wrap')).not.toHaveClass(/manipulable/);
 });
+
+test('P2-2 follow-up: from md up the page keeps a scrollbar gutter, so nothing shifts when a scrollbar appears', async ({ page }, info) => {
+  await page.goto('/#/ghost');
+  const gutter = await page.getByTestId('main').evaluate((el) => getComputedStyle(el).scrollbarGutter);
+  // Not on phones: there it would take width from the edge-to-edge keypad.
+  expect(gutter).toBe(info.project.name === 'desktop' ? 'stable' : 'auto');
+});
