@@ -347,6 +347,8 @@ export const GATES: Record<DrillType, GateSpec> = {
 
 /** Gates compare like with like: voice (M3) is excluded by default. */
 export const GATE_INPUT_METHODS: readonly InputMethod[] = ['keyboard', 'pointer', 'touch'];
+/** Every input method, voice included (Diagnostics Progress "Incl. voice"). */
+export const ALL_INPUT_METHODS: readonly InputMethod[] = [...GATE_INPUT_METHODS, 'voice'];
 
 export interface GateMetric {
   n: number;

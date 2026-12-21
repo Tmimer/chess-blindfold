@@ -119,3 +119,11 @@ describe('trainingStreak', () => {
     expect(trainingStreak([...old, at(2026, 12, 6)], NOW)).toEqual({ current: 1, best: 4, activeToday: true });
   });
 });
+
+describe('ALL_INPUT_METHODS (Progress "Incl. voice")', () => {
+  it('is the gate methods plus voice', async () => {
+    const { ALL_INPUT_METHODS, GATE_INPUT_METHODS } = await import('./adaptive');
+    expect(ALL_INPUT_METHODS).toEqual([...GATE_INPUT_METHODS, 'voice']);
+    expect(GATE_INPUT_METHODS).not.toContain('voice');
+  });
+});

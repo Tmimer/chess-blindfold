@@ -6,7 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../db/db';
 import { syncParityGate } from '../db/paritySync';
 import type { DrillType, Orientation, Square } from '../db/schema';
-import { GATES, GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
+import { ALL_INPUT_METHODS, GATES, GATE_INPUT_METHODS, SAMPLER_TARGET_MS } from '../engine/adaptive';
 import {
   CALIBRATION_MIN_DAYS,
   CALIBRATION_MIN_REPS,
@@ -72,6 +72,7 @@ function Segmented<T extends string>({
           type="button"
           disabled={o.disabled}
           onClick={() => onChange(o.id)}
+          aria-pressed={value === o.id}
           data-testid={testId ? `${testId}-${o.id}` : undefined}
           className={`min-h-12 min-w-12 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-30 ${
             value === o.id ? 'bg-sky-600 text-white' : 'text-zinc-400 hover:text-zinc-100'
@@ -511,19 +512,26 @@ function ProgressSection() {
   const allAttempts = useRecentAttemptsAllDrills(14);
   const ghostAll = useAllGhostAttempts();
   const [pickedDrill, setPickedDrill] = useState<DrillType | null>(null);
+  // Typed / tapped by default, like the gates (voice is much slower). Commute reps are spoken.
+  const [inputs, setInputs] = useState<'typed' | 'all'>('typed');
+  const inputMethods = inputs === 'all' ? ALL_INPUT_METHODS : GATE_INPUT_METHODS;
   const now = Date.now();
 
   const activeDrill: DrillType =
     pickedDrill ??
     (allAttempts
       ? (PROGRESS_DRILLS.find((d) =>
-          dailyTrend(allAttempts, { days: 14, now, drill: d.id }).some((day) => day.reps > 0),
+          dailyTrend(allAttempts, { days: 14, now, drill: d.id, inputMethods }).some((day) => day.reps > 0),
         )?.id ?? 'coordinate_lock')
       : 'coordinate_lock');
 
-  const trend = dailyTrend(allAttempts ?? [], { days: 14, now, drill: activeDrill });
-  const wow = weekOverWeek(allAttempts ?? [], { now, drill: activeDrill });
+  const trend = dailyTrend(allAttempts ?? [], { days: 14, now, drill: activeDrill, inputMethods });
+  const wow = weekOverWeek(allAttempts ?? [], { now, drill: activeDrill, inputMethods });
   const hasDrillReps = trend.some((d) => d.reps > 0);
+  const hasVoiceOnly =
+    !hasDrillReps &&
+    inputs === 'typed' &&
+    dailyTrend(allAttempts ?? [], { days: 14, now, drill: activeDrill, inputMethods: ALL_INPUT_METHODS }).some((d) => d.reps > 0);
   const accDelta = formatAccuracyDelta(wow.thisWeek, wow.lastWeek);
   const medDelta = formatMedianDelta(wow.thisWeek, wow.lastWeek);
 
@@ -594,11 +602,25 @@ function ProgressSection() {
         ))}
       </div>
 
+      <div className="self-start">
+        <Segmented
+          testId="progress-input"
+          value={inputs}
+          onChange={setInputs}
+          options={[
+            { id: 'typed', label: 'Typed / tapped' },
+            { id: 'all', label: 'Incl. voice' },
+          ]}
+        />
+      </div>
+
       {allAttempts === undefined ? (
         <p className="text-sm text-zinc-500">Loading…</p>
       ) : !hasDrillReps ? (
         <p className="text-sm text-zinc-500" data-testid="progress-empty">
-          Train for a few days to see a trend.
+          {hasVoiceOnly
+            ? 'Your recent reps here were by voice. Choose "Incl. voice" to see them.'
+            : 'Train for a few days to see a trend.'}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -732,7 +754,11 @@ function ProgressSection() {
             </div>
           </div>
 
-          <p className="text-xs text-zinc-500">Last 14 local days · keyboard / tap reps (same as graduation gates)</p>
+          <p className="text-xs text-zinc-500" data-testid="progress-caption">
+            {inputs === 'all'
+              ? 'Last 14 local days · voice included (voice is slower, so medians differ from the gates)'
+              : 'Last 14 local days · keyboard / tap reps (same as graduation gates)'}
+          </p>
         </div>
       )}
 
