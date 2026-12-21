@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DrillWithReview } from '../components/DrillReview';
 import { SquareKeypad } from '../components/drill/SquareKeypad';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import type { InputMethod, Square } from '../db/schema';
-import { nameSquareDrill } from '../drills/nameSquare';
+import { nameSquareDrill, type NamePrompt } from '../drills/nameSquare';
+import { nameSquarePromptFrom, withReview } from '../drills/review';
 import { EMPTY_ENTRY, enterSquareKey, formatEntry, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
 import { parseSpokenSquare } from '../engine/voice';
@@ -18,6 +20,8 @@ export interface NameSquareViewProps {
   subtitle?: ReactNode;
   toolbar?: ReactNode;
   showSummary?: boolean;
+  /** M7: a review session asks these missed squares first. */
+  review?: readonly NamePrompt[];
 }
 
 export function NameSquareView({
@@ -26,11 +30,13 @@ export function NameSquareView({
   subtitle = 'Type or tap file + rank. No labels.',
   toolbar,
   showSummary = true,
+  review,
 }: NameSquareViewProps) {
-  const session = useDrillSession(nameSquareDrill, options);
+  const def = useMemo(() => (review ? withReview(nameSquareDrill, review) : nameSquareDrill), [review]);
+  const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
   const voiceBar = useDrillVoice({
-    def: nameSquareDrill,
+    def,
     session,
     parse: parseSpokenSquare,
   });
@@ -98,5 +104,13 @@ export function NameSquareView({
 }
 
 export function NameSquareDrill() {
-  return <NameSquareView />;
+  return (
+    <DrillWithReview
+      drill="name_square"
+      fromSource={nameSquarePromptFrom}
+      render={(review, onRestart) => (
+        <NameSquareView review={review ?? undefined} options={review ? { reps: review.length, onRestart } : undefined} />
+      )}
+    />
+  );
 }

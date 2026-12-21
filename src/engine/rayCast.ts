@@ -24,6 +24,10 @@ export interface RayQuestion {
   explanation: string;
   /** Square the question is about (for logging/heatmaps). */
   subject: Square;
+  /** For 'attacks' questions: the target square being checked ("attack e5?"). */
+  target?: Square;
+  /** For 'hanging' questions: which side is asked about. */
+  color?: Orientation;
 }
 
 const NAMES: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
@@ -180,6 +184,7 @@ export function generateRayQuestion(fen: string, rng: Rng, type?: RayQuestionTyp
         answer: yes ? 'yes' : 'no',
         explanation: yes ? `Yes: ${from} reaches ${to}.` : `No: the ${name} on ${from} does not reach ${to}.`,
         subject: from,
+        target: to,
       };
     }
   }
@@ -213,6 +218,7 @@ export function generateRayQuestion(fen: string, rng: Rng, type?: RayQuestionTyp
         answer: sq ?? 'none',
         explanation: sq ? `${cap(pieceName(pl[sq]!))} on ${sq}.` : 'None.',
         subject: sq ?? king,
+        color,
       };
     }
   }
@@ -247,6 +253,121 @@ export function generateRayQuestion(fen: string, rng: Rng, type?: RayQuestionTyp
 
   // Requested type impossible here: fall back to a question that always exists.
   return generateRayQuestion(fen, rng, nonKings.length ? 'defended' : 'can_check');
+}
+
+/**
+ * Deterministically rebuild a logged Ray-Casting question from its FEN and parameters,
+ * recomputing the answer and explanation from chess.js so review always grades truthfully.
+ */
+export function rebuildRayQuestion(
+  fen: string,
+  spec: { type: RayQuestionType; subject: Square; target?: Square; color?: Orientation },
+): RayQuestion | null {
+  try {
+    if (!validateFen(fen).ok) return null;
+    const pl = placementFromFen(fen);
+    const occupied = Object.keys(pl) as Square[];
+    const nonKings = occupied.filter((s) => pl[s]![1] !== 'K');
+    const toMove: Orientation = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+    const piece = pl[spec.subject];
+
+    if (spec.type === 'defended') {
+      if (!piece || piece[1] === 'K') return null;
+      const own = colorOf(piece);
+      const d = attackersOf(fen, spec.subject, own);
+      return {
+        type: 'defended',
+        kind: 'yesno',
+        text: `Is the ${own} ${pieceName(piece)} on ${spec.subject} defended?`,
+        answer: d.length ? 'yes' : 'no',
+        explanation: d.length ? `Yes: ${list(fen, d)}.` : 'No: nothing defends it.',
+        subject: spec.subject,
+      };
+    }
+
+    if (spec.type === 'attacks') {
+      if (!piece || !'QRBN'.includes(piece[1]!) || !spec.target || spec.target === spec.subject) return null;
+      const color = colorOf(piece);
+      const yes = attackersOf(fen, spec.target, color).includes(spec.subject);
+      const name = pieceName(piece);
+      return {
+        type: 'attacks',
+        kind: 'yesno',
+        text: `Does the ${color} ${name} on ${spec.subject} attack ${spec.target}?`,
+        answer: yes ? 'yes' : 'no',
+        explanation: yes ? `Yes: ${spec.subject} reaches ${spec.target}.` : `No: the ${name} on ${spec.subject} does not reach ${spec.target}.`,
+        subject: spec.subject,
+        target: spec.target,
+      };
+    }
+
+    if (spec.type === 'attack_count') {
+      if (!piece || piece[1] === 'K') return null;
+      const by = other(colorOf(piece));
+      const a = attackersOf(fen, spec.subject, by);
+      return {
+        type: 'attack_count',
+        kind: 'count',
+        text: `How many ${by} pieces attack ${spec.subject}?`,
+        answer: a.length,
+        explanation: a.length ? `${a.length}: ${list(fen, a)}.` : '0: none.',
+        subject: spec.subject,
+      };
+    }
+
+    if (spec.type === 'hanging') {
+      const color = spec.color ?? (piece ? colorOf(piece) : null);
+      if (!color) return null;
+      const king = occupied.find((s) => pl[s] === `${cjs(color)}K`);
+      if (!king) return null;
+      const hanging = nonKings.filter(
+        (s) => colorOf(pl[s]!) === color && attackersOf(fen, s, other(color)).length > 0 && attackersOf(fen, s, color).length === 0,
+      );
+      if (hanging.length > 1) return null;
+      const sq = hanging[0];
+      return {
+        type: 'hanging',
+        kind: 'square_or_none',
+        text: `Which ${color} piece is hanging (attacked and undefended)? Say "none" if none.`,
+        answer: sq ?? 'none',
+        explanation: sq ? `${cap(pieceName(pl[sq]!))} on ${sq}.` : 'None.',
+        subject: sq ?? king,
+        color,
+      };
+    }
+
+    if (spec.type === 'can_check') {
+      const king = occupied.find((s) => pl[s] === `${cjs(toMove)}K`);
+      if (!king || king !== spec.subject) return null;
+      const yes = canGiveCheck(fen);
+      return {
+        type: 'can_check',
+        kind: 'yesno',
+        text: `${cap(toMove)} to move. Can ${toMove} give check?`,
+        answer: yes ? 'yes' : 'no',
+        explanation: yes ? 'Yes.' : 'No check is available.',
+        subject: king,
+      };
+    }
+
+    if (spec.type === 'pinned') {
+      if (!piece || piece[1] === 'K') return null;
+      const by = pinnerOf(pl, spec.subject);
+      const color = colorOf(piece);
+      return {
+        type: 'pinned',
+        kind: 'yesno',
+        text: `Is the ${color} ${pieceName(piece)} on ${spec.subject} pinned to its king?`,
+        answer: by ? 'yes' : 'no',
+        explanation: by ? `Yes: by the ${pieceName(pl[by]!)} on ${by}.` : 'No.',
+        subject: spec.subject,
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function gradeRayAnswer(q: RayQuestion, answer: RayAnswer): boolean {

@@ -6,12 +6,28 @@ import type { ReviewSource } from '../engine/drillReview';
 import { classifyKnightPair, knightDistance } from '../engine/knightRoute';
 import type { RelativeKind } from '../engine/relativeSquare';
 import { classifySlider, sliderDistance, type SliderPiece } from '../engine/sliderRoute';
+import type { CoordinatePrompt } from './coordinateLock';
 import type { KnightRoutePrompt } from './knightRoute';
+import type { NamePrompt } from './nameSquare';
 import { buildRelativePrompt, type RelativePrompt } from './relativeSquare';
 import type { SliderRoutePrompt } from './sliderRoute';
 
 const SQUARE_RE = /^[a-h][1-8]$/;
 const isSquare = (s: unknown): s is Square => typeof s === 'string' && SQUARE_RE.test(s);
+
+export function coordinateLockPromptFrom(s: ReviewSource): CoordinatePrompt | null {
+  if (s.drill !== 'coordinate_lock' || (s.orientation !== 'white' && s.orientation !== 'black') || !isSquare(s.targetSquare)) {
+    return null;
+  }
+  return { key: `${s.orientation}:${s.targetSquare}`, square: s.targetSquare, orientation: s.orientation };
+}
+
+export function nameSquarePromptFrom(s: ReviewSource): NamePrompt | null {
+  if (s.drill !== 'name_square' || (s.orientation !== 'white' && s.orientation !== 'black') || !isSquare(s.targetSquare)) {
+    return null;
+  }
+  return { key: `${s.orientation}:${s.targetSquare}`, square: s.targetSquare, orientation: s.orientation };
+}
 
 export function knightPromptFrom(s: ReviewSource): KnightRoutePrompt | null {
   if (s.drill !== 'knight_route' || !isSquare(s.targetSquare) || !isSquare(s.secondarySquare)) return null;

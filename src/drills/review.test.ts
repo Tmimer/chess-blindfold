@@ -2,9 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../db/schema';
 import { seededRng } from '../engine/rng';
 import { SLIDER_NEVER } from '../engine/sliderRoute';
+import { coordinateLockDrill } from './coordinateLock';
 import { createKnightRouteDrill, type KnightRoutePrompt } from './knightRoute';
+import { nameSquareDrill } from './nameSquare';
 import { createRelativeSquareDrill } from './relativeSquare';
-import { knightPromptFrom, relativePromptFrom, sliderPromptFrom, withReview } from './review';
+import {
+  coordinateLockPromptFrom,
+  knightPromptFrom,
+  nameSquarePromptFrom,
+  relativePromptFrom,
+  sliderPromptFrom,
+  withReview,
+} from './review';
 import { createSliderRouteDrill } from './sliderRoute';
 
 describe('prompts rebuilt from a missed attempt', () => {
@@ -38,6 +47,23 @@ describe('prompts rebuilt from a missed attempt', () => {
     expect(relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 9, relFile: 3 } })).toBeNull();
     expect(relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 4, relFile: 3 } })).toBeNull();
   });
+
+  it('coordinate lock and name square: same square and orientation', () => {
+    expect(coordinateLockPromptFrom({ drill: 'coordinate_lock', targetSquare: 'e4', orientation: 'black' })).toEqual({
+      key: 'black:e4',
+      square: 'e4',
+      orientation: 'black',
+    });
+    expect(coordinateLockPromptFrom({ drill: 'name_square', targetSquare: 'e4', orientation: 'black' })).toBeNull();
+    expect(coordinateLockPromptFrom({ drill: 'coordinate_lock', targetSquare: 'z9' as 'a1', orientation: 'white' })).toBeNull();
+
+    expect(nameSquarePromptFrom({ drill: 'name_square', targetSquare: 'c6', orientation: 'black' })).toEqual({
+      key: 'black:c6',
+      square: 'c6',
+      orientation: 'black',
+    });
+    expect(nameSquarePromptFrom({ drill: 'coordinate_lock', targetSquare: 'c6', orientation: 'black' })).toBeNull();
+  });
 });
 
 describe('withReview', () => {
@@ -70,13 +96,21 @@ describe('withReview', () => {
     expect(def.toLog(other, 1).meta?.review).toBeUndefined();
   });
 
-  it('works for the other two drills', () => {
+  it('works for all non-chess.js review drills', () => {
     const s = sliderPromptFrom({ drill: 'slider_route', targetSquare: 'a1', secondarySquare: 'a8', orientation: 'white', meta: { piece: 'rook', blockers: ['a4'] } })!;
     const sDef = withReview(createSliderRouteDrill(), [s]);
     expect(sDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(s);
     const r = relativePromptFrom({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } })!;
     const rDef = withReview(createRelativeSquareDrill(), [r]);
     expect(rDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(r);
+    const c = coordinateLockPromptFrom({ drill: 'coordinate_lock', targetSquare: 'd5', orientation: 'black' })!;
+    const cDef = withReview(coordinateLockDrill, [c]);
+    expect(cDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(c);
+    expect(cDef.toLog(c, 'd5').meta).toEqual({ review: true });
+    const n = nameSquarePromptFrom({ drill: 'name_square', targetSquare: 'f3', orientation: 'black' })!;
+    const nDef = withReview(nameSquareDrill, [n]);
+    expect(nDef.nextPrompt({ ...ctx(null), previous: null })).toEqual(n);
+    expect(nDef.toLog(n, 'f3').meta).toEqual({ review: true });
   });
 
   it('R34.1: does not re-enter the review list or tag review:true when a post-review prompt shares a key with a reviewed item', () => {

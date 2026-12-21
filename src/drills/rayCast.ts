@@ -3,12 +3,15 @@
 
 import type { Orientation, Square } from '../db/schema';
 import type { DrillDefinition } from '../engine/drill';
+import { reviewKeyOf, type ReviewSource } from '../engine/drillReview';
+import { isSquare } from '../engine/geometry';
 import { puzzleSolverSide, type Puzzle } from '../engine/ghostPly';
 import {
   RAY_TYPE_WEIGHTS,
   describePosition,
   generateRayQuestion,
   gradeRayAnswer,
+  rebuildRayQuestion,
   sparseFromPuzzle,
   type RayAnswer,
   type RayQuestion,
@@ -67,7 +70,7 @@ export function createRayCastDrill(puzzles: readonly Puzzle[], side?: Orientatio
         const first: Orientation = side ?? 'white';
         const d = describePosition(sparse.fen, first);
         return {
-          key: `${p.id}:${question.type}:${question.subject}`,
+          key: `${sparse.fen}:${question.type}:${question.subject}${question.target ? `-${question.target}` : question.color ? `:${question.color}` : ''}`,
           fen: sparse.fen,
           puzzleId: p.id,
           description: d.text,
@@ -94,11 +97,20 @@ export function createRayCastDrill(puzzles: readonly Puzzle[], side?: Orientatio
 
     toLog(prompt, answer) {
       const orientation: Orientation = prompt.fen.split(' ')[1] === 'b' ? 'black' : 'white';
+      const meta: Record<string, unknown> = {
+        type: prompt.question.type,
+        fen: prompt.fen,
+        puzzleId: prompt.puzzleId,
+        first: prompt.first,
+      };
+      if (prompt.question.target) meta.target = prompt.question.target;
+      if (prompt.question.color) meta.color = prompt.question.color;
       return {
         orientation,
         targetSquare: prompt.question.subject as Square,
+        ...(prompt.question.target ? { secondarySquare: prompt.question.target } : {}),
         userAnswer: String(answer),
-        meta: { type: prompt.question.type, fen: prompt.fen, puzzleId: prompt.puzzleId, first: prompt.first },
+        meta,
       };
     },
 
@@ -108,5 +120,39 @@ export function createRayCastDrill(puzzles: readonly Puzzle[], side?: Orientatio
 
     // Show the explanation on every answer: correct briefly, misses longer.
     feedbackMs: { correct: 900, miss: 2600 },
+  };
+}
+
+const VALID_RAY_TYPES: readonly RayQuestionType[] = ['defended', 'attacks', 'attack_count', 'hanging', 'can_check', 'pinned'];
+
+/**
+ * M7: rebuild a missed Ray-Casting prompt from its AttemptLog. Lives here (not drills/review.ts)
+ * so drills without chess.js do not pull chess.js into their route bundles.
+ */
+export function rayPromptFrom(s: ReviewSource): RayPrompt | null {
+  if (s.drill !== 'ray_cast') return null;
+  const key = reviewKeyOf(s);
+  if (key === null) return null;
+  const m = s.meta ?? {};
+  const type = m.type as RayQuestionType;
+  if (!VALID_RAY_TYPES.includes(type) || typeof m.fen !== 'string' || !isSquare(s.targetSquare)) return null;
+  const rawTarget = s.secondarySquare ?? (typeof m.target === 'string' ? m.target : undefined);
+  const target = typeof rawTarget === 'string' && isSquare(rawTarget) ? rawTarget : undefined;
+  const color = m.color === 'white' || m.color === 'black' ? m.color : undefined;
+  const question = rebuildRayQuestion(m.fen, { type, subject: s.targetSquare, target, color });
+  if (!question || question.subject !== s.targetSquare) return null;
+  if (type === 'attacks' && question.target !== target) return null;
+  const first: Orientation = m.first === 'black' ? 'black' : 'white';
+  const d = describePosition(m.fen, first);
+  return {
+    key,
+    fen: m.fen,
+    puzzleId: typeof m.puzzleId === 'string' ? m.puzzleId : 'review',
+    description: d.text,
+    spokenDescription: d.spoken,
+    white: d.white,
+    black: d.black,
+    first,
+    question,
   };
 }

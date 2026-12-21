@@ -3,18 +3,20 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChessBoard } from '../components/ChessBoard';
+import { DrillWithReview } from '../components/DrillReview';
 import { SidePicker, readSidePref, sideFilter, writeSidePref, type SidePref } from '../components/SidePicker';
 import { AnswerButton } from '../components/drill/AnswerButton';
 import { SquareKeypad } from '../components/drill/SquareKeypad';
 import { DrillShell } from '../components/drill/DrillShell';
 import type { InputMethod, Square } from '../db/schema';
-import { createRayCastDrill, type RayPrompt } from '../drills/rayCast';
+import { createRayCastDrill, rayPromptFrom, type RayPrompt } from '../drills/rayCast';
+import { withReview } from '../drills/review';
 import { EMPTY_ENTRY, enterSquareKey, formatEntry, type EntryState } from '../drills/squareEntry';
 import { FILES, RANKS } from '../engine/geometry';
 import type { Puzzle } from '../engine/ghostPly';
 import type { RayAnswer } from '../engine/rayCast';
 import { parseSpokenRayAnswer } from '../engine/rayVoice';
-import { useDrillSession } from '../hooks/useDrillSession';
+import { useDrillSession, type DrillSessionOptions } from '../hooks/useDrillSession';
 import { useDrillVoice } from '../hooks/useDrillVoice';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { usePuzzles } from '../hooks/usePuzzles';
@@ -24,9 +26,24 @@ const btn = 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700';
 
 const RAY_SIDE_KEY = 'blindfold.raySide';
 
-function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: SidePref; toolbar: ReactNode }) {
-  const def = useMemo(() => createRayCastDrill(puzzles, sideFilter(side)), [puzzles, side]);
-  const session = useDrillSession(def, {});
+function RayCastView({
+  puzzles,
+  side,
+  toolbar,
+  review,
+  options = {},
+}: {
+  puzzles: Puzzle[];
+  side: SidePref;
+  toolbar?: ReactNode;
+  review?: readonly RayPrompt[];
+  options?: DrillSessionOptions;
+}) {
+  const def = useMemo(() => {
+    const base = createRayCastDrill(puzzles, sideFilter(side));
+    return review ? withReview(base, review) : base;
+  }, [puzzles, side, review]);
+  const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
 
   const promptRef = useRef<RayPrompt | null>(prompt);
@@ -95,6 +112,7 @@ function RayCastView({ puzzles, side, toolbar }: { puzzles: Puzzle[]; side: Side
             data-fen={shown.fen}
             data-qtype={shown.question.type}
             data-subject={shown.question.subject}
+            data-target={shown.question.target}
             data-first={shown.first}
           >
             {lines.map(([label, text]) => (
@@ -181,6 +199,21 @@ export function RayCastDrill() {
       }}
     />
   );
-  // Remount on a side change so the session restarts with the new position pool.
-  return <RayCastView key={side} puzzles={puzzles} side={side} toolbar={picker} />;
+  return (
+    <DrillWithReview
+      drill="ray_cast"
+      fromSource={rayPromptFrom}
+      render={(review, onRestart) => (
+        // Remount on a side change so the normal session restarts with the new position pool.
+        <RayCastView
+          key={review ? 'review' : side}
+          puzzles={puzzles}
+          side={side}
+          review={review ?? undefined}
+          options={review ? { reps: review.length, onRestart } : undefined}
+          toolbar={review ? undefined : picker}
+        />
+      )}
+    />
+  );
 }

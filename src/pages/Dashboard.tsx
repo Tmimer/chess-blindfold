@@ -176,9 +176,12 @@ function ReviewCard() {
 }
 
 const REVIEW_LINKS: Record<ReviewDrill, { to: string; label: string }> = {
+  coordinate_lock: { to: '/drill/coordinates?review=1', label: 'Coordinate Lock' },
+  name_square: { to: '/drill/name?review=1', label: 'Name the Square' },
   knight_route: { to: '/drill/knight?review=1', label: 'Knight Route' },
   slider_route: { to: '/drill/slider?review=1', label: 'Slider Route' },
   relative_square: { to: '/drill/relative?review=1', label: 'Relative Square' },
+  ray_cast: { to: '/drill/ray?review=1', label: 'Ray-Casting' },
 };
 
 /** R32: missed drill items due again, one link per drill. Hidden until one is due. */
@@ -425,7 +428,7 @@ export function Dashboard() {
         <div className="min-w-0 flex-1">
           <div className="font-semibold">Commute Mode</div>
           <div className="text-sm text-zinc-400">
-            Hands-free and eyes-free: four voice drills, no-board Ghost-Ply, and a classic opening.
+            Hands-free and eyes-free: four voice drills, no-board Ghost-Ply, and an opening from your library or the classics.
           </div>
         </div>
         <ChevronRight className="h-5 w-5 text-zinc-600" />

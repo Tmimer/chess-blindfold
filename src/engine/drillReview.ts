@@ -1,6 +1,6 @@
-// Missed-item review for the drills (R32): the Ghost-Ply 1 / 3 / 7-day queue, for the Knight
-// Route pairs, Slider Route set-ups and Relative Square squares you get wrong. Pure and
-// chess.js-free (the Dashboard imports it).
+// Missed-item review for the drills (R32 + M7): the Ghost-Ply 1 / 3 / 7-day queue, for
+// Coordinate Lock, Name the Square, Knight Route, Slider Route, Relative Square and Ray-Casting
+// items you get wrong. Pure and chess.js-free (the Dashboard imports it).
 //
 // Rules (history OLDEST FIRST), the same as ghostReview.ts:
 // - A miss of item X (review or not) puts X on stage 0, due from local midnight 1 day later.
@@ -8,12 +8,19 @@
 //   7-day review retires X. A right answer before X is due changes nothing.
 // - Knight a1-c2 and c2-a1 are the same item.
 
-import type { AttemptLog, DrillType } from '../db/schema';
+import type { AttemptLog, DrillType, Square } from '../db/schema';
 import { isSquare } from './geometry';
 import { REVIEW_INTERVALS_DAYS, startOfDayPlus } from './ghostReview';
 import { relativeToSquare, type RelativeKind } from './relativeSquare';
 
-export const REVIEW_DRILLS = ['knight_route', 'slider_route', 'relative_square'] as const;
+export const REVIEW_DRILLS = [
+  'coordinate_lock',
+  'name_square',
+  'knight_route',
+  'slider_route',
+  'relative_square',
+  'ray_cast',
+] as const;
 export type ReviewDrill = (typeof REVIEW_DRILLS)[number];
 
 /** A review session asks at most this many items (the most overdue first). */
@@ -33,6 +40,47 @@ export interface DrillReviewItem {
 
 type Hist = readonly Pick<AttemptLog, 'drill' | 'targetSquare' | 'secondarySquare' | 'orientation' | 'meta' | 'timestamp' | 'isCorrect'>[];
 
+const RAY_TYPES = ['defended', 'attacks', 'attack_count', 'hanging', 'can_check', 'pinned'] as const;
+const FILES_STR = 'abcdefgh';
+
+/**
+ * Pure, chess.js-free FEN board + turn parser so the Dashboard stays out of the chess.js chunk.
+ * Returns null if the FEN is malformed or missing either king.
+ */
+function parseFenPure(fen: string): { pieces: Partial<Record<Square, string>>; turn: 'w' | 'b'; fenKey: string } | null {
+  const fields = fen.trim().split(/\s+/);
+  if (fields.length !== 6) return null;
+  const board = fields[0]!;
+  const turn = fields[1];
+  if (turn !== 'w' && turn !== 'b') return null;
+  const ranks = board.split('/');
+  if (ranks.length !== 8) return null;
+  const pieces: Partial<Record<Square, string>> = {};
+  let wKings = 0;
+  let bKings = 0;
+  for (let r = 0; r < 8; r++) {
+    let file = 0;
+    for (const ch of ranks[r]!) {
+      if (ch >= '1' && ch <= '8') {
+        file += Number(ch);
+      } else if ('pnbrqkPNBRQK'.includes(ch)) {
+        if (file >= 8) return null;
+        const isWhite = ch === ch.toUpperCase();
+        const code = `${isWhite ? 'w' : 'b'}${ch.toUpperCase()}`;
+        if (code === 'wK') wKings++;
+        if (code === 'bK') bKings++;
+        pieces[`${FILES_STR[file]}${8 - r}` as Square] = code;
+        file++;
+      } else {
+        return null;
+      }
+    }
+    if (file !== 8) return null;
+  }
+  if (wKings !== 1 || bKings !== 1) return null;
+  return { pieces, turn, fenKey: `${board} ${turn}` };
+}
+
 export function isReviewDrill(drill: DrillType): drill is ReviewDrill {
   return (REVIEW_DRILLS as readonly string[]).includes(drill);
 }
@@ -40,6 +88,10 @@ export function isReviewDrill(drill: DrillType): drill is ReviewDrill {
 /** The item an attempt asked about, or null for other drills or a log without valid details. */
 export function reviewKeyOf(a: ReviewSource): string | null {
   const m = a.meta ?? {};
+  if (a.drill === 'coordinate_lock' || a.drill === 'name_square') {
+    if ((a.orientation !== 'white' && a.orientation !== 'black') || !isSquare(a.targetSquare)) return null;
+    return `${a.drill}:${a.orientation}:${a.targetSquare}`;
+  }
   if (a.drill === 'knight_route') {
     if (!isSquare(a.targetSquare) || typeof a.secondarySquare !== 'string' || !isSquare(a.secondarySquare)) return null;
     if (a.targetSquare === a.secondarySquare) return null;
@@ -62,6 +114,39 @@ export function reviewKeyOf(a: ReviewSource): string | null {
       return null;
     }
     return `relative_square:${a.orientation}:${m.kind}:${a.targetSquare}`;
+  }
+  if (a.drill === 'ray_cast') {
+    const type = m.type;
+    if (typeof type !== 'string' || !(RAY_TYPES as readonly string[]).includes(type)) return null;
+    if (!isSquare(a.targetSquare) || typeof m.fen !== 'string') return null;
+    const parsed = parseFenPure(m.fen);
+    if (!parsed) return null;
+    const piece = parsed.pieces[a.targetSquare];
+    if (type === 'defended' || type === 'attack_count' || type === 'pinned') {
+      if (!piece || piece[1] === 'K') return null;
+      return `ray_cast:${type}:${parsed.fenKey}:${a.targetSquare}`;
+    }
+    if (type === 'attacks') {
+      if (!piece || !'QRBN'.includes(piece[1]!)) return null;
+      const to = a.secondarySquare ?? (typeof m.target === 'string' ? m.target : undefined);
+      if (typeof to !== 'string' || !isSquare(to) || to === a.targetSquare) return null;
+      return `ray_cast:attacks:${parsed.fenKey}:${a.targetSquare}-${to}`;
+    }
+    if (type === 'hanging') {
+      const color =
+        m.color === 'white' || m.color === 'black'
+          ? m.color
+          : piece
+            ? piece[0] === 'w'
+              ? 'white'
+              : 'black'
+            : null;
+      if (!color) return null;
+      return `ray_cast:hanging:${parsed.fenKey}:${color}`;
+    }
+    // can_check
+    if (piece !== `${parsed.turn}K`) return null;
+    return `ray_cast:can_check:${parsed.fenKey}`;
   }
   return null;
 }
@@ -93,7 +178,7 @@ export function dueDrillReviews(queue: readonly DrillReviewItem[], drill: Review
 
 /** Due count per drill (all due items, not capped). */
 export function drillDueCounts(queue: readonly DrillReviewItem[], now: number): Record<ReviewDrill, number> {
-  const counts = { knight_route: 0, slider_route: 0, relative_square: 0 } as Record<ReviewDrill, number>;
+  const counts = Object.fromEntries(REVIEW_DRILLS.map((d) => [d, 0])) as Record<ReviewDrill, number>;
   for (const i of queue) if (i.dueAt <= now) counts[i.drill]++;
   return counts;
 }

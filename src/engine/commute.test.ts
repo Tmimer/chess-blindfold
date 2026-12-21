@@ -7,6 +7,7 @@ import {
   commuteSummaryLine,
   commuteTotals,
   DEFAULT_COMMUTE_OPTIONS,
+  effectiveListenSource,
   handsFreePromptText,
   isGiveUp,
   missedLine,
@@ -79,7 +80,24 @@ describe('R31 commute options', () => {
       skip: ['ghost'],
       headset: true,
     });
-    expect(parseCommuteOptions('{"length":"huge","skip":"ghost","headset":"yes"}')).toEqual(DEFAULT_COMMUTE_OPTIONS);
+    expect(parseCommuteOptions('{"length":"huge","skip":"ghost","headset":"yes","listenSource":"bogus"}')).toEqual(DEFAULT_COMMUTE_OPTIONS);
+    expect(parseCommuteOptions('{"length":"short","skip":[],"headset":false,"listenSource":"library"}')).toEqual({
+      length: 'short',
+      skip: [],
+      headset: false,
+      listenSource: 'library',
+    });
+    expect(effectiveListenSource(DEFAULT_COMMUTE_OPTIONS)).toBe('all');
+    expect(effectiveListenSource({ ...DEFAULT_COMMUTE_OPTIONS, listenSource: 'library' })).toBe('library');
+  });
+
+  it('M7: adapts the listening stage title and intro when listening source is library or classics', () => {
+    const lib = planCommute({ ...DEFAULT_COMMUTE_OPTIONS, listenSource: 'library' }).find((s) => s.kind === 'listen')!;
+    const cls = planCommute({ ...DEFAULT_COMMUTE_OPTIONS, listenSource: 'classics' }).find((s) => s.kind === 'listen')!;
+    expect(lib.title).toBe('Listen: your games');
+    expect(lib.intro).toContain('your games');
+    expect(cls.title).toBe('Listen: a classic opening');
+    expect(cls.intro).toContain('classic game');
   });
 
   it('a paused stage resumes with what is left; the listening stretch restarts', () => {

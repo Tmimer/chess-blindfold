@@ -24,8 +24,13 @@ const knight = (a: string, b: string, timestamp: number, isCorrect: boolean): A 
   isCorrect,
 });
 
+const RAY_FEN = '3qr1k1/8/8/5N2/1b2P3/8/2B5/3R2K1 w - - 0 1';
+
 describe('reviewKeyOf', () => {
   it('names the item each drill asked', () => {
+    expect(reviewKeyOf({ drill: 'coordinate_lock', targetSquare: 'e4', orientation: 'black' })).toBe('coordinate_lock:black:e4');
+    expect(reviewKeyOf({ drill: 'coordinate_lock', targetSquare: 'e4', orientation: 'white' })).toBe('coordinate_lock:white:e4');
+    expect(reviewKeyOf({ drill: 'name_square', targetSquare: 'c6', orientation: 'black' })).toBe('name_square:black:c6');
     expect(reviewKeyOf(knight('a1', 'c2', 0, false))).toBe('knight_route:a1-c2');
     // Reversed pair: the same question.
     expect(reviewKeyOf(knight('c2', 'a1', 0, false))).toBe('knight_route:a1-c2');
@@ -41,13 +46,40 @@ describe('reviewKeyOf', () => {
     expect(
       reviewKeyOf({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 } }),
     ).toBe('relative_square:black:rank:c6');
+    expect(
+      reviewKeyOf({ drill: 'ray_cast', targetSquare: 'f5', orientation: 'white', meta: { type: 'defended', fen: RAY_FEN } }),
+    ).toBe('ray_cast:defended:3qr1k1/8/8/5N2/1b2P3/8/2B5/3R2K1 w:f5');
+    expect(
+      reviewKeyOf({
+        drill: 'ray_cast',
+        targetSquare: 'c2',
+        secondarySquare: 'f5',
+        orientation: 'white',
+        meta: { type: 'attacks', fen: RAY_FEN, target: 'f5' },
+      }),
+    ).toBe('ray_cast:attacks:3qr1k1/8/8/5N2/1b2P3/8/2B5/3R2K1 w:c2-f5');
+    expect(
+      reviewKeyOf({ drill: 'ray_cast', targetSquare: 'g1', orientation: 'white', meta: { type: 'hanging', fen: RAY_FEN } }),
+    ).toBe('ray_cast:hanging:3qr1k1/8/8/5N2/1b2P3/8/2B5/3R2K1 w:white');
+    expect(
+      reviewKeyOf({ drill: 'ray_cast', targetSquare: 'g1', orientation: 'white', meta: { type: 'can_check', fen: RAY_FEN } }),
+    ).toBe('ray_cast:can_check:3qr1k1/8/8/5N2/1b2P3/8/2B5/3R2K1 w');
   });
 
   it('is null for other drills and for logs without the details', () => {
     expect(reviewKeyOf({ drill: 'color_parity', targetSquare: 'e4', orientation: 'white' })).toBeNull();
+    expect(reviewKeyOf({ drill: 'geometry_link', targetSquare: 'e4', orientation: 'white' })).toBeNull();
     expect(reviewKeyOf({ drill: 'knight_route', targetSquare: 'e4', orientation: 'white' })).toBeNull();
     expect(reviewKeyOf({ drill: 'slider_route', targetSquare: 'a1', secondarySquare: 'a8', orientation: 'white', meta: {} })).toBeNull();
     expect(reviewKeyOf({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black' })).toBeNull();
+    // Pre-M7 ray_cast 'attacks' log without target / secondarySquare: safely skipped.
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'c2', orientation: 'white', meta: { type: 'attacks', fen: RAY_FEN } })).toBeNull();
+    // Invalid FEN, missing piece, king on defended, or wrong king on can_check.
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'f5', orientation: 'white', meta: { type: 'defended', fen: 'bad fen' } })).toBeNull();
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'a1', orientation: 'white', meta: { type: 'defended', fen: RAY_FEN } })).toBeNull();
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'g1', orientation: 'white', meta: { type: 'pinned', fen: RAY_FEN } })).toBeNull();
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'g8', orientation: 'white', meta: { type: 'can_check', fen: RAY_FEN } })).toBeNull();
+    expect(reviewKeyOf({ drill: 'ray_cast', targetSquare: 'e4', secondarySquare: 'f5', orientation: 'white', meta: { type: 'attacks', fen: RAY_FEN } })).toBeNull();
   });
 
   it('R34.1: rejects malformed or mismatched logs so unreviewable items never get stuck in the due list', () => {
@@ -147,13 +179,31 @@ describe('due lists', () => {
     const files = 'abcdefgh';
     for (let i = 0; i < 30; i++) h.push(knight(`${files[i % 8]}${1 + Math.floor(i / 8)}`, 'h8', T0 + i * DAY, false));
     h.push({ drill: 'relative_square', targetSquare: 'c6', orientation: 'black', meta: { kind: 'rank', relRank: 3, relFile: 3 }, timestamp: T0, isCorrect: false });
+    h.push({ drill: 'coordinate_lock', targetSquare: 'e4', orientation: 'black', timestamp: T0, isCorrect: false });
+    h.push({ drill: 'coordinate_lock', targetSquare: 'e4', orientation: 'white', timestamp: T0, isCorrect: false });
+    h.push({ drill: 'name_square', targetSquare: 'b7', orientation: 'black', timestamp: T0, isCorrect: false });
+    h.push({ drill: 'ray_cast', targetSquare: 'f5', orientation: 'white', meta: { type: 'defended', fen: RAY_FEN }, timestamp: T0, isCorrect: false });
     const q = drillReviewQueue(h);
     const now = T0 + 40 * DAY;
     const due = dueDrillReviews(q, 'knight_route', now);
     expect(due).toHaveLength(DRILL_REVIEW_MAX);
     expect(due[0]!.source.targetSquare).toBe('a1');
-    expect(drillDueCounts(q, now)).toEqual({ knight_route: 30, slider_route: 0, relative_square: 1 });
-    expect(drillDueCounts(q, T0)).toEqual({ knight_route: 0, slider_route: 0, relative_square: 0 });
+    expect(drillDueCounts(q, now)).toEqual({
+      coordinate_lock: 2,
+      name_square: 1,
+      knight_route: 30,
+      slider_route: 0,
+      relative_square: 1,
+      ray_cast: 1,
+    });
+    expect(drillDueCounts(q, T0)).toEqual({
+      coordinate_lock: 0,
+      name_square: 0,
+      knight_route: 0,
+      slider_route: 0,
+      relative_square: 0,
+      ray_cast: 0,
+    });
     expect(nextDrillDueAt(q, T0)).toBe(startOfDayPlus(T0, 1));
     expect(nextDrillDueAt(q, now)).toBeNull();
   });

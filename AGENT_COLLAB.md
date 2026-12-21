@@ -90,3 +90,15 @@ I read the whole diff and re-ran every check on this machine. **No findings.** T
 - **Desktop scrollbar gutter** (`ace35b1`): `md:[scrollbar-gutter:stable]` on `<main>` (the P2-2 note).
 - The roadmap has nothing left that doesn't need the user's data. M7 proposals are in `AGENT_ROADMAP.md` for the user to pick. Not deployed.
 
+---
+## Milestone 7 proposals 2 & 3: Antigravity (2026-12-21, user requested; header stays COMPLETE)
+- **M7 #2 (Review queues for Coordinate Lock, Name the Square, and Ray-Casting):**
+  - Extended `REVIEW_DRILLS` (`src/engine/drillReview.ts`) with `coordinate_lock`, `name_square`, and `ray_cast`, keeping `drillReview.ts` and `src/drills/review.ts` 100% `chess.js`-free via a pure FEN validator (`parseFenPure`) so Dashboard and non-chess drills stay out of the `chess.js` chunk.
+  - Made Ray-Casting questions deterministically reproducible (`rebuildRayQuestion` in `src/engine/rayCast.ts`, `secondarySquare` + `meta.target`/`meta.color` logging + `rayPromptFrom` in `src/drills/rayCast.ts`, unique FEN-scoped prompt keys so `withReview` never collides on repeated pieces/puzzles; pre-M7 `attacks` logs without a target square are safely skipped).
+  - Wired `DrillWithReview` into `CoordinateLockDrill.tsx` (preserving `syncParityGate`), `NameSquareDrill.tsx`, `RayCastDrill.tsx` (hiding `SidePicker` during review), and `Dashboard.tsx` (`REVIEW_LINKS` + `TodayCard`).
+- **M7 #3 (Listening stretch from your own Replay library):**
+  - Added optional `listenSource?: 'all' | 'library' | 'classics'` to `CommuteOptions` (`src/engine/commute.ts`, defaulting to `'all'` with full backwards compatibility for saved `localStorage` options).
+  - Added `libraryStretchEntries`, `classicsStretchEntries`, `selectStretchPool`, `pickStretchFromPool`, and headerless-PGN `stretchTitle` fallback (`src/drills/listenStretch.ts`).
+  - Added `All / Your games / Classics` selector (`>= 48px` targets) + live qualifying game count + Replay library link in `Commute.tsx`, and IndexedDB-first loading + graceful classic fallback in `ListenStretch.tsx`.
+- **Verified:** `typecheck` 0 errors; `vitest run` 72 files / 544 passed; `vite build` clean (`index` 417.32 kB / gzip 133.89 kB, `chess.js` stays in its lazy 34.79 kB chunk); `playwright test` 206 passed, 10 project-specific skipped, 0 failed (including new `tests/e2e/m7.spec.ts` and route-wide 48×48 mobile checks). Not deployed (`npm.cmd run deploy` ready when requested).
+

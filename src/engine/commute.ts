@@ -58,8 +58,8 @@ export const COMMUTE_STAGES: readonly CommuteStage[] = [
     id: 'listen',
     kind: 'listen',
     plies: 16,
-    title: 'Listen: a classic opening',
-    intro: 'Last stage. Follow a classic game from move one, then name two squares.',
+    title: 'Listen: an opening',
+    intro: 'Last stage. Follow a game from move one, then name two squares.',
   },
 ];
 
@@ -67,6 +67,8 @@ export const COMMUTE_STAGES: readonly CommuteStage[] = [
 // R31: commute options (length and which stages), saved per device.
 
 export type CommuteLength = 'short' | 'standard' | 'long';
+/** M7: which games the listening stretch draws from ('all' = Replay library + bundled classics). */
+export type ListenSource = 'all' | 'library' | 'classics';
 
 export interface CommuteOptions {
   length: CommuteLength;
@@ -74,10 +76,16 @@ export interface CommuteOptions {
   skip: CommuteStageId[];
   /** Experimental: a headset play/pause button pauses and resumes the run (Media Session). */
   headset: boolean;
+  /** M7: omitted means 'all' (your Replay library + classics). */
+  listenSource?: ListenSource;
 }
 
 export const DEFAULT_COMMUTE_OPTIONS: CommuteOptions = { length: 'standard', skip: [], headset: false };
 export const COMMUTE_OPTIONS_KEY = 'blindfold.commute';
+
+export function effectiveListenSource(opts: Pick<CommuteOptions, 'listenSource'>): ListenSource {
+  return opts.listenSource ?? 'all';
+}
 
 const DRILL_SCALE: Record<CommuteLength, number> = { short: 0.5, standard: 1, long: 1.5 };
 const GHOST_TASKS: Record<CommuteLength, number> = { short: 2, standard: 3, long: 5 };
@@ -90,7 +98,24 @@ export function planCommute(opts: CommuteOptions): CommuteStage[] {
   return COMMUTE_STAGES.filter((s) => !opts.skip.includes(s.id)).map((s): CommuteStage => {
     if (s.kind === 'drill') return { ...s, reps: Math.max(MIN_DRILL_REPS, Math.round(s.reps * DRILL_SCALE[opts.length])) };
     if (s.kind === 'ghost') return { ...s, tasks: GHOST_TASKS[opts.length] };
-    return { ...s, plies: LISTEN_PLIES[opts.length] };
+    const plies = LISTEN_PLIES[opts.length];
+    if (opts.listenSource === 'library') {
+      return {
+        ...s,
+        plies,
+        title: 'Listen: your games',
+        intro: 'Last stage. Follow one of your games from move one, then name two squares.',
+      };
+    }
+    if (opts.listenSource === 'classics') {
+      return {
+        ...s,
+        plies,
+        title: 'Listen: a classic opening',
+        intro: 'Last stage. Follow a classic game from move one, then name two squares.',
+      };
+    }
+    return { ...s, plies };
   });
 }
 
@@ -100,11 +125,15 @@ export function parseCommuteOptions(raw: string | null): CommuteOptions {
   try {
     const v = JSON.parse(raw) as Partial<Record<keyof CommuteOptions, unknown>>;
     const ids = new Set<string>(COMMUTE_STAGES.map((s) => s.id));
-    return {
+    const parsed: CommuteOptions = {
       length: v.length === 'short' || v.length === 'long' ? v.length : 'standard',
       skip: Array.isArray(v.skip) ? [...new Set(v.skip.filter((x): x is CommuteStageId => typeof x === 'string' && ids.has(x)))] : [],
       headset: v.headset === true,
     };
+    if (v.listenSource === 'all' || v.listenSource === 'library' || v.listenSource === 'classics') {
+      parsed.listenSource = v.listenSource;
+    }
+    return parsed;
   } catch {
     return { ...DEFAULT_COMMUTE_OPTIONS, skip: [] };
   }

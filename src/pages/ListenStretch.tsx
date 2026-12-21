@@ -3,11 +3,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { VoiceBar } from '../components/VoiceBar';
+import { listPgns } from '../db/db';
 import type { PieceCode } from '../engine/chess';
 import { START_FEN } from '../engine/blindGame';
-import { checkFeedbackLine, pickStretch, type ListenStretch } from '../drills/listenStretch';
-import { isGiveUp, parseRunCommand } from '../engine/commute';
-import { parsePgnGames } from '../engine/repertoire';
+import {
+  checkFeedbackLine,
+  classicsStretchEntries,
+  libraryStretchEntries,
+  pickStretchFromPool,
+  selectStretchPool,
+  type ListenStretch,
+  type StretchEntry,
+} from '../drills/listenStretch';
+import { isGiveUp, parseRunCommand, type ListenSource } from '../engine/commute';
 import { cancelAllSpeech, speakThen } from '../engine/speech';
 import { parseSpokenPiece } from '../engine/voice';
 import { useSettings } from '../hooks/useAttempts';
@@ -29,10 +37,12 @@ function moveList(s: ListenStretch, revealed: number): string {
 export function ListenStretchView({
   plies,
   intro,
+  source = 'all',
   onFinished,
 }: {
   plies: number;
   intro: string;
+  source?: ListenSource;
   onFinished: (results: boolean[]) => void;
 }) {
   const settings = useSettings();
@@ -68,9 +78,28 @@ export function ListenStretchView({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await fetch(`${import.meta.env.BASE_URL}pgn/classics.pgn`);
-      if (!res.ok) throw new Error(`classics.pgn: ${res.status}`);
-      const s = pickStretch(parsePgnGames(await res.text()), plies, START_FEN, Math.random);
+      const entries = await listPgns().catch(() => []);
+      const library = libraryStretchEntries(entries);
+      const libraryFits = selectStretchPool({ source: 'library', library, classics: [], plies, startFen: START_FEN }).libraryEligible > 0;
+      const needClassics = source !== 'library' || !libraryFits;
+
+      let classics: StretchEntry[] = [];
+      if (needClassics) {
+        try {
+          const res = await fetch(`${import.meta.env.BASE_URL}pgn/classics.pgn`);
+          if (!res.ok) throw new Error(`classics.pgn: ${res.status}`);
+          classics = classicsStretchEntries(await res.text());
+        } catch (fetchErr) {
+          const cached = entries.find((e) => e.builtIn);
+          if (cached) {
+            classics = classicsStretchEntries(cached.pgn, cached.name);
+          } else if (!libraryFits || source === 'classics') {
+            throw fetchErr;
+          }
+        }
+      }
+
+      const s = pickStretchFromPool({ source, library, classics, plies, startFen: START_FEN, rng: Math.random });
       if (cancelled) return;
       if (!s) throw new Error('no game long enough');
       setStretch(s);
@@ -82,7 +111,7 @@ export function ListenStretchView({
     return () => {
       cancelled = true;
     };
-  }, [plies]);
+  }, [plies, source]);
 
   // Read the moves one by one; then move on to the checks.
   useEffect(() => {
@@ -188,7 +217,7 @@ export function ListenStretchView({
   if (phase === 'error' || !stretch) {
     return (
       <div className="flex flex-col items-center gap-3 py-8 text-center">
-        <p className="text-sm text-red-400">Couldn't load the classic games.</p>
+        <p className="text-sm text-red-400">Couldn't load a game for the listening stretch.</p>
         <button type="button" onClick={() => onFinished([])} className="min-h-12 rounded-xl bg-zinc-800 px-4 font-semibold">
           Skip this stage
         </button>
@@ -197,9 +226,26 @@ export function ListenStretchView({
   }
 
   const check = phase === 'check' ? stretch.checks[checkIndex]! : null;
+  const sourceLabel =
+    stretch.source === 'library' && stretch.entryName && stretch.entryName !== stretch.title ? ` · ${stretch.entryName}` : '';
   return (
-    <section className="flex flex-col items-center gap-4" data-testid="listen-stretch" data-phase={phase}>
-      <p className="text-sm text-zinc-400">{stretch.title} · from move 1, no board</p>
+    <section
+      className="flex flex-col items-center gap-4"
+      data-testid="listen-stretch"
+      data-phase={phase}
+      data-source={stretch.source ?? 'classics'}
+      data-title={stretch.title}
+      data-fallback={stretch.fellBackToClassics ? 'true' : undefined}
+    >
+      <p className="text-center text-sm text-zinc-400">
+        {stretch.title}
+        {sourceLabel} · from move 1, no board
+      </p>
+      {stretch.fellBackToClassics && (
+        <p className="text-center text-xs text-amber-300" data-testid="listen-fallback">
+          No game in your Replay library is long enough for {plies / 2} moves — using a classic.
+        </p>
+      )}
       <p className="w-full max-w-xl break-words rounded-xl bg-zinc-900 p-3 font-mono text-base text-zinc-300" data-testid="listen-moves">
         {moveList(stretch, revealed) || '…'}
       </p>

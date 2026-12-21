@@ -1,9 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { DrillWithReview } from '../components/DrillReview';
 import { DrillShell } from '../components/drill/DrillShell';
 import { PerspectiveFrame } from '../components/drill/PerspectiveCue';
 import { SquareGrid, type SquareMark } from '../components/SquareGrid';
 import { syncParityGate } from '../db/paritySync';
-import { coordinateLockDrill } from '../drills/coordinateLock';
+import { coordinateLockDrill, type CoordinatePrompt } from '../drills/coordinateLock';
+import { coordinateLockPromptFrom, withReview } from '../drills/review';
 import { pointerInputMethod } from '../engine/drill';
 import { speakThen } from '../engine/speech';
 import { useSettings } from '../hooks/useAttempts';
@@ -16,6 +18,8 @@ export interface CoordinateLockViewProps {
   subtitle?: ReactNode;
   toolbar?: ReactNode;
   showSummary?: boolean;
+  /** M7: a review session asks these missed squares first. */
+  review?: readonly CoordinatePrompt[];
 }
 
 export function CoordinateLockView({
@@ -24,8 +28,10 @@ export function CoordinateLockView({
   subtitle = 'Click the named square. No labels.',
   toolbar,
   showSummary = true,
+  review,
 }: CoordinateLockViewProps) {
-  const session = useDrillSession(coordinateLockDrill, options);
+  const def = useMemo(() => (review ? withReview(coordinateLockDrill, review) : coordinateLockDrill), [review]);
+  const session = useDrillSession(def, options);
   const { phase, prompt, last } = session;
   const settings = useSettings();
   const handsFree = settings.voiceHandsFree ?? false;
@@ -33,9 +39,9 @@ export function CoordinateLockView({
 
   useEffect(() => {
     if (handsFree && phase === 'prompt' && prompt) {
-      return speakThen(coordinateLockDrill.speak(prompt), () => undefined, voiceLang);
+      return speakThen(def.speak(prompt), () => undefined, voiceLang);
     }
-  }, [handsFree, phase, prompt, voiceLang]);
+  }, [def, handsFree, phase, prompt, voiceLang]);
 
   useHotkeys({ ' ': () => session.advance() }, phase === 'prompt' || phase === 'feedback');
 
@@ -52,6 +58,8 @@ export function CoordinateLockView({
         <div
           className={`font-mono text-5xl font-bold tracking-tight md:text-6xl ${showMiss ? 'text-red-400' : ''}`}
           data-testid="coord-prompt"
+          data-square={shown?.square}
+          data-orientation={shown?.orientation}
         >
           {shown?.square ?? ''}
         </div>
@@ -82,12 +90,20 @@ export function CoordinateLockView({
 
 export function CoordinateLockDrill() {
   return (
-    <CoordinateLockView
-      options={{
-        onComplete: () => {
-          void syncParityGate();
-        },
-      }}
+    <DrillWithReview
+      drill="coordinate_lock"
+      fromSource={coordinateLockPromptFrom}
+      render={(review, onRestart) => (
+        <CoordinateLockView
+          review={review ?? undefined}
+          options={{
+            ...(review ? { reps: review.length, onRestart } : {}),
+            onComplete: () => {
+              void syncParityGate();
+            },
+          }}
+        />
+      )}
     />
   );
 }

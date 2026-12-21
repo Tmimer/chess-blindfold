@@ -1,16 +1,20 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Headphones, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { VoiceBar } from '../components/VoiceBar';
 import { VoiceNotice } from '../components/VoiceNotice';
-import { finishSessionRecord, startSessionRecord } from '../db/db';
+import { finishSessionRecord, listPgns, startSessionRecord } from '../db/db';
 import type { AttemptLog } from '../db/schema';
+import { libraryStretchEntries, selectStretchPool } from '../drills/listenStretch';
+import { START_FEN } from '../engine/blindGame';
 import {
   COMMUTE_OPTIONS_KEY,
   COMMUTE_STAGES,
   commuteResult,
   commuteSummaryLine,
   commuteTotals,
+  effectiveListenSource,
   parseCommuteOptions,
   parseRunCommand,
   PAUSED_LINE,
@@ -21,6 +25,7 @@ import {
   type CommuteResult,
   type CommuteStage,
   type CommuteStageId,
+  type ListenSource,
 } from '../engine/commute';
 import { cancelAllSpeech, speak, speakThen } from '../engine/speech';
 import { useSettings } from '../hooks/useAttempts';
@@ -66,6 +71,12 @@ const LENGTHS: { id: CommuteLength; label: string }[] = [
   { id: 'short', label: 'Short' },
   { id: 'standard', label: 'Standard' },
   { id: 'long', label: 'Long' },
+];
+
+const LISTEN_SOURCES: { id: ListenSource; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'library', label: 'Your games' },
+  { id: 'classics', label: 'Classics' },
 ];
 
 /** R31: the paused screen. Says so, then listens for "resume". */
@@ -116,6 +127,19 @@ export function Commute() {
   const [phase, setPhase] = useState<Phase>('ready');
   const [options, setOptions] = useState<CommuteOptions>(readOptions);
   const plan = useMemo(() => planCommute(options), [options]);
+  const pgnEntries = useLiveQuery(() => listPgns(), []);
+  const libraryGames = useMemo(() => libraryStretchEntries(pgnEntries ?? []), [pgnEntries]);
+  const listenSource = effectiveListenSource(options);
+  const listenStage = plan.find((s) => s.kind === 'listen');
+  const listenPlies = listenStage?.kind === 'listen' ? listenStage.plies : null;
+  const libraryEligible = useMemo(
+    () =>
+      listenPlies === null
+        ? 0
+        : selectStretchPool({ source: 'library', library: libraryGames, classics: [], plies: listenPlies, startFen: START_FEN })
+            .libraryEligible,
+    [libraryGames, listenPlies],
+  );
   /** The run in progress (options can't change it once started). */
   const [stages, setStages] = useState<CommuteStage[]>([]);
   const stagesRef = useRef(stages);
@@ -301,7 +325,7 @@ export function Commute() {
                     >
                       {planned ? '✓' : ''}
                     </span>
-                    <span className="font-semibold">{s.title}</span>
+                    <span className="font-semibold">{planned ? planned.title : s.title}</span>
                   </span>
                   <span className="text-sm font-semibold tabular-nums text-zinc-300">{planned ? stageSize(planned) : 'skipped'}</span>
                 </button>
@@ -309,6 +333,50 @@ export function Commute() {
             );
           })}
         </ol>
+
+        {listenPlies !== null && (
+          <div className="flex flex-col gap-2" data-testid="commute-listen-source">
+            <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Listening games</span>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Listening games">
+              {LISTEN_SOURCES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-testid={`commute-listen-source-${s.id}`}
+                  aria-pressed={listenSource === s.id}
+                  onClick={() => updateOptions({ ...options, listenSource: s.id })}
+                  className={`min-h-12 rounded-xl px-3 text-sm font-semibold ${
+                    listenSource === s.id ? 'bg-sky-600 text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {pgnEntries !== undefined && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+                <span data-testid="commute-listen-info">
+                  {libraryEligible > 0
+                    ? `${libraryEligible} ${libraryEligible === 1 ? 'game' : 'games'} in your Replay library ${
+                        libraryEligible === 1 ? 'fits' : 'fit'
+                      } ${listenPlies / 2} moves.`
+                    : libraryGames.length > 0
+                      ? `None of your ${libraryGames.length} Replay library ${
+                          libraryGames.length === 1 ? 'game fits' : 'games fit'
+                        } ${listenPlies / 2} moves from move 1${listenSource === 'library' ? ' — will fall back to classics.' : '.'}`
+                      : `No games in your Replay library yet${listenSource === 'library' ? ' — will fall back to classics.' : '.'}`}
+                </span>
+                <Link
+                  to="/replay"
+                  data-testid="commute-replay-link"
+                  className="inline-flex min-h-12 min-w-12 items-center rounded-xl bg-zinc-800 px-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
+                >
+                  Replay library
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
@@ -432,7 +500,7 @@ export function Commute() {
           <h1 className="text-lg font-bold">{title}</h1>
           {toolbar}
         </div>
-        <ListenStretchView key={key} plies={stage.plies} intro={stage.intro} onFinished={onListenDone} />
+        <ListenStretchView key={key} plies={stage.plies} intro={stage.intro} source={listenSource} onFinished={onListenDone} />
       </>
     );
   } else {
