@@ -1,0 +1,1 @@
+import{C as e,D as t,it as n,j as r}from"./index-DndOiYAD.js";async function i(){try{let[i,a]=await Promise.all([e(),t(`coordinate_lock`,200)]),o=n(a,i.forceBlackRatio,i.coordinateParityUnlocked);o.parityMet!==i.coordinateParityUnlocked&&await r({coordinateParityUnlocked:o.parityMet})}catch(e){console.error(`syncParityGate failed`,e)}}export{i as t};
