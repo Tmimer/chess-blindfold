@@ -132,7 +132,9 @@ test('R33: a voice-only checkpoint asks 3 squares aloud and is saved as spoken c
     // The first answer is deliberately wrong.
     const answer = i === 0 ? (truth === 'empty' ? 'wQ' : 'empty') : truth;
     await say(page, SPOKEN[answer]!);
-    await expect.poll(async () => (await spoken(page)).some((t) => t === 'Right.' || t.startsWith(`No, ${sq} has`))).toBe(true);
+    // a-file squares are spoken "A-7" (speakable(), P1-10), so match either spelling.
+    const no = new RegExp(`^No, ${sq[0]}-?${sq[1]} has`, 'i');
+    await expect.poll(async () => (await spoken(page)).some((t) => t === 'Right.' || no.test(t))).toBe(true);
     if (i < 2) await expect(el).not.toHaveText(sq);
   }
   await expect.poll(async () => (await spoken(page)).includes('2 of 3 right. Back to the game.')).toBe(true);

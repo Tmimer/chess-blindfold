@@ -210,7 +210,11 @@ test('R34.3: listening stretch supports "repeat" on square checks and pausing mi
   const beforeRepeat = (await spoken(page)).length;
   await say(page, 'repeat');
   await expect
-    .poll(async () => (await spoken(page)).slice(beforeRepeat).some((t) => t.includes(`What is on ${sq1}?`)))
+    // a-file squares are spoken "A-7" (speakable(), P1-10), so match either spelling.
+    .poll(async () => {
+      const asked = new RegExp(`What is on ${sq1[0]}-?${sq1[1]}\\?`, 'i');
+      return (await spoken(page)).slice(beforeRepeat).some((t) => asked.test(t));
+    })
     .toBe(true);
   await expect(page.getByTestId('listen-check-square')).toHaveText(sq1);
 
