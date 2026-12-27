@@ -85,8 +85,24 @@ function OrientationCard() {
   );
 }
 
+/** Re-renders a card at local midnight, so an open Dashboard doesn't keep showing yesterday. */
+function useMidnightTick(): void {
+  const [, setMidnightTick] = useState(0);
+  const today = dayKey(Date.now());
+  useEffect(() => {
+    const now = Date.now();
+    const nextMidnight = startOfDayPlus(now, 1);
+    const id = setTimeout(
+      () => setMidnightTick((n) => n + 1),
+      Math.min(Math.max(0, nextMidnight - now) + 1000, 2 ** 31 - 1),
+    );
+    return () => clearTimeout(id);
+  }, [today]);
+}
+
 function StreakCard() {
   const timestamps = useStreakTimestamps();
+  useMidnightTick();
   if (timestamps === undefined) return <div className="h-16 animate-pulse rounded-2xl bg-zinc-900" />;
   const streak = trainingStreak(timestamps, Date.now());
   const hint =
@@ -255,18 +271,7 @@ function TodayCard() {
   const sessions = useSessionsByKind('warmup');
   const ghostHistory = useAllGhostAttempts();
   const drillAttempts = useAttemptsFor(GATE_DRILLS);
-  const [, setMidnightTick] = useState(0);
-  const today = dayKey(Date.now());
-
-  useEffect(() => {
-    const now = Date.now();
-    const nextMidnight = startOfDayPlus(now, 1);
-    const id = setTimeout(
-      () => setMidnightTick((n) => n + 1),
-      Math.min(Math.max(0, nextMidnight - now) + 1000, 2 ** 31 - 1),
-    );
-    return () => clearTimeout(id);
-  }, [today]);
+  useMidnightTick();
 
   if (!sessions || !ghostHistory || !drillAttempts) {
     return <div className="h-24 animate-pulse rounded-2xl bg-zinc-900" data-testid="today-card" />;

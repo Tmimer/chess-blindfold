@@ -41,7 +41,7 @@ import {
 import { formatAccuracyDelta, formatMedianDelta, type DeltaTone } from '../engine/progressFormat';
 import { CANDIDATE_GRADES, RAY_TYPE_LABELS, accuracyByMeta, auditAccuracy, candidateDistribution, knightAccuracyByDistance, rayAccuracyByType } from '../engine/replayStats';
 import { reviewSummary } from '../engine/ghostReview';
-import { dailyTrend, ghostDailyTrend, weekOverWeek } from '../engine/trends';
+import { dailyTrend, dayKey, ghostDailyTrend, weekOverWeek } from '../engine/trends';
 import type { RayQuestionType } from '../engine/rayCast';
 
 type Metric = 'accuracy' | 'latency';
@@ -403,7 +403,7 @@ function BlindGamesSection() {
               {recent.map((g) => (
                 <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
-                    <span className="text-zinc-400">{new Date(g.startedAt).toISOString().slice(0, 10)}</span>
+                    <span className="text-zinc-400">{dayKey(g.startedAt)}</span>
                     <span className="capitalize">{g.userColor}</span>
                     <span>Elo {g.engineElo}</span>
                     <span className="capitalize text-zinc-400">{g.visibility}</span>
@@ -1274,7 +1274,7 @@ function BackupCard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `blindfold-trainer-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `blindfold-trainer-${dayKey(Date.now())}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setMessage(`Exported ${data.attempts.length} attempts.`);
